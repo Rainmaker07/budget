@@ -71,16 +71,29 @@ recurring items (auto or confirm) with upcoming bills in safe to spend,
 Activity filters by category/account/amount, ECB exchange rate suggestions.
 (Net worth milestone goals move to v0.3, where accounts and balances arrive.)
 
-### v0.3 — Wealth
-Accounts in any currency, month-end check-in, net worth history,
-savings and investment trends, debt payoff planner (avalanche / snowball /
-custom, extra payment, debt-free date, interest saved), principal/interest
-split. Net worth milestone goals. **Investment holdings with automatic ~15-min delayed quotes** for
-European ETFs (by ISIN/ticker) and US stocks (converted to EUR), gains,
-allocation, contributions vs growth, sold positions with realized gains.
+### ✅ v0.3.0 — Wealth, accounts & your data
+Accounts and cards as transaction sources (defaults per person, debit cards
+on their account, transfers, interest/principal on debt payments), net
+worth with history and milestone goals, month-end check-in, savings rate,
+debt payoff planner, split by category, this-month-vs-before comparison,
+export (backup, CSV, weekly automatic backup) and import (restore replace or
+merge, bank CSV), countries on transactions, quick changes on transactions,
+full month history, more currencies (INR, recents, search), remembered
+date, cents-first entry, button and tab bar fixes.
+
+### v0.3.1 — Investments
+Holdings for European ETFs (VGVE, VFEM, VGEU on Xetra via EODHD's free plan,
+~15-min delayed) and US stocks (converted to EUR); full buy/sell history;
+**Trading 212 CSV import** (buys, sells, dividends, interest, deposits);
+gains, allocation, contributions vs growth, sold positions with realized
+gains; dividends and interest as investment income.
 
 ### v0.4 — Reports
-Year overview, monthly/yearly budget history, where money comes from and
+**Calendar** with Spent | Upcoming (daily spending heat map; recurring bills
+and income due, 12 months ahead), **spending breakdowns** (bar/donut, drill
+down, group by category/place/person/account/country, compare periods),
+**trips** (auto-detected from foreign spending, world map, % of world,
+trips and countries), year overview, monthly/yearly budget history, where money comes from and
 goes (flow chart), cash flow report with forecast, trends and biggest
 movers, ways to improve, CSV/PDF export.
 

@@ -53,7 +53,15 @@ final class AppModel {
         let current = MonthKey(date: .now)
         if month < current, month == current.previous { month = current }
         refresh()
+        AutoBackup.runIfDue(context: context)
         Task { await ExchangeRateService.shared.refreshIfNeeded() }
+    }
+
+    /// After restoring a backup the household object may have changed.
+    func reload() {
+        household = HouseholdBootstrap.ensureHousehold(in: context)
+        PlaceStore.backfill(household, context: context)
+        refresh()
     }
 
     func refresh() {

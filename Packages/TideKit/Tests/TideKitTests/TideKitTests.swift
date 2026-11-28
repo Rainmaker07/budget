@@ -342,3 +342,151 @@ import Testing
         #expect(ECBRates.parse(Data("nonsense".utf8)) == nil)
     }
 }
+
+@Suite struct CentsFirstTests {
+    @Test func digitsPushInFromTheRight() {
+        var input = AmountInput(currency: .eur, centsFirst: true)
+        input.press(.digit(8))
+        #expect(input.value == Decimal(string: "0.08"))
+        #expect(input.displayText(locale: Locale(identifier: "de_DE")) == "0,08")
+        input.press(.digit(5))
+        input.press(.digit(0))
+        #expect(input.value == Decimal(string: "8.50"))
+        input.press(.separator) // ignored
+        for digit in [1, 2] { input.press(.digit(digit)) }
+        #expect(input.displayText(locale: Locale(identifier: "de_DE")) == "850,12")
+        input.press(.delete)
+        #expect(input.value == Decimal(string: "85.01"))
+        #expect(!input.showsSeparatorKey)
+    }
+
+    @Test func leadingZerosIgnoredAndEditing() {
+        var input = AmountInput(currency: .eur, centsFirst: true)
+        input.press(.digit(0))
+        #expect(input.isEmpty)
+        let editing = AmountInput(value: Decimal(string: "123.45")!, currency: .eur, centsFirst: true)
+        #expect(editing.displayText(locale: Locale(identifier: "en_US")) == "123.45")
+        #expect(AmountInput(currency: "JPY", centsFirst: true).showsSeparatorKey == false)
+        var yen = AmountInput(currency: "JPY", centsFirst: true)
+        yen.press(.digit(5))
+        #expect(yen.value == 5) // no cents in yen: whole numbers
+    }
+}
+
+@Suite struct DebtPlannerTests {
+    let debts = [
+        DebtPlanner.Debt(id: "card", name: "Card", balance: 1000, interestRate: 20, minimumPayment: 50),
+        DebtPlanner.Debt(id: "car", name: "Car", balance: 3000, interestRate: 5, minimumPayment: 150),
+    ]
+
+    @Test func avalanchePaysLessInterestThanSnowballOrMinimums() {
+        let avalanche = DebtPlanner.plan(debts, strategy: .avalanche, extra: 200)
+        let minimums = DebtPlanner.plan(debts, strategy: .avalanche, extra: 0)
+        #expect(avalanche.isPayable)
+        #expect(avalanche.totalInterest < minimums.totalInterest)
+        #expect(avalanche.months.count < minimums.months.count)
+        #expect((avalanche.payoffMonth["card"] ?? 999) < (avalanche.payoffMonth["car"] ?? 0))
+        #expect(avalanche.months.last?.totalBalance == 0)
+    }
+
+    @Test func snowballTargetsSmallestBalance() {
+        let small = [
+            DebtPlanner.Debt(id: "big", name: "Big", balance: 5000, interestRate: 20, minimumPayment: 100),
+            DebtPlanner.Debt(id: "small", name: "Small", balance: 300, interestRate: 3, minimumPayment: 20),
+        ]
+        let plan = DebtPlanner.plan(small, strategy: .snowball, extra: 200)
+        #expect((plan.payoffMonth["small"] ?? 999) <= 2)
+    }
+
+    @Test func unpayableWhenInterestOutrunsPayments() {
+        let plan = DebtPlanner.plan([DebtPlanner.Debt(id: "x", name: "X", balance: 10_000, interestRate: 30, minimumPayment: 100)],
+                                    strategy: .avalanche, extra: 0)
+        #expect(!plan.isPayable)
+    }
+
+    @Test func splitsPaymentIntoInterestAndPrincipal() {
+        let split = DebtPlanner.split(payment: 280, balance: 8600, interestRate: Decimal(string: "5.4")!)
+        #expect(split.interest == Decimal(string: "38.70"))
+        #expect(split.principal == Decimal(string: "241.30"))
+    }
+}
+
+@Suite struct CSVTests {
+    @Test func parsesQuotedTrading212Style() throws {
+        let text = """
+        Action,Time (UTC),ISIN,Ticker,Name,Notes,ID,No. of shares,Price / share
+        Market buy,2026-11-23 13:25:52+00:00,IE00BKX55T58,VGVE,"Vanguard FTSE Developed World (Dist)",,EOF1,0.2000000000,121.34
+        Interest on cash,2026-11-23 02:25:32+00:00,,,,"Interest, on ""cash""",a-1,,
+        """
+        let table = try #require(CSVTable.parse(text))
+        #expect(table.rows.count == 2)
+        #expect(table.column("time (utc)") == 1)
+        #expect(table.value(table.rows[0], table.column("Name")) == "Vanguard FTSE Developed World (Dist)")
+        #expect(table.value(table.rows[1], table.column("Notes")) == "Interest, on \"cash\"")
+        #expect(table.value(table.rows[1], table.column("ISIN")) == nil)
+    }
+
+    @Test func semicolonsAndRoundTrip() throws {
+        let table = try #require(CSVTable.parse("Datum;Betrag;Text\r\n02.06.2026;-44,39;REWE\r\n"))
+        #expect(table.header == ["Datum", "Betrag", "Text"])
+        #expect(table.rows == [["02.06.2026", "-44,39", "REWE"]])
+        let written = CSVTable.write(header: ["a", "b"], rows: [["x,y", "say \"hi\""]])
+        #expect(written == "a,b\n\"x,y\",\"say \"\"hi\"\"\"\n")
+        #expect(CSVTable.parse(written)?.rows.first == ["x,y", "say \"hi\""])
+    }
+
+    @Test func amountsAndDates() {
+        #expect(CSVValue.amount("-44,39") == Decimal(string: "-44.39"))
+        #expect(CSVValue.amount("1.234,56 €") == Decimal(string: "1234.56"))
+        #expect(CSVValue.amount("1,234.56") == Decimal(string: "1234.56"))
+        #expect(CSVValue.amount("(12.50)") == Decimal(string: "-12.50"))
+        #expect(CSVValue.amount("1.234") == 1234)
+        #expect(CSVValue.amount("0.2000000000") == Decimal(string: "0.2"))
+        #expect(CSVValue.amount("abc") == nil)
+        #expect(CSVValue.detectDateFormat(["02.06.2026", "17.06.2026"]) == "dd.MM.yyyy")
+        let utc = TimeZone(identifier: "UTC")!
+        #expect(CSVValue.date("2026-11-23 13:25:52+00:00", timeZone: utc) != nil)
+    }
+}
+
+@Suite struct CountryTests {
+    @Test func flagsAndSuggestions() {
+        #expect(Country.flag("de") == "🇩🇪")
+        #expect(Country.forCurrency("INR") == "IN")
+        #expect(Country.forCurrency(.eur) == nil)
+        #expect(Country.suggest(placeCountry: nil, currency: "INR", home: "DE", homeCurrency: .eur, lastUsed: nil) == "IN")
+        #expect(Country.suggest(placeCountry: "FR", currency: .eur, home: "DE", homeCurrency: .eur, lastUsed: nil) == "FR")
+        #expect(Country.suggest(placeCountry: nil, currency: .eur, home: "DE", homeCurrency: .eur, lastUsed: "IT") == "DE")
+    }
+
+    @Test func detectsTrips() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        func day(_ m: Int, _ d: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: m, day: d))! }
+        let trips = DetectedTrip.detect([
+            (day(3, 1), "IN", 10), (day(3, 3), "IN", 20), (day(3, 5), "NP", 5),
+            (day(3, 20), "DE", 50),
+            (day(6, 10), "GB", 40),
+        ], home: "DE", calendar: calendar)
+        #expect(trips.count == 2)
+        #expect(trips[0].countries == ["IN", "NP"])
+        #expect(trips[0].total == 35)
+        #expect(trips[1].countries == ["GB"])
+    }
+}
+
+@Suite struct ComparisonTests {
+    @Test func cumulativeAndSameDay() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let november = MonthKey(year: 2026, month: 11)
+        func day(_ d: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: 11, day: d, hour: 12))! }
+        let series = SpendingComparison.cumulative([(day(1), 10), (day(1), 5), (day(3), 20)], month: november, calendar: calendar)
+        #expect(series.count == 30)
+        #expect(series[0] == 15)
+        #expect(series[1] == 15)
+        #expect(series[29] == 35)
+        #expect(SpendingComparison.total(series, onDay: 31) == 35)
+        #expect(SpendingComparison.average([[10, 20], [30, 40, 50]], days: 3) == [20, 30, 35])
+    }
+}

@@ -52,8 +52,11 @@ struct MonthSnapshot {
         var income: Decimal = 0
         for entry in entries where !entry.isPending {
             if entry.kind == .income { income += entry.base }
-            guard let category = entry.category else { continue }
-            actual[category.objectID, default: 0] += entry.base
+            // Split transactions count part by part in each category.
+            for part in entry.allocations {
+                guard let category = part.category else { continue }
+                actual[category.objectID, default: 0] += part.amount
+            }
         }
 
         let carryover = carryovers(into: month, household: household, context: context)

@@ -27,6 +27,8 @@ struct HomeView: View {
                         PendingCard(entries: snapshot.pendingEntries)
                     }
 
+                    ComparisonCard()
+
                     if snapshot.summary.mode == .limits, !snapshot.summary.hasExpenseBudget {
                         BudgetSetupCard { model.selectedTab = .plan }
                     }
@@ -68,6 +70,7 @@ struct HomeView: View {
                 .padding(.bottom, 32)
             }
             .scrollIndicators(.hidden)
+            .defaultScrollAnchor(LaunchOptions.scrollsToBottom ? .bottom : .top)
             .tideBackground(snapshot.summary.health)
             .navigationTitle(monthTitle)
             .toolbar {
@@ -319,20 +322,16 @@ private struct RecentList: View {
 
 /// Picks the month shown on Home.
 private struct MonthSwitcher: View {
-    @Environment(AppModel.self) private var model
+    @State private var showsMonths = false
 
     var body: some View {
-        Menu {
-            ForEach(0..<12, id: \.self) { offset in
-                let month = MonthKey(date: .now).adding(months: -offset)
-                Button(month.firstDay().formatted(.dateTime.month(.wide).year())) {
-                    model.month = month
-                }
-            }
+        Button {
+            showsMonths = true
         } label: {
             Image(systemName: "calendar")
         }
         .accessibilityLabel("Choose month")
+        .sheet(isPresented: $showsMonths) { MonthHistorySheet() }
     }
 }
 

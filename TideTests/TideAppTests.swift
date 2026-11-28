@@ -96,7 +96,7 @@ struct MigrationV2Tests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("Tide.sqlite")
 
-        let version2 = try #require(TideModel.history.first { $0.entitiesByName["Place"] != nil })
+        let version2 = try #require(TideModel.history.first { $0.entitiesByName["Place"] != nil && $0.entitiesByName["RecurringRule"] == nil })
         let coordinator = NSPersistentStoreCoordinator(managedObjectModel: version2)
         try coordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: url,
                                            options: StoreMigrator.storeOptions)
@@ -353,5 +353,187 @@ struct RecurringTests {
         let monthly = rule(f, start: calendar.date(byAdding: .day, value: 14, to: first)!, autoPost: true, cadence: .monthly)
         monthly.amount = Decimal(100).number
         #expect(RecurringStore.upcomingExpenses(in: month, household: f.household, context: f.context, now: now) == 100)
+    }
+}
+
+@Suite("Migration v3 → v4")
+@MainActor
+struct MigrationV3Tests {
+    @Test func upgradesVersion3Store() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("Tide.sqlite")
+
+        let version3 = try #require(TideModel.history.first { $0.entitiesByName["RecurringRule"] != nil && $0.entitiesByName["EntrySplit"] == nil })
+        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: version3)
+        try coordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: url,
+                                           options: StoreMigrator.storeOptions)
+        let oldContext = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+        oldContext.persistentStoreCoordinator = coordinator
+        let household = NSEntityDescription.insertNewObject(forEntityName: "Household", into: oldContext)
+        let entry = NSEntityDescription.insertNewObject(forEntityName: "LedgerEntry", into: oldContext)
+        entry.setValue(household, forKey: "household")
+        entry.setValue(NSDecimalNumber(string: "9.99"), forKey: "baseAmount")
+        try oldContext.save()
+        for store in coordinator.persistentStores { try coordinator.remove(store) }
+
+        #expect(try StoreMigrator.migrateIfNeeded(storeAt: url))
+        let controller = PersistenceController(storeURL: url)
+        let migrated = try controller.viewContext.fetch(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry"))
+        #expect(migrated.count == 1)
+        #expect(migrated.first?.isSplit == false)
+        #expect(migrated.first?.household?.home == "DE")
+        let storeCoordinator = controller.container.persistentStoreCoordinator
+        for store in storeCoordinator.persistentStores { try storeCoordinator.remove(store) }
+    }
+}
+
+@Suite("Accounts")
+@MainActor
+struct AccountTests {
+    private func account(_ f: Fixture, _ name: String, _ kind: AccountKind, opening: Decimal = 0, rate: Decimal = 0) -> Account {
+        let account = Account(context: f.context)
+        account.name = name
+        account.kind = kind
+        account.openingBalance = opening.number
+        account.interestRate = rate.number
+        account.household = f.household
+        try? f.context.save()
+        return account
+    }
+
+    @Test func debitCardSpendsFromItsAccount() {
+        let f = Fixture()
+        let current = account(f, "Giro", .current, opening: 1000)
+        let card = account(f, "Debit", .debitCard)
+        card.parentAccount = current
+        let entry = f.entry(40, category: "Groceries")
+        entry.account = card
+        let salary = f.entry(500, category: "Freelance", kind: .income)
+        salary.account = current
+        #expect(AccountStore.balance(of: current) == 1460)
+        #expect(AccountStore.balance(of: card) == 1460) // a debit card shows its account's balance
+    }
+
+    @Test func debtPaymentReducesByPrincipal() {
+        let f = Fixture()
+        let current = account(f, "Giro", .current, opening: 2000)
+        let loan = account(f, "Loan", .loan, opening: -8600, rate: Decimal(string: "5.4")!)
+        let payment = f.entry(280, category: "Car loan", kind: .transfer)
+        payment.account = current
+        payment.toAccount = loan
+        AccountStore.splitDebtPayment(payment)
+        #expect(payment.interestAmount?.decimalValue == Decimal(string: "38.70"))
+        #expect(AccountStore.balance(of: loan) == Decimal(string: "-8358.70"))
+        #expect(AccountStore.balance(of: current) == 1720)
+        let worth = AccountStore.netWorth(f.household)
+        #expect(worth.debts == Decimal(string: "8358.70"))
+    }
+
+    @Test func checkInOverridesCalculatedBalance() {
+        let f = Fixture()
+        let current = account(f, "Giro", .current, opening: 100)
+        let lastMonth = MonthKey(date: .now).previous
+        let early = f.entry(30, category: "Groceries", date: lastMonth.firstDay().addingTimeInterval(86_400))
+        early.account = current
+        AccountStore.confirm(500, for: current, month: lastMonth, context: f.context)
+        let recent = f.entry(20, category: "Groceries")
+        recent.account = current
+        #expect(AccountStore.balance(of: current) == 480)
+    }
+
+    @Test func splitPartsCountInTheirCategories() {
+        let f = Fixture()
+        let entry = f.entry(120, place: "Rewe", category: "Groceries")
+        for (index, part) in [("Groceries", Decimal(85)), ("Household", Decimal(25)), ("Pharmacy", Decimal(10))].enumerated() {
+            let split = EntrySplit(context: f.context)
+            split.category = f.category(part.0)
+            split.amount = part.1.number
+            split.sortOrder = Int16(index)
+            split.entry = entry
+        }
+        try? f.context.save()
+        let snapshot = MonthSnapshot.build(for: MonthKey(date: .now), household: f.household, context: f.context)
+        #expect(snapshot.lines[f.category("Groceries").objectID]?.actual == 85)
+        #expect(snapshot.lines[f.category("Pharmacy").objectID]?.actual == 10)
+        #expect(snapshot.summary.expenseSpent == 120)
+        #expect(CategoryStore.transactionCount(f.category("Household")) == 1)
+    }
+}
+
+@Suite("Backup & CSV")
+@MainActor
+struct BackupTests {
+    @Test func backupRoundTripAndMerge() throws {
+        let f = Fixture()
+        f.entry(12, place: "Rewe", category: "Groceries")
+        f.entry(30, place: "Cinema", category: "Going out")
+        let data = try BackupService.makeBackup(context: f.context)
+        let root = try BackupService.read(data)
+        #expect(BackupService.summary(of: root).transactions == 2)
+
+        let other = Fixture()
+        try BackupService.restore(root, mode: .replace, context: other.context)
+        let restored = try other.context.fetch(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry"))
+        #expect(restored.count == 2)
+        #expect(Set(restored.compactMap(\.placeName)) == ["Rewe", "Cinema"])
+        #expect(restored.allSatisfy { $0.category != nil && $0.household != nil })
+
+        // Merging the same backup again adds nothing new.
+        #expect(try BackupService.restore(root, mode: .merge, context: other.context) == 0)
+
+        // Merging into a different household combines categories by name.
+        let third = Fixture()
+        let categoriesBefore = third.household.categoryList.count
+        try BackupService.restore(root, mode: .merge, context: third.context)
+        #expect(third.household.categoryList.count == categoriesBefore)
+        let merged = try third.context.fetch(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry"))
+        #expect(merged.count == 2)
+        #expect(merged.allSatisfy { $0.household == third.household })
+    }
+
+    @Test func rejectsOtherFiles() {
+        #expect(throws: BackupService.BackupError.self) { try BackupService.read(Data("{}".utf8)) }
+    }
+
+    @Test func csvExportImportSkipsDuplicates() throws {
+        let f = Fixture()
+        f.entry(12, place: "Rewe", category: "Groceries")
+        let csv = CSVService.export(f.household, context: f.context)
+        let table = try #require(CSVTable.parse(csv))
+        #expect(CSVService.isTideExport(table))
+        let rows = CSVService.rows(table, mapping: CSVService.guessMapping(table), household: f.household, context: f.context)
+        #expect(rows.count == 1)
+        #expect(rows.first?.isDuplicate == true)
+    }
+
+    @Test func bankCSVWithGermanFormats() throws {
+        let f = Fixture()
+        let table = try #require(CSVTable.parse("Buchungstag;Empfänger;Betrag\n02.06.2026;REWE Markt;-44,39\n03.06.2026;Arbeitgeber GmbH;2.500,00\n"))
+        let mapping = CSVService.guessMapping(table)
+        #expect(mapping.isComplete)
+        let rows = CSVService.rows(table, mapping: mapping, household: f.household, context: f.context)
+        #expect(rows.map(\.amount) == [Decimal(string: "44.39")!, 2500])
+        #expect(rows.map(\.kind) == [.expense, .income])
+        #expect(CSVService.importRows(rows, into: nil, household: f.household, context: f.context) == 2)
+        let again = CSVService.rows(table, mapping: mapping, household: f.household, context: f.context)
+        #expect(again.allSatisfy(\.isDuplicate))
+    }
+}
+
+@Suite("Remembered date")
+struct RememberedDateTests {
+    @Test func remembersForAFewMinutes() {
+        let defaults = UserDefaults.standard
+        let old = defaults.object(forKey: "settings.rememberDateMinutes")
+        defer { defaults.set(old, forKey: "settings.rememberDateMinutes") }
+        defaults.set(5, forKey: "settings.rememberDateMinutes")
+        let now = Date.now
+        let june = Calendar.current.date(byAdding: .day, value: -20, to: now)!
+        AppSettings.rememberDate(june, now: now)
+        #expect(AppSettings.startDate(now: now.addingTimeInterval(60)).date == june)
+        #expect(AppSettings.startDate(now: now.addingTimeInterval(60)).remembered)
+        #expect(AppSettings.startDate(now: now.addingTimeInterval(6 * 60)).remembered == false)
     }
 }

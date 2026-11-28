@@ -53,7 +53,9 @@ enum CategoryStore {
 
     /// Number of transactions filed under the category or its subcategories.
     static func transactionCount(_ category: BudgetCategory) -> Int {
-        category.subtree.reduce(0) { $0 + (($1.entries as? Set<LedgerEntry>)?.count ?? 0) }
+        category.subtree.reduce(0) {
+            $0 + (($1.entries as? Set<LedgerEntry>)?.count ?? 0) + (($1.splits as? Set<EntrySplit>)?.count ?? 0)
+        }
     }
 
     /// Categories that transactions from `category` can be moved to before it
@@ -72,6 +74,9 @@ enum CategoryStore {
             for node in tree {
                 for entry in (node.entries as? Set<LedgerEntry>) ?? [] {
                     entry.category = target
+                }
+                for split in (node.splits as? Set<EntrySplit>) ?? [] {
+                    split.category = target
                 }
             }
         }

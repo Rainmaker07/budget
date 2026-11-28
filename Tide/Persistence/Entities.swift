@@ -30,8 +30,10 @@ final class Household: TideObject {
     @NSManaged var goals: NSSet?
     @NSManaged var places: NSSet?
     @NSManaged var recurringRules: NSSet?
+    @NSManaged var homeCountry: String?
 
     var currency: CurrencyCode { CurrencyCode(baseCurrency ?? "EUR") }
+    var home: String { (homeCountry?.isEmpty == false ? homeCountry : nil) ?? "DE" }
 
     var budgetMode: BudgetMode {
         get { BudgetMode(rawValue: budgetModeRaw ?? "") ?? .limits }
@@ -48,6 +50,11 @@ final class Household: TideObject {
 
     var accountList: [Account] {
         (accounts as? Set<Account> ?? []).filter { !$0.isArchived }.sorted { $0.sortOrder < $1.sortOrder }
+    }
+
+    /// Accounts and cards money is spent from or received into.
+    var spendingAccounts: [Account] {
+        accountList.filter { [AccountKind.current, .cash, .creditCard, .debitCard, .savings].contains($0.kind) }
     }
 
     var goalList: [SavingsGoal] {
@@ -77,6 +84,8 @@ final class Member: TideObject {
     @NSManaged var sortOrder: Int16
     @NSManaged var household: Household?
     @NSManaged var paidEntries: NSSet?
+    /// The account or card this person usually pays with.
+    @NSManaged var defaultAccount: Account?
 
     var displayName: String { name ?? "Someone" }
     var color: Color { TidePalette.color(named: colorName) }
@@ -99,6 +108,7 @@ final class BudgetCategory: TideObject {
     @NSManaged var budgets: NSSet?
     @NSManaged var goals: NSSet?
     @NSManaged var accounts: NSSet?
+    @NSManaged var splits: NSSet?
 
     var displayName: String { name ?? "Untitled" }
     var kind: CategoryKind { CategoryKind(rawValue: kindRaw ?? "") ?? .expense }
@@ -134,22 +144,49 @@ final class BudgetCategory: TideObject {
 }
 
 enum AccountKind: String, CaseIterable, Identifiable {
-    case current, cash, creditCard, savings, investment, loan
+    case current, debitCard, creditCard, cash, savings, investment, loan
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .current: "Current account"
-        case .cash: "Cash"
+        case .debitCard: "Debit card"
         case .creditCard: "Credit card"
+        case .cash: "Cash"
         case .savings: "Savings"
         case .investment: "Investments"
         case .loan: "Loan"
         }
     }
 
+    var defaultIcon: String {
+        switch self {
+        case .current: "building.columns.fill"
+        case .debitCard: "creditcard"
+        case .creditCard: "creditcard.fill"
+        case .cash: "eurosign.circle.fill"
+        case .savings: "banknote.fill"
+        case .investment: "chart.line.uptrend.xyaxis"
+        case .loan: "doc.text.fill"
+        }
+    }
+
+    /// Money you owe. Shown as a positive "owed" amount, counted negative in net worth.
     var isLiability: Bool { self == .creditCard || self == .loan }
+
+    /// Debit cards have no balance of their own: they spend from their account.
+    var hasOwnBalance: Bool { self != .debitCard }
+
+    var group: String {
+        switch self {
+        case .current, .debitCard, .cash: "Everyday"
+        case .creditCard: "Credit cards"
+        case .savings: "Savings"
+        case .investment: "Investments"
+        case .loan: "Loans"
+        }
+    }
 }
 
 @objc(TDAccount)
@@ -171,12 +208,37 @@ final class Account: TideObject {
     @NSManaged var incomingTransfers: NSSet?
     @NSManaged var snapshots: NSSet?
     @NSManaged var goals: NSSet?
+    @NSManaged var institution: String?
+    @NSManaged var last4: String?
+    @NSManaged var parentAccount: Account?
+    @NSManaged var cards: NSSet?
 
     var displayName: String { name ?? "Account" }
-    var kind: AccountKind { AccountKind(rawValue: kindRaw ?? "") ?? .current }
+    var kind: AccountKind {
+        get { AccountKind(rawValue: kindRaw ?? "") ?? .current }
+        set { kindRaw = newValue.rawValue }
+    }
     var currency: CurrencyCode { CurrencyCode(currencyCode ?? "EUR") }
-    var symbol: String { icon ?? "building.columns.fill" }
+    var symbol: String { icon ?? kind.defaultIcon }
     var color: Color { TidePalette.color(named: colorName) }
+
+    /// "Visa ••4821" style label.
+    var shortLabel: String {
+        if let last4, !last4.isEmpty { return "\(displayName) ••\(last4)" }
+        return displayName
+    }
+
+    /// The account whose balance this one's transactions change (a debit
+    /// card's current account, otherwise itself).
+    var balanceAccount: Account { kind == .debitCard ? (parentAccount ?? self) : self }
+
+    var cardList: [Account] {
+        (cards as? Set<Account> ?? []).filter { !$0.isArchived }.sorted { $0.sortOrder < $1.sortOrder }
+    }
+
+    var rate: Decimal { interestRate?.decimalValue ?? 0 }
+    var minimum: Decimal { minimumPayment?.decimalValue ?? 0 }
+    var opening: Decimal { openingBalance?.decimalValue ?? 0 }
 }
 
 @objc(TDLedgerEntry)
@@ -204,6 +266,8 @@ final class LedgerEntry: TideObject {
     @NSManaged var payer: Member?
     @NSManaged var place: Place?
     @NSManaged var recurringRule: RecurringRule?
+    @NSManaged var countryCode: String?
+    @NSManaged var splits: NSSet?
 
     var kind: EntryKind {
         get { EntryKind(rawValue: kindRaw ?? "") ?? .expense }
@@ -231,6 +295,28 @@ final class LedgerEntry: TideObject {
         return nil
     }
 
+    /// Category split lines, in order. Empty when the whole amount has one category.
+    var splitList: [EntrySplit] {
+        (splits as? Set<EntrySplit> ?? []).sorted { $0.sortOrder < $1.sortOrder }
+    }
+
+    var isSplit: Bool { !(splits as? Set<EntrySplit> ?? []).isEmpty }
+
+    /// How the amount is divided among categories (one part if not split).
+    var allocations: [(category: BudgetCategory?, amount: Decimal)] {
+        let lines = splitList
+        if lines.isEmpty { return [(category, base)] }
+        return lines.map { ($0.category, $0.value) }
+    }
+
+    /// Whether any part of this transaction is in `category` or its subcategories.
+    func touches(_ categoryIDs: Set<NSManagedObjectID>) -> Bool {
+        allocations.contains { $0.category.map { categoryIDs.contains($0.objectID) } ?? false }
+    }
+
+    var country: String { countryCode ?? household?.home ?? "DE" }
+    var isAbroad: Bool { country != (household?.home ?? "DE") }
+
     /// Signed amount for totals: spending positive, income negative.
     var spendingAmount: Decimal {
         switch kind {
@@ -239,6 +325,17 @@ final class LedgerEntry: TideObject {
         case .transfer: 0
         }
     }
+}
+
+@objc(TDEntrySplit)
+final class EntrySplit: TideObject {
+    @NSManaged var amount: NSDecimalNumber?
+    @NSManaged var note: String?
+    @NSManaged var sortOrder: Int16
+    @NSManaged var entry: LedgerEntry?
+    @NSManaged var category: BudgetCategory?
+
+    var value: Decimal { amount?.decimalValue ?? 0 }
 }
 
 @objc(TDMonthlyBudget)
@@ -304,6 +401,7 @@ final class Place: TideObject {
     @NSManaged var emoji: String?
     @NSManaged var symbol: String?
     @NSManaged var logoData: Data?
+    @NSManaged var countryCode: String?
     @NSManaged var household: Household?
     @NSManaged var entries: NSSet?
 
@@ -318,7 +416,7 @@ final class Place: TideObject {
 }
 
 enum GoalKind: String, CaseIterable, Identifiable {
-    case save, emergency, payOff
+    case save, emergency, payOff, netWorth
 
     var id: String { rawValue }
 
@@ -327,6 +425,7 @@ enum GoalKind: String, CaseIterable, Identifiable {
         case .save: "Save up"
         case .emergency: "Emergency fund"
         case .payOff: "Pay off a debt"
+        case .netWorth: "Net worth"
         }
     }
 
@@ -335,6 +434,7 @@ enum GoalKind: String, CaseIterable, Identifiable {
         case .save: "star.fill"
         case .emergency: "lifepreserver.fill"
         case .payOff: "creditcard.fill"
+        case .netWorth: "chart.line.uptrend.xyaxis"
         }
     }
 
@@ -343,6 +443,7 @@ enum GoalKind: String, CaseIterable, Identifiable {
         switch self {
         case .save, .emergency: [.savings, .investment]
         case .payOff: [.debt]
+        case .netWorth: []
         }
     }
 }

@@ -66,6 +66,7 @@ struct ActivityView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .defaultScrollAnchor(LaunchOptions.scrollsToBottom ? .bottom : .top)
             .listSectionSpacing(14)
             .scrollContentBackground(.hidden)
             .tideBackground(model.snapshot.summary.health)
@@ -306,9 +307,13 @@ struct AdvancedFilter: Equatable {
 
     func matches(_ entry: LedgerEntry) -> Bool {
         if let categoryID {
-            // A top-level category matches its subcategories too.
-            guard let category = entry.category,
-                  category.objectID == categoryID || category.parent?.objectID == categoryID else { return false }
+            // A top-level category matches its subcategories too; split
+            // transactions match if any part does.
+            let matches = entry.allocations.contains { part in
+                guard let category = part.category else { return false }
+                return category.objectID == categoryID || category.parent?.objectID == categoryID
+            }
+            if !matches { return false }
         }
         if let accountID, entry.account?.objectID != accountID, entry.toAccount?.objectID != accountID { return false }
         if minimum > 0, entry.base < minimum { return false }

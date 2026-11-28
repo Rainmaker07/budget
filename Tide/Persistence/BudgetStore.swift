@@ -102,8 +102,11 @@ enum BudgetStore {
                                         household, start as NSDate, end as NSDate)
         var result: [MonthKey: [NSManagedObjectID: Decimal]] = [:]
         for entry in (try? context.fetch(request)) ?? [] {
-            guard let date = entry.date, let category = entry.category else { continue }
-            result[MonthKey(date: date), default: [:]][category.objectID, default: 0] += entry.base
+            guard let date = entry.date else { continue }
+            for part in entry.allocations {
+                guard let category = part.category else { continue }
+                result[MonthKey(date: date), default: [:]][category.objectID, default: 0] += part.amount
+            }
         }
         return result
     }

@@ -14,8 +14,10 @@ import CoreData
 /// - v1 (0.1.0): households, members, categories, accounts, entries, budgets, snapshots, goals
 /// - v2 (0.1.1): places (shops and vendors) with logos, linked from entries
 /// - v3 (0.2.0): recurring items (linked to the entries they create), goal months
+/// - v4 (0.3.0): split lines per category, card/account details and default
+///   account per person, countries on entries and places, home country
 enum TideModel {
-    static let currentVersion = 3
+    static let currentVersion = 4
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -177,6 +179,31 @@ enum TideModel {
                 relate(place, "recurringRules", .toMany, .nullifyDeleteRule, rule, "place", .toOne, .nullifyDeleteRule)
             }
             entities.append(rule)
+        }
+
+        if version >= 4 {
+            household.properties += [AttributeSpec.string("homeCountry", default: "DE")].map(makeAttribute)
+            account.properties += [
+                AttributeSpec.string("institution"),
+                AttributeSpec.string("last4"),
+            ].map(makeAttribute)
+            entry.properties += [AttributeSpec.string("countryCode")].map(makeAttribute)
+            if let place = entities.first(where: { $0.name == "Place" }) {
+                place.properties += [AttributeSpec.string("countryCode")].map(makeAttribute)
+            }
+            // A debit card belongs to its current account.
+            relate(account, "cards", .toMany, .nullifyDeleteRule, account, "parentAccount", .toOne, .nullifyDeleteRule)
+            relate(account, "defaultForMembers", .toMany, .nullifyDeleteRule, member, "defaultAccount", .toOne, .nullifyDeleteRule)
+
+            let split = entity("EntrySplit", EntrySplit.self)
+            split.attributes(common + [
+                .decimal("amount"),
+                .string("note"),
+                .int16("sortOrder"),
+            ])
+            relate(entry, "splits", .toMany, .cascadeDeleteRule, split, "entry", .toOne, .nullifyDeleteRule)
+            relate(category, "splits", .toMany, .nullifyDeleteRule, split, "category", .toOne, .nullifyDeleteRule)
+            entities.append(split)
         }
 
         let model = NSManagedObjectModel()

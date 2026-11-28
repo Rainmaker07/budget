@@ -1,0 +1,466 @@
+import Charts
+import CoreData
+import SwiftUI
+import TideKit
+
+/// Creates or edits an account or card.
+struct AccountEditorView: View {
+    enum Target: Identifiable {
+        case new
+        case edit(Account)
+
+        var id: String {
+            switch self {
+            case .new: "new"
+            case .edit(let account): account.objectID.uriRepresentation().absoluteString
+            }
+        }
+    }
+
+    let target: Target
+
+    @Environment(AppModel.self) private var model
+    @Environment(\.managedObjectContext) private var context
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var name = ""
+    @State private var kind: AccountKind = .current
+    @State private var institution = ""
+    @State private var last4 = ""
+    @State private var currency: CurrencyCode = .eur
+    @State private var opening: Decimal = 0
+    @State private var rate: Decimal = 0
+    @State private var minimum: Decimal = 0
+    @State private var parent: Account?
+    @State private var colorName = "blue"
+    @State private var defaultFor = Set<NSManagedObjectID>()
+    @State private var showsCurrencyPicker = false
+    @State private var confirmingArchive = false
+    @State private var loaded = false
+
+    private var existing: Account? {
+        if case .edit(let account) = target { return account }
+        return nil
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack(spacing: 14) {
+                        IconBadge(systemName: kind.defaultIcon, color: TidePalette.color(named: colorName), size: 44)
+                        TextField(kind == .debitCard || kind == .creditCard ? "Card name (e.g. Visa)" : "Account name", text: $name)
+                            .font(.title3.weight(.semibold))
+                    }
+                    Picker("Type", selection: $kind) {
+                        ForEach(AccountKind.allCases) { Text($0.title).tag($0) }
+                    }
+                    TextField("Bank or issuer (optional)", text: $institution)
+                    if kind == .debitCard || kind == .creditCard {
+                        TextField("Last 4 digits (optional)", text: $last4)
+                            .keyboardType(.numberPad)
+                            .onChange(of: last4) { last4 = String(last4.filter(\.isNumber).prefix(4)) }
+                    }
+                }
+
+                if kind == .debitCard {
+                    Section {
+                        Picker("Spends from", selection: $parent) {
+                            Text("Choose").tag(Account?.none)
+                            ForEach(model.household.accountList.filter { $0.kind == .current }, id: \.objectID) {
+                                Text($0.displayName).tag(Optional($0))
+                            }
+                        }
+                    } footer: {
+                        Text("Card payments lower this account's balance.")
+                    }
+                } else {
+                    Section {
+                        Button {
+                            showsCurrencyPicker = true
+                        } label: {
+                            LabeledContent("Currency", value: "\(currency.rawValue) – \(currency.localizedName())")
+                        }
+                        .buttonStyle(.plain)
+                        AmountTextField(title: kind.isLiability ? "Owed when added" : "Balance when added",
+                                        value: $opening, currency: currency)
+                    } footer: {
+                        Text("Tide adds and subtracts transactions from this. Correct it any time with a month-end check-in.")
+                    }
+                }
+
+                if kind.isLiability {
+                    Section("Debt details") {
+                        HStack {
+                            Text("Interest rate (APR)")
+                            Spacer()
+                            TextField("0", value: $rate, format: .number.precision(.fractionLength(0...2)))
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                                .frame(maxWidth: 80)
+                            Text("%").foregroundStyle(.secondary)
+                        }
+                        AmountTextField(title: "Minimum payment / month", value: $minimum, currency: currency)
+                    }
+                }
+
+                if kind != .loan, kind != .investment {
+                    Section {
+                        ForEach(model.household.memberList, id: \.objectID) { member in
+                            Toggle(isOn: Binding(
+                                get: { defaultFor.contains(member.objectID) },
+                                set: { on in if on { defaultFor.insert(member.objectID) } else { defaultFor.remove(member.objectID) } }
+                            )) {
+                                HStack { MemberAvatar(member: member, size: 22); Text(member.displayName) }
+                            }
+                        }
+                    } header: {
+                        Text("Default for")
+                    } footer: {
+                        Text("New transactions by this person start on this account.")
+                    }
+                }
+
+                Section("Color") {
+                    ColorSwatchPicker(selection: $colorName).padding(.vertical, 4)
+                }
+
+                if existing != nil {
+                    Section {
+                        Button("Archive account", systemImage: "archivebox", role: .destructive) { confirmingArchive = true }
+                    } footer: {
+                        Text("Archived accounts are hidden but keep their transactions.")
+                    }
+                }
+            }
+            .navigationTitle(existing == nil ? "New account" : "Edit account")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", systemImage: "checkmark", action: save)
+                        .disabled(PlaceName.clean(name).isEmpty || (kind == .debitCard && parent == nil))
+                }
+            }
+            .sheet(isPresented: $showsCurrencyPicker) { CurrencyPicker(selection: $currency) }
+            .confirmationDialog("Archive this account?", isPresented: $confirmingArchive, titleVisibility: .visible) {
+                Button("Archive", role: .destructive) {
+                    existing?.isArchived = true
+                    try? context.save()
+                    dismiss()
+                }
+            }
+            .onAppear(perform: load)
+        }
+    }
+
+    private func load() {
+        guard !loaded else { return }
+        loaded = true
+        currency = model.currency
+        guard let account = existing else { return }
+        name = account.displayName
+        kind = account.kind
+        institution = account.institution ?? ""
+        last4 = account.last4 ?? ""
+        currency = account.currency
+        opening = account.kind.isLiability ? -account.opening : account.opening
+        rate = account.rate
+        minimum = account.minimum
+        parent = account.parentAccount
+        colorName = account.colorName ?? "blue"
+        defaultFor = Set(account.defaultForMembersList.map(\.objectID))
+    }
+
+    private func save() {
+        let account = existing ?? Account(context: context)
+        if existing == nil {
+            account.household = model.household
+            account.sortOrder = Int16((model.household.accounts as? Set<Account>)?.count ?? 0)
+        }
+        account.name = PlaceName.clean(name)
+        account.kind = kind
+        account.icon = kind.defaultIcon
+        account.institution = institution.isEmpty ? nil : institution
+        account.last4 = last4.isEmpty ? nil : last4
+        account.currencyCode = (kind == .debitCard ? (parent?.currency ?? currency) : currency).rawValue
+        account.openingBalance = (kind.isLiability ? -abs(opening) : opening).number
+        account.interestRate = rate.number
+        account.minimumPayment = minimum.number
+        account.parentAccount = kind == .debitCard ? parent : nil
+        account.colorName = colorName
+        for member in model.household.memberList {
+            if defaultFor.contains(member.objectID) {
+                member.defaultAccount = account
+            } else if member.defaultAccount == account {
+                member.defaultAccount = nil
+            }
+        }
+        try? context.save()
+        dismiss()
+    }
+}
+
+/// An account's balance over time and its transactions.
+struct AccountDetailView: View {
+    @ObservedObject var account: Account
+    @Environment(AppModel.self) private var model
+    @Environment(\.managedObjectContext) private var context
+    @State private var editing: AccountEditorView.Target?
+
+    var body: some View {
+        let balance = AccountStore.balance(of: account)
+        let history = AccountStore.balanceHistory(account)
+        let entries = AccountStore.entries(for: account)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(spacing: 8) {
+                    IconBadge(systemName: account.symbol, color: account.color, size: 64)
+                    Text(account.shortLabel).font(.title2.weight(.semibold))
+                    if account.kind.hasOwnBalance {
+                        Text(account.kind.isLiability ? "\(Money(-balance, account.currency).formatted()) owed" : Money(balance, account.currency).formatted())
+                            .font(.tideNumber(40, weight: .bold))
+                            .monospacedDigit()
+                    } else if let parent = account.parentAccount {
+                        Text("Spends from \(parent.displayName)").foregroundStyle(.secondary)
+                    }
+                    if account.kind.isLiability, account.rate > 0 {
+                        Text("\(account.rate.formatted()) % APR · \(Money(account.minimum, account.currency).formatted(cents: false))/mo minimum")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+
+                if account.kind.hasOwnBalance {
+                    GlassCard {
+                        Chart {
+                            ForEach(history, id: \.month) { point in
+                                LineMark(x: .value("Month", point.month.firstDay(), unit: .month),
+                                         y: .value("Balance", point.balance.doubleValue))
+                                    .foregroundStyle(account.color)
+                                    .interpolationMethod(.catmullRom)
+                                PointMark(x: .value("Month", point.month.firstDay(), unit: .month),
+                                          y: .value("Balance", point.balance.doubleValue))
+                                    .foregroundStyle(account.color)
+                                    .symbolSize(20)
+                            }
+                        }
+                        .chartXAxis {
+                            AxisMarks(values: .stride(by: .month, count: 2)) { _ in
+                                AxisValueLabel(format: .dateTime.month(.abbreviated))
+                            }
+                        }
+                        .frame(height: 150)
+                    }
+                }
+
+                SectionHeader(title: "Transactions", detail: "\(entries.count)")
+                GlassCard(padding: 4) {
+                    LazyVStack(spacing: 0) {
+                        ForEach(entries.prefix(200), id: \.objectID) { entry in
+                            NavigationLink {
+                                EntryDetailView(entry: entry)
+                            } label: {
+                                EntryRow(entry: entry, showsDate: true)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 10)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 32)
+        }
+        .tideBackground(model.snapshot.summary.health)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Edit") { editing = .edit(account) }
+            }
+        }
+        .sheet(item: $editing) { AccountEditorView(target: $0) }
+    }
+}
+
+/// Confirms each account's balance at the end of a month.
+struct CheckInView: View {
+    let month: MonthKey
+
+    @Environment(AppModel.self) private var model
+    @Environment(\.managedObjectContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @State private var values: [NSManagedObjectID: Decimal] = [:]
+
+    private var accounts: [Account] { AccountStore.ownBalanceAccounts(model.household) }
+    private var monthEnd: Date { month.next.firstDay().addingTimeInterval(-1) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(accounts, id: \.objectID) { account in
+                        let computed = AccountStore.balance(of: account, at: monthEnd)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                IconBadge(systemName: account.symbol, color: account.color, size: 28)
+                                AmountTextField(title: account.shortLabel,
+                                                value: Binding(get: { values[account.objectID] ?? display(computed, account) },
+                                                               set: { values[account.objectID] = $0 }),
+                                                currency: account.currency)
+                            }
+                            Text("Tide calculated \(Money(display(computed, account), account.currency).formatted())\(account.kind.isLiability ? " owed" : "")")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } footer: {
+                    Text("Check each against your bank app and correct anything that's off. For debts, enter what you owe.")
+                }
+            }
+            .navigationTitle("Balances on \(monthEnd.formatted(.dateTime.day().month(.wide)))")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Confirm", systemImage: "checkmark", action: confirm)
+                }
+            }
+        }
+    }
+
+    /// Debts are shown as positive "owed" amounts.
+    private func display(_ balance: Decimal, _ account: Account) -> Decimal {
+        account.kind.isLiability ? -balance : balance
+    }
+
+    private func confirm() {
+        for account in accounts {
+            let computed = AccountStore.balance(of: account, at: monthEnd)
+            let shown = values[account.objectID] ?? display(computed, account)
+            AccountStore.confirm(account.kind.isLiability ? -shown : shown, for: account, month: month, context: context)
+        }
+        dismiss()
+    }
+}
+
+/// Avalanche / snowball / custom payoff plan with an extra-payment slider.
+struct DebtPlannerView: View {
+    @Environment(AppModel.self) private var model
+    @State private var strategy: DebtPlanner.Strategy = .avalanche
+    @State private var extra: Double = 100
+    @State private var customOrder: [String] = []
+
+    var body: some View {
+        let debts = AccountStore.debts(model.household)
+        let plan = DebtPlanner.plan(debts, strategy: strategy, extra: Decimal(extra), customOrder: customOrder)
+        let minimumsOnly = DebtPlanner.plan(debts, strategy: strategy, extra: 0, customOrder: customOrder)
+        let start = MonthKey(date: .now)
+
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Picker("Strategy", selection: $strategy) {
+                    ForEach(DebtPlanner.Strategy.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Text(strategy.summary).font(.caption).foregroundStyle(.secondary)
+
+                GlassCard {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Extra each month: \(model.money(Decimal(extra)).formatted(cents: false))")
+                            .font(.subheadline.weight(.semibold))
+                        Slider(value: $extra, in: 0...1000, step: 25)
+                        Text("On top of the minimums (\(model.money(debts.reduce(Decimal(0)) { $0 + $1.minimumPayment }).formatted(cents: false))/mo).")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+
+                if plan.isPayable, let months = plan.monthsToDebtFree {
+                    HStack(alignment: .top) {
+                        stat("Debt-free", start.adding(months: months - 1).firstDay().formatted(.dateTime.month(.abbreviated).year()))
+                        stat("Interest", model.money(plan.totalInterest).formatted(cents: false))
+                        stat("Saved vs minimums", model.money(max(0, minimumsOnly.totalInterest - plan.totalInterest)).formatted(cents: false))
+                    }
+                } else {
+                    Label("These payments don't cover the interest. Add more each month.", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(TidePalette.accent(for: .over))
+                }
+
+                GlassCard {
+                    Chart {
+                        ForEach(debts) { debt in
+                            ForEach(plan.months, id: \.index) { month in
+                                AreaMark(x: .value("Month", start.adding(months: month.index).firstDay(), unit: .month),
+                                         y: .value("Owed", (month.balances[debt.id] ?? 0).doubleValue))
+                                    .foregroundStyle(by: .value("Debt", debt.name))
+                            }
+                        }
+                    }
+                    .chartLegend(position: .bottom)
+                    .frame(height: 180)
+                }
+
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionHeader(title: strategy == .custom ? "Order (drag to change)" : "Payoff order")
+                    GlassCard(padding: 4) {
+                        VStack(spacing: 0) {
+                            ForEach(ordered(debts, plan: plan)) { debt in
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(debt.name).font(.subheadline.weight(.semibold))
+                                        Text("\(model.money(debt.balance).formatted(cents: false)) · \(debt.interestRate.formatted()) %")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if let month = plan.payoffMonth[debt.id] {
+                                        Text("Paid off \(start.adding(months: max(0, month - 1)).firstDay().formatted(.dateTime.month(.abbreviated).year()))")
+                                            .font(.caption.weight(.semibold))
+                                    }
+                                    if strategy == .custom {
+                                        Button { move(debt.id, in: debts) } label: { Image(systemName: "arrow.up") }
+                                            .buttonStyle(.glass)
+                                            .accessibilityLabel("Move \(debt.name) up")
+                                    }
+                                }
+                                .padding(12)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 32)
+        }
+        .tideBackground(model.snapshot.summary.health)
+        .navigationTitle("Debt payoff")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func stat(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(value).font(.tideNumber(18, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+    }
+
+    private func ordered(_ debts: [DebtPlanner.Debt], plan: DebtPlanner.Plan) -> [DebtPlanner.Debt] {
+        debts.sorted { (plan.payoffMonth[$0.id] ?? .max) < (plan.payoffMonth[$1.id] ?? .max) }
+    }
+
+    private func move(_ id: String, in debts: [DebtPlanner.Debt]) {
+        var order = customOrder.isEmpty ? debts.map(\.id) : customOrder
+        for debt in debts where !order.contains(debt.id) { order.append(debt.id) }
+        guard let index = order.firstIndex(of: id), index > 0 else { return }
+        order.swapAt(index, index - 1)
+        customOrder = order
+    }
+}

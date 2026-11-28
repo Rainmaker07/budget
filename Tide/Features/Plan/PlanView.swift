@@ -56,6 +56,7 @@ struct PlanView: View {
                 .padding(.bottom, 32)
             }
             .scrollIndicators(.hidden)
+            .defaultScrollAnchor(LaunchOptions.scrollsToBottom ? .bottom : .top)
             .tideBackground(snapshot.summary.health)
             .navigationTitle("Plan")
             .toolbar {
@@ -237,6 +238,7 @@ struct PlanView: View {
 /// Previous / next month with the month name.
 struct MonthStepper: View {
     @Environment(AppModel.self) private var model
+    @State private var showsMonths = false
 
     var body: some View {
         HStack {
@@ -251,14 +253,21 @@ struct MonthStepper: View {
             .accessibilityLabel("Previous month")
 
             Spacer()
-            VStack(spacing: 0) {
-                Text(model.month.firstDay().formatted(.dateTime.month(.wide)))
-                    .font(.title3.weight(.semibold))
-                Text(model.month.firstDay().formatted(.dateTime.year()))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            Button {
+                showsMonths = true
+            } label: {
+                VStack(spacing: 0) {
+                    Text(model.month.firstDay().formatted(.dateTime.month(.wide)))
+                        .font(.title3.weight(.semibold))
+                    Text(model.month.firstDay().formatted(.dateTime.year()))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .contentTransition(.numericText())
             }
-            .contentTransition(.numericText())
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows all months")
+            .sheet(isPresented: $showsMonths) { MonthHistorySheet() }
             Spacer()
 
             Button {

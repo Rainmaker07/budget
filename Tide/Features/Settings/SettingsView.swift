@@ -10,6 +10,9 @@ struct SettingsView: View {
 
     @FetchRequest(sortDescriptors: [SortDescriptor(\Member.sortOrder)])
     private var members: FetchedResults<Member>
+    @AppStorage("settings.centsFirst") private var centsFirst = false
+    @AppStorage("settings.rememberDateMinutes") private var rememberMinutes = 5
+    @State private var pickingCountry = false
 
     var body: some View {
         @Bindable var model = model
@@ -52,6 +55,41 @@ struct SettingsView: View {
                     }
                 }
 
+                Section {
+                    Toggle(isOn: $centsFirst) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Enter amounts in cents")
+                            Text("Typing 8 gives 0,08 €, 850 gives 8,50 €.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Picker("Remember last date", selection: $rememberMinutes) {
+                        Text("Off").tag(0)
+                        Text("5 minutes").tag(5)
+                        Text("15 minutes").tag(15)
+                        Text("1 hour").tag(60)
+                    }
+                    Button {
+                        pickingCountry = true
+                    } label: {
+                        LabeledContent("Home country", value: "\(Country.flag(model.household.home)) \(Country.name(model.household.home))")
+                    }
+                    .buttonStyle(.plain)
+                } header: {
+                    Text("Entering transactions")
+                } footer: {
+                    Text("After you add a transaction for an earlier day, the next one starts on that day for a while, so entering old receipts is quick.")
+                }
+
+                Section {
+                    NavigationLink {
+                        DataView()
+                    } label: {
+                        Label("Export, import & backups", systemImage: "externaldrive.fill")
+                    }
+                }
+
                 Section("About") {
                     LabeledContent("Version", value: AppInfo.version)
                     LabeledContent("Build", value: AppInfo.build)
@@ -71,6 +109,12 @@ struct SettingsView: View {
             }
         }
         .onDisappear { try? context.save() }
+        .sheet(isPresented: $pickingCountry) {
+            CountryPicker(selection: Binding(
+                get: { model.household.home },
+                set: { model.household.homeCountry = $0; try? context.save() }
+            ), home: model.household.home)
+        }
     }
 
     private func addMember() {

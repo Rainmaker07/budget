@@ -3,6 +3,61 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.3.0 — Wealth, accounts & your data
+
+### New
+- **Wealth tab**: net worth with a 12-month chart (assets vs. debts, change
+  vs. last month and last year), all your accounts and cards grouped by type
+  with live balances, and a savings-rate chart.
+- **Accounts and cards** as transaction sources: current accounts, debit
+  cards (spending from their account), credit cards, cash, savings,
+  investments and loans, each with bank, last 4 digits, currency and color.
+  Each person can have a **default account**. Account pages show balance
+  over time and their transactions.
+- **Transfers between accounts** (to savings, paying off a card or loan).
+  Debt payments are split into **interest and principal** automatically.
+- **Month-end check-in**: confirm or correct each balance at the end of the
+  month; corrections carry forward.
+- **Debt payoff planner**: avalanche, snowball or your own order, extra
+  payment slider, debt-free date, interest saved vs. minimums only.
+- **Net worth milestone goals.**
+- **Split by category**: divide one transaction across several categories
+  (amounts or percentages, evenly, or "rest"); budgets count each part.
+- **This month vs. before**: Home card with spending so far vs. the same
+  day last month; tap for the full chart (last month, 3-month average or
+  same month last year; any category; drag to compare days).
+- **Export**: full backup (.tide), transactions as CSV, and an automatic
+  weekly backup in Files → On My iPhone → Tide.
+- **Import**: restore a backup (**replace** or **merge**), and import
+  transactions from Tide's CSV or **any bank CSV** (match the columns once;
+  duplicates are skipped).
+- **Country** on every transaction and place (home country in Settings),
+  filled in from the place or currency; flags in Activity.
+- **Quick changes on a transaction**: tap Paid by, Account, Category or
+  Country to change it without opening Edit.
+- **Month history**: the calendar lists every month with transactions.
+- **Currencies**: Indian rupee added, recently used currencies first, and a
+  searchable list of every currency.
+- **Remember the last date**: after entering a transaction for an earlier
+  day, the next one starts on that day (5 minutes by default; adjustable).
+- **Cents-first entry** (Settings): typing 8 gives 0,08 €; the pad shows a
+  00 key.
+
+### Fixed
+- Repeat / Duplicate / Delete buttons no longer break words; they're round
+  quick-action buttons with one-line labels.
+- The pencil badge on place logos is gone (change the logo via ⋯).
+- The tab bar stays visible, so the end of a list is never hidden behind it.
+
+### Under the hood
+- Database schema v4 (split lines, card details, default accounts,
+  countries) with automatic upgrade from every earlier version.
+- New tests: cents-first entry, debt planner, CSV parsing, countries and
+  trips, month comparison, balances, debt payments, check-ins, splits,
+  backup round-trip and merge, CSV import, remembered date, v3 → v4.
+- CI screenshots now include German formatting with large text and
+  scrolled-to-bottom views.
+
 ## 0.2.0 — Budgeting
 
 ### New

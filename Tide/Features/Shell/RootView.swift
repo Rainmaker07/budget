@@ -25,14 +25,14 @@ struct RootView: View {
                 PlanView()
             }
             Tab("Wealth", systemImage: "building.columns.fill", value: AppTab.wealth) {
-                ComingSoonView(feature: .wealth)
+                WealthView()
             }
             Tab("Reports", systemImage: "chart.xyaxis.line", value: AppTab.reports) {
                 ComingSoonView(feature: .reports)
             }
         }
         .tint(TidePalette.accent(for: model.snapshot.summary.health))
-        .tabBarMinimizeBehavior(.onScrollDown)
+        .tabBarMinimizeBehavior(.never)
         .tabViewBottomAccessory {
             QuickAddAccessory { showsQuickAdd = true }
                 .matchedTransitionSource(id: "quickAdd", in: namespace)

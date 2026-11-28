@@ -3,6 +3,8 @@ import TideKit
 
 /// A glass number pad. Uses the locale's decimal separator.
 struct NumberPad: View {
+    /// Without a decimal key (cents-first entry) that key types "00" instead.
+    var showsSeparator = true
     var onKey: (AmountInput.Key) -> Void
 
     private let rows: [[AmountInput.Key]] = [
@@ -22,7 +24,12 @@ struct NumberPad: View {
                         ForEach(rows[row], id: \.self) { key in
                             Button {
                                 taps += 1
-                                onKey(key)
+                                if key == .separator, !showsSeparator {
+                                    onKey(.digit(0))
+                                    onKey(.digit(0))
+                                } else {
+                                    onKey(key)
+                                }
                             } label: {
                                 label(for: key)
                                     .font(.tideNumber(26, weight: .medium))
@@ -47,7 +54,7 @@ struct NumberPad: View {
         case .digit(let digit):
             Text("\(digit)")
         case .separator:
-            Text(Locale.current.decimalSeparator ?? ".")
+            Text(showsSeparator ? (Locale.current.decimalSeparator ?? ".") : "00")
         case .delete:
             Image(systemName: "delete.left")
                 .font(.title3.weight(.medium))
@@ -57,7 +64,7 @@ struct NumberPad: View {
     private func accessibilityLabel(for key: AmountInput.Key) -> String {
         switch key {
         case .digit(let digit): "\(digit)"
-        case .separator: "Decimal point"
+        case .separator: showsSeparator ? "Decimal point" : "Double zero"
         case .delete: "Delete"
         }
     }

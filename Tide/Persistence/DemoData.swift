@@ -44,13 +44,42 @@ enum DemoData {
         }
 
         let joint = account("Joint account", .current, "building.columns.fill", "blue", balance: 2840, order: 0)
-        _ = account("Alex's card", .creditCard, "creditcard.fill", "indigo", balance: -320,
-                    category: "Credit card", rate: 18.9, order: 1)
+        joint.institution = "Sparkasse"
+        let samCard = account("Sam's debit card", .debitCard, "creditcard", "pink", balance: 0, order: 1)
+        samCard.parentAccount = joint
+        samCard.last4 = "1187"
+        let alexCard = account("Alex's Visa", .creditCard, "creditcard.fill", "indigo", balance: -320,
+                               category: "Credit card", rate: 18.9, order: 2)
+        alexCard.last4 = "4821"
+        alexCard.institution = "DKB"
+        alexCard.minimumPayment = Decimal(50).number
         let savings = account("Savings", .savings, "banknote.fill", "teal", balance: 9450,
-                              category: "Emergency fund", rate: 2.5, order: 2)
-        _ = account("ETF portfolio", .investment, "chart.pie.fill", "green", balance: 18_200,
-                    category: "ETF portfolio", order: 3)
-        _ = account("Car loan", .loan, "car.fill", "red", balance: -8_600, category: "Car loan", rate: 5.4, order: 4)
+                              category: "Emergency fund", rate: 2.5, order: 3)
+        let etf = account("ETF portfolio", .investment, "chart.pie.fill", "green", balance: 18_200,
+                          category: "ETF portfolio", order: 4)
+        let carLoan = account("Car loan", .loan, "car.fill", "red", balance: -8_600, category: "Car loan", rate: 5.4, order: 5)
+        carLoan.minimumPayment = Decimal(280).number
+        alex.defaultAccount = joint
+        sam.defaultAccount = samCard
+
+        // Month-end balances for the last 6 months, so net worth has a history.
+        for offset in 1...6 {
+            let past = month.adding(months: -offset)
+            let step = Decimal(offset)
+            let history: [(Account, Decimal)] = [
+                (joint, 2840 + (offset % 2 == 0 ? 180 : -120)),
+                (alexCard, -320 + (offset % 3 == 0 ? -140 : 60)),
+                (savings, 9450 - step * 300),
+                (etf, 18_200 - step * 420 + (offset % 2 == 0 ? 250 : -150)),
+                (carLoan, -8_600 - step * 240),
+            ]
+            for (account, balance) in history {
+                let snapshot = BalanceSnapshot(context: context)
+                snapshot.monthID = past.id
+                snapshot.balance = balance.number
+                snapshot.account = account
+            }
+        }
 
         // Monthly budgets.
         let budgets: [String: Decimal] = [
@@ -134,7 +163,8 @@ enum DemoData {
             entry.date = date
             entry.payee = row.payee
             entry.category = category
-            entry.account = joint
+            entry.account = row.payer == sam ? samCard : (["Sushi bar", "Dishoom London", "Concert tickets"].contains(row.payee) ? alexCard : joint)
+            if row.foreign != nil { entry.countryCode = "GB" }
             entry.payer = row.payer
             entry.household = household
             let base = Decimal(string: row.amount)!
@@ -146,8 +176,24 @@ enum DemoData {
                 entry.originalAmount = base.number
                 entry.originalCurrency = "EUR"
             }
-            if row.kind == .transfer, category.kind == .savings {
-                entry.toAccount = savings
+            if row.kind == .transfer {
+                entry.toAccount = ((category.accounts as? Set<Account>) ?? []).first
+                entry.account = joint
+                AccountStore.splitDebtPayment(entry)
+            }
+        }
+
+        // A receipt split across two categories.
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        request.predicate = NSPredicate(format: "payee == %@", "IKEA")
+        if let ikea = try? context.fetch(request).first, let householdCategory = categories["Household"], let hobbies = categories["Hobbies"] {
+            for (index, part) in [(householdCategory, Decimal(string: "32.90")!, "Storage boxes"), (hobbies, Decimal(15), "Picture frames")].enumerated() {
+                let split = EntrySplit(context: context)
+                split.category = part.0
+                split.amount = part.1.number
+                split.note = part.2
+                split.sortOrder = Int16(index)
+                split.entry = ikea
             }
         }
 
@@ -157,6 +203,8 @@ enum DemoData {
             PlaceStore.find(named: name, in: household, context: context)?.emoji = emoji
         }
         PlaceStore.find(named: "Rewe", in: household, context: context)?.colorName = "red"
+        PlaceStore.find(named: "Dishoom London", in: household, context: context)?.countryCode = "GB"
+        PlaceStore.find(named: "Borough Market", in: household, context: context)?.countryCode = "GB"
         PlaceStore.find(named: "Edeka", in: household, context: context)?.colorName = "yellow"
 
         // Recurring items: monthly ones already posted this month start next

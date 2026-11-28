@@ -51,6 +51,14 @@ struct EntryEditorView: View {
     @State private var categoryChosenByUser = false
     @State private var payer: Member?
     @State private var account: Account?
+    @State private var accountChosenByUser = false
+    @State private var toAccount: Account?
+    @State private var country = "DE"
+    @State private var countryChosenByUser = false
+    @State private var splits: [SplitDraft] = []
+    @State private var rememberedDate: Date?
+    @State private var showsCurrencyPicker = false
+    @State private var showsCountryPicker = false
     @State private var date = Date.now
     @State private var placeText = ""
     @State private var place: Place?
@@ -83,8 +91,19 @@ struct EntryEditorView: View {
         isForeign ? chargedAmount : input.value
     }
 
+    private var isSplitting: Bool { !splits.isEmpty }
+
+    private var splitTotal: Decimal { splits.reduce(Decimal(0)) { $0 + $1.amount(of: baseAmount ?? 0) } }
+
+    private var splitRemaining: Decimal { (baseAmount ?? 0) - splitTotal }
+
+    private var splitsValid: Bool {
+        splits.count >= 2 && splitRemaining == 0 && splits.allSatisfy { $0.category != nil && $0.amount(of: baseAmount ?? 0) > 0 }
+    }
+
     private var canSave: Bool {
-        input.value > 0 && category != nil && baseAmount != nil
+        guard input.value > 0, baseAmount != nil else { return false }
+        return isSplitting ? splitsValid : category != nil
     }
 
     var body: some View {
@@ -106,18 +125,32 @@ struct EntryEditorView: View {
 
                     placeField
 
-                    CategoryChips(
-                        categories: orderedCategories,
-                        selection: Binding(
-                            get: { category },
-                            set: { newValue in
-                                category = newValue
-                                categoryChosenByUser = true
-                                hidePad()
+                    if isSplitting {
+                        splitEditor
+                    } else {
+                        CategoryChips(
+                            categories: orderedCategories,
+                            selection: Binding(
+                                get: { category },
+                                set: { newValue in
+                                    category = newValue
+                                    categoryChosenByUser = true
+                                    hidePad()
+                                }
+                            ),
+                            onManage: { showsCategoryManager = true }
+                        )
+                        if kind != .income {
+                            Button {
+                                startSplit()
+                            } label: {
+                                Label("Split across categories", systemImage: "square.split.2x1")
+                                    .font(.footnote.weight(.semibold))
                             }
-                        ),
-                        onManage: { showsCategoryManager = true }
-                    )
+                            .buttonStyle(.glass)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
 
                     details
                 }
@@ -161,6 +194,20 @@ struct EntryEditorView: View {
         }
         .onChange(of: currency) {
             input.setMaxFractionDigits(currency.fractionDigits)
+            if !countryChosenByUser { suggestCountry() }
+        }
+        .onChange(of: payer) {
+            if !accountChosenByUser, let preferred = payer?.defaultAccount, !preferred.isArchived { account = preferred }
+        }
+        .onChange(of: category) {
+            if kind == .transfer, let category { toAccount = linkedAccount(for: category) ?? toAccount }
+        }
+        .sheet(isPresented: $showsCurrencyPicker) {
+            CurrencyPicker(selection: $currency)
+        }
+        .sheet(isPresented: $showsCountryPicker) {
+            CountryPicker(selection: Binding(get: { country }, set: { country = $0; countryChosenByUser = true }),
+                          home: household.home)
         }
         .onChange(of: focusedField) {
             if focusedField != nil { hidePad() }
@@ -224,9 +271,20 @@ struct EntryEditorView: View {
             .accessibilityHint("Opens the number pad")
 
             Menu {
-                ForEach(currencyChoices, id: \.self) { code in
-                    Button("\(code.rawValue) – \(code.localizedName())") { currency = code }
+                let recents = AppSettings.recentCurrencies.map(CurrencyCode.init).filter { $0 != baseCurrency }
+                if !recents.isEmpty {
+                    Section("Recently used") {
+                        ForEach(recents, id: \.self) { code in
+                            Button("\(code.rawValue) – \(code.localizedName())") { currency = code }
+                        }
+                    }
                 }
+                Section {
+                    ForEach(currencyChoices.filter { !recents.contains($0) }, id: \.self) { code in
+                        Button("\(code.rawValue) – \(code.localizedName())") { currency = code }
+                    }
+                }
+                Button("More currencies…", systemImage: "magnifyingglass") { showsCurrencyPicker = true }
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "globe")
@@ -400,6 +458,7 @@ struct EntryEditorView: View {
         place = candidate
         placeText = candidate.displayName
         focusedField = nil
+        if !countryChosenByUser { suggestCountry() }
         if !categoryChosenByUser || category == nil,
            let usual = PlaceStore.usualCategory(for: candidate, kind: kind) {
             withAnimation(.snappy) { category = usual }
@@ -416,42 +475,103 @@ struct EntryEditorView: View {
 
     // MARK: - Details
 
-    /// Date, who paid and account as compact glass chips, plus a note.
+    /// Date, who paid, account, country as compact glass chips, plus a note.
     private var details: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
                 DatePicker("Date", selection: $date, displayedComponents: [.date, .hourAndMinute])
                     .labelsHidden()
-
-                Menu {
-                    ForEach(household.memberList, id: \.objectID) { member in
-                        Button(member.displayName) {
-                            payer = member
-                            lastPayerURI = member.objectID.uriRepresentation().absoluteString
-                        }
+                    .padding(2)
+                    .background(isRememberedDate ? TidePalette.accent(for: .watch).opacity(0.35) : .clear, in: .capsule)
+                if !Calendar.current.isDateInToday(date) {
+                    Button("Today") {
+                        date = .now
+                        rememberedDate = nil
                     }
-                } label: {
-                    HStack(spacing: 6) {
-                        MemberAvatar(member: payer, size: 20)
-                        Text(payer?.displayName ?? "Who paid")
-                            .lineLimit(1)
-                    }
-                    .detailChip()
+                    .font(.footnote.weight(.semibold))
+                    .buttonStyle(.glass)
                 }
-                .accessibilityLabel("Paid by \(payer?.displayName ?? "nobody")")
-
-                Menu {
-                    ForEach(spendingAccounts, id: \.objectID) { account in
-                        Button(account.displayName, systemImage: account.symbol) { self.account = account }
-                    }
-                } label: {
-                    Image(systemName: account?.symbol ?? "building.columns")
-                        .foregroundStyle(account?.color ?? .secondary)
-                        .detailChip()
-                }
-                .accessibilityLabel("Account \(account?.displayName ?? "none")")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if isRememberedDate {
+                Label("Same date as your last entry", systemImage: "clock.arrow.circlepath")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    Menu {
+                        ForEach(household.memberList, id: \.objectID) { member in
+                            Button(member.displayName) {
+                                payer = member
+                                lastPayerURI = member.objectID.uriRepresentation().absoluteString
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            MemberAvatar(member: payer, size: 20)
+                            Text(payer?.displayName ?? "Who paid")
+                                .lineLimit(1)
+                        }
+                        .detailChip()
+                    }
+                    .accessibilityLabel("Paid by \(payer?.displayName ?? "nobody")")
+
+                    Menu {
+                        ForEach(spendingAccounts, id: \.objectID) { option in
+                            Button(option.shortLabel, systemImage: option.symbol) {
+                                account = option
+                                accountChosenByUser = true
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: account?.symbol ?? "building.columns")
+                                .foregroundStyle(account?.color ?? .secondary)
+                            Text(account?.shortLabel ?? "Account")
+                                .lineLimit(1)
+                        }
+                        .detailChip()
+                    }
+                    .accessibilityLabel("\(kind == .transfer ? "From" : "Account") \(account?.shortLabel ?? "none")")
+
+                    if kind == .transfer {
+                        Image(systemName: "arrow.right")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.secondary)
+                        Menu {
+                            ForEach(household.accountList.filter { $0 != account && $0.kind.hasOwnBalance }, id: \.objectID) { option in
+                                Button(option.shortLabel, systemImage: option.symbol) { toAccount = option }
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: toAccount?.symbol ?? "tray.and.arrow.down")
+                                    .foregroundStyle(toAccount?.color ?? .secondary)
+                                Text(toAccount?.shortLabel ?? "To account")
+                                    .lineLimit(1)
+                            }
+                            .detailChip()
+                        }
+                        .accessibilityLabel("To \(toAccount?.shortLabel ?? "none")")
+                    }
+
+                    Button {
+                        showsCountryPicker = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(Country.flag(country))
+                            Text(country)
+                        }
+                        .detailChip()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Country \(Country.name(country))")
+                }
+                .padding(.vertical, 2)
+            }
+            .scrollIndicators(.hidden)
 
             HStack(spacing: 10) {
                 Image(systemName: "text.alignleft")
@@ -464,6 +584,115 @@ struct EntryEditorView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 13)
             .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+        }
+    }
+
+    private var isRememberedDate: Bool {
+        rememberedDate.map { $0 == date } ?? false
+    }
+
+    // MARK: - Split
+
+    private var splitEditor: some View {
+        let total = baseAmount ?? 0
+        return GlassCard(padding: 12) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label("Split by category", systemImage: "square.split.2x1")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Button("Evenly") { splitEvenly() }
+                        .font(.footnote.weight(.semibold))
+                        .buttonStyle(.glass)
+                    Button {
+                        withAnimation(.snappy) { endSplit() }
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .buttonStyle(.glass)
+                    .accessibilityLabel("Stop splitting")
+                }
+
+                ForEach($splits) { $line in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) {
+                            Menu {
+                                ForEach(orderedCategories, id: \.objectID) { option in
+                                    Button(option.path, systemImage: option.symbol) { line.category = option }
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: line.category?.symbol ?? "questionmark.circle")
+                                        .foregroundStyle(line.category?.color ?? .secondary)
+                                    Text(line.category?.displayName ?? "Category")
+                                        .lineLimit(1)
+                                }
+                                .detailChip()
+                            }
+                            Spacer(minLength: 4)
+                            TextField("0 or 30%", text: $line.amountText)
+                                .keyboardType(.numbersAndPunctuation)
+                                .multilineTextAlignment(.trailing)
+                                .monospacedDigit()
+                                .frame(maxWidth: 90)
+                            Button("Rest") {
+                                let others = splits.filter { $0.id != line.id }.reduce(Decimal(0)) { $0 + $1.amount(of: total) }
+                                line.amountText = NSDecimalNumber(decimal: max(0, total - others)).stringValue
+                            }
+                            .font(.caption.weight(.semibold))
+                            .buttonStyle(.glass)
+                            if splits.count > 2 {
+                                Button {
+                                    splits.removeAll { $0.id == line.id }
+                                } label: {
+                                    Image(systemName: "minus.circle.fill").foregroundStyle(.red)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Remove line")
+                            }
+                        }
+                        TextField("Note for this part (optional)", text: $line.note)
+                            .font(.caption)
+                    }
+                    Divider()
+                }
+
+                Button {
+                    splits.append(SplitDraft())
+                } label: {
+                    Label("Add line", systemImage: "plus.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.plain)
+
+                Text(splitRemaining == 0 ? "Adds up to \(model.money(total).formatted()) ✓"
+                     : splitRemaining > 0 ? "\(model.money(splitRemaining).formatted()) left to assign"
+                     : "\(model.money(-splitRemaining).formatted()) too much")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(splitRemaining == 0 ? TidePalette.income : TidePalette.accent(for: .watch))
+            }
+        }
+    }
+
+    private func startSplit() {
+        hidePad()
+        withAnimation(.snappy) {
+            splits = [SplitDraft(category: category, amountText: NSDecimalNumber(decimal: baseAmount ?? 0).stringValue), SplitDraft()]
+        }
+    }
+
+    private func endSplit() {
+        if category == nil { category = splits.first?.category }
+        splits = []
+    }
+
+    private func splitEvenly() {
+        let total = baseAmount ?? 0
+        guard !splits.isEmpty else { return }
+        let each = (total / Decimal(splits.count)).rounded(scale: 2, mode: .down)
+        for index in splits.indices {
+            let amount = index == splits.count - 1 ? total - each * Decimal(splits.count - 1) : each
+            splits[index].amountText = NSDecimalNumber(decimal: amount).stringValue
         }
     }
 
@@ -480,7 +709,7 @@ struct EntryEditorView: View {
                             .font(.headline)
                             .buttonStyle(.glass)
                     }
-                    NumberPad { input.press($0) }
+                    NumberPad(showsSeparator: input.showsSeparatorKey) { input.press($0) }
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -500,7 +729,11 @@ struct EntryEditorView: View {
 
     private var saveTitle: String {
         guard input.value > 0 else { return "Enter an amount" }
-        guard category != nil else { return "Choose a category" }
+        if isSplitting {
+            guard splitsValid else { return "Finish the split" }
+        } else {
+            guard category != nil else { return "Choose a category" }
+        }
         if isForeign, chargedAmount == nil { return "Enter the \(baseCurrency.rawValue) amount" }
         let amount = Money(input.value, currency).formatted()
         return mode.isEditing ? "Save \(amount)" : "Add \(amount)"
@@ -520,8 +753,17 @@ struct EntryEditorView: View {
         return codes
     }
 
-    private var spendingAccounts: [Account] {
-        household.accountList.filter { [AccountKind.current, .cash, .creditCard, .savings].contains($0.kind) }
+    private var spendingAccounts: [Account] { household.spendingAccounts }
+
+    private func linkedAccount(for category: BudgetCategory) -> Account? {
+        ((category.accounts as? Set<Account>) ?? []).first { !$0.isArchived }
+            ?? ((category.parent?.accounts as? Set<Account>) ?? []).first { !$0.isArchived }
+    }
+
+    private func suggestCountry() {
+        let lastUsed = UserDefaults.standard.string(forKey: "editor.lastCountry")
+        country = Country.suggest(placeCountry: place?.countryCode, currency: currency, home: household.home,
+                                  homeCurrency: baseCurrency, lastUsed: lastUsed)
     }
 
     /// Categories for the chosen type, most recently used first. Keeps the
@@ -558,10 +800,11 @@ struct EntryEditorView: View {
             return id
         }
 
+        let centsFirst = AppSettings.centsFirst
         if let source = mode.source {
             kind = source.kind
             currency = source.original.currency
-            input = AmountInput(value: source.original.amount, currency: source.original.currency)
+            input = AmountInput(value: source.original.amount, currency: source.original.currency, centsFirst: centsFirst)
             if source.isForeign {
                 chargedText = NSDecimalNumber(decimal: source.base).stringValue
             }
@@ -572,18 +815,38 @@ struct EntryEditorView: View {
             place = source.place
             placeText = source.placeName ?? ""
             note = source.note ?? ""
-            date = mode.isEditing ? (source.date ?? .now) : .now
+            toAccount = source.toAccount
+            country = source.country
+            countryChosenByUser = true
+            accountChosenByUser = true
+            splits = source.splitList.map {
+                SplitDraft(category: $0.category, amountText: NSDecimalNumber(decimal: $0.value).stringValue, note: $0.note ?? "")
+            }
+            if mode.isEditing {
+                date = source.date ?? .now
+            } else {
+                let start = AppSettings.startDate()
+                date = start.date
+                rememberedDate = start.remembered ? start.date : nil
+            }
         } else {
             currency = baseCurrency
-            input = AmountInput(currency: baseCurrency)
-            account = spendingAccounts.first
+            input = AmountInput(currency: baseCurrency, centsFirst: centsFirst)
             payer = household.memberList.first { $0.objectID.uriRepresentation().absoluteString == lastPayerURI }
                 ?? household.memberList.first
+            account = payer?.defaultAccount ?? spendingAccounts.first
+            country = household.home
+            let start = AppSettings.startDate()
+            date = start.date
+            rememberedDate = start.remembered ? start.date : nil
         }
     }
 
     private func save() {
-        guard canSave, let baseAmount, let category else { return }
+        guard canSave, let baseAmount else { return }
+        // A split transaction's main category is its biggest part.
+        let parts = splits.map { (category: $0.category, amount: $0.amount(of: baseAmount), note: $0.note) }
+        guard let category = isSplitting ? parts.max(by: { $0.amount < $1.amount })?.category : category else { return }
         let entry: LedgerEntry
         if case .edit(let existing) = mode {
             entry = existing
@@ -615,12 +878,31 @@ struct EntryEditorView: View {
         entry.payee = resolvedPlace?.name
         let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
         entry.note = trimmedNote.isEmpty ? nil : trimmedNote
-        entry.toAccount = kind == .transfer
-            ? ((category.accounts as? Set<Account>)?.first ?? (category.parent?.accounts as? Set<Account>)?.first)
-            : nil
+        entry.toAccount = kind == .transfer ? (toAccount ?? linkedAccount(for: category)) : nil
+        entry.countryCode = country
+        if let resolvedPlace, resolvedPlace.countryCode == nil || country != household.home {
+            resolvedPlace.countryCode = country
+        }
+
+        for old in entry.splitList { context.delete(old) }
+        if isSplitting {
+            for (index, part) in parts.enumerated() {
+                let split = EntrySplit(context: context)
+                split.amount = part.amount.number
+                split.category = part.category
+                let trimmed = part.note.trimmingCharacters(in: .whitespacesAndNewlines)
+                split.note = trimmed.isEmpty ? nil : trimmed
+                split.sortOrder = Int16(index)
+                split.entry = entry
+            }
+        }
+        AccountStore.splitDebtPayment(entry)
 
         do {
             try context.save()
+            if !mode.isEditing { AppSettings.rememberDate(date) }
+            if currency != baseCurrency { AppSettings.noteCurrencyUsed(currency) }
+            UserDefaults.standard.set(country, forKey: "editor.lastCountry")
             saveCount += 1
             dismiss()
         } catch {
@@ -711,5 +993,22 @@ private extension View {
         EntryEditorView(mode: .new)
             .environment(AppModel(context: PersistenceController.preview.viewContext))
             .environment(\.managedObjectContext, PersistenceController.preview.viewContext)
+    }
+}
+
+/// One line of a category split while editing. The amount can be typed as
+/// a number ("25,50") or a percentage of the total ("30%").
+struct SplitDraft: Identifiable, Hashable {
+    let id = UUID()
+    var category: BudgetCategory?
+    var amountText = ""
+    var note = ""
+
+    func amount(of total: Decimal) -> Decimal {
+        let text = amountText.trimmingCharacters(in: .whitespaces)
+        if text.hasSuffix("%"), let percent = AmountParser.parse(String(text.dropLast())) {
+            return (total * percent / 100).rounded(scale: 2)
+        }
+        return AmountParser.parse(text) ?? 0
     }
 }

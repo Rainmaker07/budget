@@ -53,12 +53,19 @@ struct EntryRow: View {
         let when = entry.date.map { showsDate ? $0.formatted(.dateTime.day().month(.abbreviated).year()) : $0.formatted(date: .omitted, time: .shortened) }
         var parts = [when].compactMap { $0 }
         // The category is the title when there's no place; don't repeat it.
-        if entry.placeName != nil, let category = entry.category {
+        if entry.isSplit {
+            // Split transactions list their parts' count instead.
+        } else if entry.placeName != nil, let category = entry.category {
             parts.append(category.displayName)
         } else if entry.placeName == nil, let parent = entry.category?.parent {
             parts.append(parent.displayName)
         }
+        if entry.isSplit { parts.append("Split · \(entry.splitList.count)") }
+        if let account = entry.account, (entry.household?.spendingAccounts.count ?? 0) > 1 {
+            parts.append(account.shortLabel)
+        }
         if entry.isPending { parts.append("To confirm") }
+        if entry.isAbroad { parts.insert(Country.flag(entry.country), at: 0) }
         return parts.joined(separator: " · ")
     }
 

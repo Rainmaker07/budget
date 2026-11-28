@@ -22,13 +22,21 @@ enum GoalStore {
     }
 
     static func saved(for goal: SavingsGoal) -> Decimal {
+        // Net worth milestones track your current net worth.
+        if goal.kind == .netWorth, let household = goal.household {
+            return AccountStore.netWorth(household).total
+        }
         var total = goal.saved
         guard let category = goal.category else { return total }
         let since = goal.createdAt ?? .distantPast
-        for node in category.subtree {
-            for entry in (node.entries as? Set<LedgerEntry>) ?? [] where !entry.isPending && entry.kind == .transfer {
-                if let date = entry.date, date >= since { total += entry.base }
-            }
+        let ids = Set(category.subtree.map(\.objectID))
+        let entries = category.subtree.flatMap { node in
+            ((node.entries as? Set<LedgerEntry>) ?? []).map { $0 } + ((node.splits as? Set<EntrySplit>) ?? []).compactMap(\.entry)
+        }
+        for entry in Set(entries) where !entry.isPending && entry.kind == .transfer {
+            guard let date = entry.date, date >= since else { continue }
+            total += entry.allocations.filter { $0.category.map { ids.contains($0.objectID) } ?? false }
+                .reduce(Decimal(0)) { $0 + $1.amount }
         }
         return total
     }

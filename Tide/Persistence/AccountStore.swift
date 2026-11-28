@@ -1,0 +1,210 @@
+import CoreData
+import TideKit
+
+/// Account balances, month-end check-ins, net worth and savings rate.
+///
+/// A balance is worked out from the most recent month-end check-in (or the
+/// opening balance) plus every transaction since. Debts are stored as
+/// negative balances (−8.600 € owed on a loan) and shown as "owed".
+@MainActor
+enum AccountStore {
+    /// Signed change to `account`'s balance from one transaction.
+    static func flow(of entry: LedgerEntry, for account: Account) -> Decimal {
+        guard !entry.isPending else { return 0 }
+        var change: Decimal = 0
+        if entry.account?.balanceAccount == account {
+            let amount = value(of: entry, in: account)
+            switch entry.kind {
+            case .income: change += amount
+            case .expense, .transfer: change -= amount
+            }
+        }
+        if entry.kind == .transfer, entry.toAccount?.balanceAccount == account {
+            // Paying down a debt only reduces it by the principal part.
+            if account.kind.isLiability, let principal = entry.principalAmount?.decimalValue {
+                change += principal
+            } else {
+                change += value(of: entry, in: account)
+            }
+        }
+        return change
+    }
+
+    /// The transaction's amount in the account's currency.
+    private static func value(of entry: LedgerEntry, in account: Account) -> Decimal {
+        if entry.original.currency == account.currency { return entry.original.amount }
+        if account.currency == (entry.household?.currency ?? .eur) { return entry.base }
+        let rate = ExchangeRateService.shared.rates?.rate(from: entry.household?.currency ?? .eur, to: account.currency,
+                                                           on: entry.date ?? .now)
+        return rate.map { $0.convert(Money(entry.base, $0.from)).amount } ?? entry.base
+    }
+
+    /// Every transaction that touches the account (including its cards').
+    static func entries(for account: Account) -> [LedgerEntry] {
+        var all = Set((account.entries as? Set<LedgerEntry>) ?? [])
+        all.formUnion((account.incomingTransfers as? Set<LedgerEntry>) ?? [])
+        for card in (account.cards as? Set<Account>) ?? [] {
+            all.formUnion((card.entries as? Set<LedgerEntry>) ?? [])
+            all.formUnion((card.incomingTransfers as? Set<LedgerEntry>) ?? [])
+        }
+        return all.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+    }
+
+    static func snapshots(for account: Account) -> [BalanceSnapshot] {
+        ((account.snapshots as? Set<BalanceSnapshot>) ?? []).sorted { ($0.monthID ?? "") < ($1.monthID ?? "") }
+    }
+
+    /// The balance at `date` (end of that moment).
+    static func balance(of account: Account, at date: Date = .now) -> Decimal {
+        let account = account.balanceAccount
+        // Start from the latest check-in whose month ended before `date`.
+        var start = account.opening
+        var since = Date.distantPast
+        for snapshot in snapshots(for: account).reversed() {
+            guard let monthID = snapshot.monthID, let month = MonthKey(id: monthID) else { continue }
+            let end = month.next.firstDay()
+            if end <= date {
+                start = snapshot.balance?.decimalValue ?? 0
+                since = end
+                break
+            }
+        }
+        return entries(for: account).reduce(start) { total, entry in
+            guard let when = entry.date, when >= since, when <= date else { return total }
+            return total + flow(of: entry, for: account)
+        }
+    }
+
+    static func ownBalanceAccounts(_ household: Household) -> [Account] {
+        household.accountList.filter { $0.kind.hasOwnBalance }
+    }
+
+    /// Value in the household's currency (ECB rate for that day if needed).
+    static func inBase(_ amount: Decimal, account: Account, on date: Date) -> Decimal {
+        let base = account.household?.currency ?? .eur
+        guard account.currency != base else { return amount }
+        guard let rate = ExchangeRateService.shared.rates?.rate(from: account.currency, to: base, on: date) else { return amount }
+        return (amount * rate.rate).rounded(scale: 2)
+    }
+
+    struct NetWorth: Hashable {
+        var assets: Decimal
+        var debts: Decimal
+        var total: Decimal { assets - debts }
+    }
+
+    static func netWorth(_ household: Household, at date: Date = .now) -> NetWorth {
+        var worth = NetWorth(assets: 0, debts: 0)
+        for account in ownBalanceAccounts(household) {
+            let value = inBase(balance(of: account, at: date), account: account, on: date)
+            if value >= 0 { worth.assets += value } else { worth.debts += -value }
+        }
+        return worth
+    }
+
+    /// Net worth at the end of each of the last `months` months (the current
+    /// month as of now), oldest first.
+    static func netWorthHistory(_ household: Household, months: Int = 12, now: Date = .now) -> [(month: MonthKey, worth: NetWorth)] {
+        let current = MonthKey(date: now)
+        return (0..<months).reversed().map { offset in
+            let month = current.adding(months: -offset)
+            let date = offset == 0 ? now : month.next.firstDay().addingTimeInterval(-1)
+            return (month, netWorth(household, at: date))
+        }
+    }
+
+    /// Balance of one account at the end of each month, oldest first.
+    static func balanceHistory(_ account: Account, months: Int = 12, now: Date = .now) -> [(month: MonthKey, balance: Decimal)] {
+        let current = MonthKey(date: now)
+        return (0..<months).reversed().map { offset in
+            let month = current.adding(months: -offset)
+            let date = offset == 0 ? now : month.next.firstDay().addingTimeInterval(-1)
+            return (month, balance(of: account, at: date))
+        }
+    }
+
+    // MARK: - Month-end check-in
+
+    /// The month to check in for: the current month in its last 3 days, the
+    /// previous month in the first 10 days of a month, otherwise none.
+    static func checkInMonth(now: Date = .now) -> MonthKey? {
+        let month = MonthKey(date: now)
+        let day = Calendar.current.component(.day, from: now)
+        if day >= month.numberOfDays() - 2 { return month }
+        if day <= 10 { return month.previous }
+        return nil
+    }
+
+    static func snapshot(for account: Account, month: MonthKey) -> BalanceSnapshot? {
+        snapshots(for: account).first { $0.monthID == month.id }
+    }
+
+    /// Accounts without a confirmed balance for the check-in month.
+    static func pendingCheckIns(_ household: Household, now: Date = .now) -> [Account] {
+        guard let month = checkInMonth(now: now) else { return [] }
+        return ownBalanceAccounts(household).filter { snapshot(for: $0, month: month) == nil }
+    }
+
+    /// Confirms (or corrects) an account's balance at the end of `month`.
+    static func confirm(_ balance: Decimal, for account: Account, month: MonthKey, context: NSManagedObjectContext) {
+        let snapshot = self.snapshot(for: account, month: month) ?? BalanceSnapshot(context: context)
+        snapshot.monthID = month.id
+        snapshot.balance = balance.number
+        snapshot.account = account
+        try? context.save()
+    }
+
+    // MARK: - Savings rate
+
+    /// Share of income not spent, per month: (income − expenses) / income.
+    static func savingsRates(_ household: Household, context: NSManagedObjectContext, months: Int = 12,
+                             now: Date = .now) -> [(month: MonthKey, income: Decimal, expenses: Decimal, rate: Double?)] {
+        let current = MonthKey(date: now)
+        let start = current.adding(months: -(months - 1)).firstDay()
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        request.predicate = NSPredicate(format: "household == %@ AND date >= %@ AND isPending == NO", household, start as NSDate)
+        var income: [MonthKey: Decimal] = [:]
+        var expenses: [MonthKey: Decimal] = [:]
+        for entry in (try? context.fetch(request)) ?? [] {
+            guard let date = entry.date else { continue }
+            let month = MonthKey(date: date)
+            switch entry.kind {
+            case .income: income[month, default: 0] += entry.base
+            case .expense: expenses[month, default: 0] += entry.base
+            case .transfer: break
+            }
+        }
+        return (0..<months).reversed().map { offset in
+            let month = current.adding(months: -offset)
+            let i = income[month] ?? 0
+            let e = expenses[month] ?? 0
+            return (month, i, e, i > 0 ? ((i - e) / i).doubleValue : nil)
+        }
+    }
+
+    // MARK: - Debts
+
+    static func debts(_ household: Household) -> [DebtPlanner.Debt] {
+        ownBalanceAccounts(household)
+            .filter { $0.kind.isLiability }
+            .map { account in
+                DebtPlanner.Debt(id: account.objectID.uriRepresentation().absoluteString, name: account.displayName,
+                                 balance: max(0, -balance(of: account)), interestRate: account.rate,
+                                 minimumPayment: account.minimum)
+            }
+            .filter { $0.balance > 0 }
+    }
+
+    /// Fills in the interest/principal split for a payment to a debt account.
+    static func splitDebtPayment(_ entry: LedgerEntry) {
+        guard entry.kind == .transfer, let debt = entry.toAccount?.balanceAccount, debt.kind.isLiability else {
+            entry.principalAmount = nil
+            entry.interestAmount = nil
+            return
+        }
+        let owed = max(0, -balance(of: debt, at: (entry.date ?? .now).addingTimeInterval(-1)))
+        let split = DebtPlanner.split(payment: entry.base, balance: owed, interestRate: debt.rate)
+        entry.interestAmount = split.interest.number
+        entry.principalAmount = split.principal.number
+    }
+}

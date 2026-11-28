@@ -1,0 +1,333 @@
+import CoreData
+import Foundation
+import TideKit
+
+/// Transactions as CSV: export for spreadsheets, import from Tide or any bank.
+@MainActor
+enum CSVService {
+    static let tideHeader = ["Date", "Type", "Amount", "Currency", "Original amount", "Original currency", "Place",
+                             "Category", "Account", "Paid by", "Country", "Note", "Transaction ID", "Part"]
+
+    // MARK: - Export
+
+    /// One row per transaction, or per part for split transactions.
+    static func export(_ household: Household, from start: Date? = nil, to end: Date? = nil,
+                       context: NSManagedObjectContext) -> String {
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        var predicates = [NSPredicate(format: "household == %@", household)]
+        if let start { predicates.append(NSPredicate(format: "date >= %@", start as NSDate)) }
+        if let end { predicates.append(NSPredicate(format: "date < %@", end as NSDate)) }
+        request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: predicates)
+        request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: true)]
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+
+        var rows: [[String]] = []
+        for entry in (try? context.fetch(request)) ?? [] {
+            let parts = entry.allocations
+            for (index, part) in parts.enumerated() {
+                let share = entry.base == 0 ? 1 : (part.amount / entry.base)
+                let original = parts.count > 1 ? (entry.original.amount * share).rounded(scale: entry.original.currency.fractionDigits) : entry.original.amount
+                let signed = entry.kind == .expense ? -part.amount : part.amount
+                rows.append([
+                    entry.date.map(formatter.string(from:)) ?? "",
+                    entry.kind.title,
+                    plain(signed),
+                    household.currency.rawValue,
+                    plain(entry.kind == .expense ? -original : original),
+                    entry.original.currency.rawValue,
+                    entry.placeName ?? "",
+                    part.category?.path ?? "",
+                    entry.account?.shortLabel ?? "",
+                    entry.payer?.displayName ?? "",
+                    entry.country,
+                    parts.count > 1 ? (entry.splitList[index].note ?? entry.note ?? "") : (entry.note ?? ""),
+                    entry.id?.uuidString ?? "",
+                    parts.count > 1 ? "\(index + 1)/\(parts.count)" : "",
+                ])
+            }
+        }
+        return CSVTable.write(header: tideHeader, rows: rows)
+    }
+
+    static func writeExport(_ household: Household, from start: Date? = nil, to end: Date? = nil,
+                            context: NSManagedObjectContext) throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Tide Transactions \(Date.now.formatted(.iso8601.year().month().day())).csv")
+        try export(household, from: start, to: end, context: context).write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    static func plain(_ value: Decimal) -> String {
+        NSDecimalNumber(decimal: value).stringValue
+    }
+
+    // MARK: - Import
+
+    /// Which columns hold what. Saved per bank (by header) so it's set once.
+    struct Mapping: Codable, Hashable {
+        var date: Int?
+        var amount: Int?
+        /// Banks that split money out and in into two columns.
+        var debit: Int?
+        var credit: Int?
+        var description: Int?
+        var category: Int?
+        var note: Int?
+        var currency: Int?
+        var id: Int?
+        var dateFormat: String?
+        /// Some banks write spending as positive numbers.
+        var expensesArePositive = false
+
+        var isComplete: Bool { date != nil && description != nil && (amount != nil || debit != nil || credit != nil) }
+    }
+
+    struct Row: Identifiable, Hashable {
+        let id: Int
+        var date: Date
+        var amount: Decimal
+        var kind: EntryKind
+        var description: String
+        var categoryPath: String?
+        var note: String?
+        var currency: CurrencyCode
+        var externalID: String?
+        var isDuplicate = false
+        var include = true
+    }
+
+    static func isTideExport(_ table: CSVTable) -> Bool {
+        table.column("Transaction ID") != nil && table.column("Original currency") != nil
+    }
+
+    /// A best guess at the mapping from common header names (English/German).
+    static func guessMapping(_ table: CSVTable) -> Mapping {
+        var mapping = Mapping()
+        mapping.date = table.column(anyOf: ["Date", "Datum", "Buchungstag", "Buchungsdatum", "Booking date", "Valuta", "Wertstellung", "Time (UTC)"])
+        mapping.amount = table.column(anyOf: ["Amount", "Betrag", "Betrag (EUR)", "Umsatz", "Value", "Net Total"])
+        mapping.debit = mapping.amount == nil ? table.column(anyOf: ["Debit", "Soll", "Ausgang", "Money out"]) : nil
+        mapping.credit = mapping.amount == nil ? table.column(anyOf: ["Credit", "Haben", "Eingang", "Money in"]) : nil
+        mapping.description = table.column(anyOf: ["Place", "Payee", "Description", "Beschreibung", "Empfänger", "Auftraggeber / Begünstigter",
+                                                   "Zahlungsempfänger*in", "Name", "Verwendungszweck", "Merchant", "Counterparty"])
+        mapping.category = table.column(anyOf: ["Category", "Kategorie"])
+        mapping.note = table.column(anyOf: ["Note", "Notes", "Verwendungszweck", "Reference", "Buchungstext"])
+        if mapping.note == mapping.description { mapping.note = nil }
+        mapping.currency = table.column(anyOf: ["Currency", "Währung"])
+        mapping.id = table.column(anyOf: ["Transaction ID", "ID"])
+        if let date = mapping.date {
+            mapping.dateFormat = CSVValue.detectDateFormat(table.rows.compactMap { table.value($0, date) })
+        }
+        if isTideExport(table) { mapping.expensesArePositive = false }
+        return mapping
+    }
+
+    static func savedMapping(for table: CSVTable) -> Mapping? {
+        AppSettings.csvMappings[signature(table)]
+    }
+
+    static func remember(_ mapping: Mapping, for table: CSVTable) {
+        var all = AppSettings.csvMappings
+        all[signature(table)] = mapping
+        AppSettings.csvMappings = all
+    }
+
+    static func signature(_ table: CSVTable) -> String {
+        table.header.map { $0.lowercased() }.joined(separator: "|")
+    }
+
+    /// Turns CSV rows into import rows, flagging likely duplicates.
+    static func rows(_ table: CSVTable, mapping: Mapping, household: Household, context: NSManagedObjectContext) -> [Row] {
+        let existing = existingKeys(household, context: context)
+        var result: [Row] = []
+        var tideParts: [String: Int] = [:]
+        for (index, row) in table.rows.enumerated() {
+            guard let dateText = table.value(row, mapping.date),
+                  let date = CSVValue.date(dateText, format: mapping.dateFormat) else { continue }
+            var signed: Decimal?
+            if let amount = table.value(row, mapping.amount).flatMap(CSVValue.amount) {
+                signed = mapping.expensesArePositive ? -amount : amount
+            } else {
+                let out = table.value(row, mapping.debit).flatMap(CSVValue.amount).map { -abs($0) } ?? 0
+                let inflow = table.value(row, mapping.credit).flatMap(CSVValue.amount).map { abs($0) } ?? 0
+                if out != 0 || inflow != 0 { signed = out + inflow }
+            }
+            guard let signed, signed != 0 else { continue }
+            let description = table.value(row, mapping.description) ?? ""
+            let categoryPath = table.value(row, mapping.category)
+            let isTransferCategory = categoryPath.map { path in
+                household.categoryList.contains { $0.path == path && $0.kind.isBalanceBacked }
+            } ?? false
+            let kind: EntryKind = isTransferCategory ? .transfer : (signed < 0 ? .expense : .income)
+            var externalID = table.value(row, mapping.id)
+            if let id = externalID, isTideExport(table) {
+                tideParts[id, default: 0] += 1
+                externalID = "\(id)#part\(tideParts[id]!)"
+            }
+            let key = externalID ?? dedupeKey(date: date, amount: abs(signed), description: description)
+            result.append(Row(id: index, date: date, amount: abs(signed), kind: kind, description: description,
+                              categoryPath: categoryPath, note: table.value(row, mapping.note),
+                              currency: table.value(row, mapping.currency).map(CurrencyCode.init) ?? household.currency,
+                              externalID: externalID ?? key, isDuplicate: existing.contains(key)))
+        }
+        // Parts of one split transaction stand or fall together.
+        let duplicateBases = Set(result.filter(\.isDuplicate).compactMap { $0.externalID.map(baseID) })
+        for index in result.indices where !result[index].isDuplicate {
+            if let id = result[index].externalID, duplicateBases.contains(baseID(id)) { result[index].isDuplicate = true }
+        }
+        return result
+    }
+
+    static func baseID(_ externalID: String) -> String {
+        externalID.range(of: "#part").map { String(externalID[..<$0.lowerBound]) } ?? externalID
+    }
+
+    static func dedupeKey(date: Date, amount: Decimal, description: String) -> String {
+        "\(date.formatted(.iso8601.year().month().day()))|\(plain(amount))|\(PlaceName.key(description))"
+    }
+
+    private static func existingKeys(_ household: Household, context: NSManagedObjectContext) -> Set<String> {
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        request.predicate = NSPredicate(format: "household == %@", household)
+        var keys = Set<String>()
+        for entry in (try? context.fetch(request)) ?? [] {
+            if let external = entry.externalID { keys.insert(external) }
+            if let id = entry.id { keys.insert("\(id.uuidString)#part1") }
+            if let date = entry.date {
+                keys.insert(dedupeKey(date: date, amount: entry.base, description: entry.placeName ?? ""))
+            }
+        }
+        return keys
+    }
+
+    /// Creates transactions for the included rows. Categories come from the
+    /// file (Tide exports), else the place's usual category, else "Other".
+    @discardableResult
+    static func importRows(_ rows: [Row], into account: Account?, household: Household, context: NSManagedObjectContext) -> Int {
+        var count = 0
+        var merged: [String: LedgerEntry] = [:]
+        for row in rows where row.include && !row.isDuplicate {
+            // Tide exports write split transactions as several rows; join them.
+            if let external = row.externalID, external.contains("#part"), let entry = merged[baseID(external)] {
+                addSplit(row, to: entry, household: household, context: context)
+                continue
+            }
+            let entry = LedgerEntry(context: context)
+            entry.kind = row.kind
+            entry.date = row.date
+            entry.baseAmount = row.amount.number
+            entry.originalAmount = row.amount.number
+            entry.originalCurrency = row.currency.rawValue
+            entry.account = account
+            entry.payer = account?.defaultForMembersList.first ?? household.memberList.first
+            entry.household = household
+            entry.sourceRaw = EntrySource.bankImport.rawValue
+            entry.externalID = row.externalID
+            entry.note = row.note
+            entry.place = PlaceStore.findOrCreate(named: row.description, in: household, context: context)
+            entry.payee = entry.place?.name
+            entry.category = category(for: row, place: entry.place, household: household)
+            entry.countryCode = entry.place?.countryCode ?? Country.forCurrency(row.currency).flatMap { row.currency == household.currency ? nil : $0 }
+            if let external = row.externalID, external.contains("#part") {
+                merged[baseID(external)] = entry
+            }
+            count += 1
+        }
+        try? context.save()
+        return count
+    }
+
+    private static func addSplit(_ row: Row, to entry: LedgerEntry, household: Household, context: NSManagedObjectContext) {
+        if entry.splitList.isEmpty {
+            let first = EntrySplit(context: context)
+            first.amount = entry.baseAmount
+            first.category = entry.category
+            first.sortOrder = 0
+            first.entry = entry
+        }
+        let split = EntrySplit(context: context)
+        split.amount = row.amount.number
+        split.category = category(for: row, place: entry.place, household: household)
+        split.note = row.note
+        split.sortOrder = Int16(entry.splitList.count)
+        split.entry = entry
+        entry.baseAmount = (entry.base + row.amount).number
+        entry.originalAmount = entry.baseAmount
+    }
+
+    private static func category(for row: Row, place: Place?, household: Household) -> BudgetCategory? {
+        if let path = row.categoryPath, let match = household.categoryList.first(where: { $0.path == path || $0.displayName == path }) {
+            return match
+        }
+        if let place, let usual = PlaceStore.usualCategory(for: place, kind: row.kind) { return usual }
+        let fallbackName = row.kind == .income ? "Refunds" : "Miscellaneous"
+        return household.categoryList.first { $0.displayName == fallbackName && row.kind.categoryKinds.contains($0.kind) }
+            ?? household.pickableCategories(row.kind.categoryKinds).first
+    }
+}
+
+extension Account {
+    var defaultForMembersList: [Member] {
+        ((value(forKey: "defaultForMembers") as? Set<Member>) ?? []).sorted { $0.sortOrder < $1.sortOrder }
+    }
+}
+
+/// App settings stored on this device.
+enum AppSettings {
+    private static var defaults: UserDefaults { .standard }
+
+    /// Card-terminal entry: 8 → 0,08 €.
+    static var centsFirst: Bool {
+        get { defaults.bool(forKey: "settings.centsFirst") }
+        set { defaults.set(newValue, forKey: "settings.centsFirst") }
+    }
+
+    /// Minutes to remember the last transaction date (0 = off). Default 5.
+    static var rememberDateMinutes: Int {
+        get { defaults.object(forKey: "settings.rememberDateMinutes") as? Int ?? 5 }
+        set { defaults.set(newValue, forKey: "settings.rememberDateMinutes") }
+    }
+
+    static var weeklyBackup: Bool {
+        get { defaults.object(forKey: "settings.weeklyBackup") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "settings.weeklyBackup") }
+    }
+
+    static var recentCurrencies: [String] {
+        get { defaults.stringArray(forKey: "settings.recentCurrencies") ?? [] }
+        set { defaults.set(Array(newValue.prefix(5)), forKey: "settings.recentCurrencies") }
+    }
+
+    static func noteCurrencyUsed(_ code: CurrencyCode) {
+        recentCurrencies = [code.rawValue] + recentCurrencies.filter { $0 != code.rawValue }
+    }
+
+    static var csvMappings: [String: CSVService.Mapping] {
+        get {
+            guard let data = defaults.data(forKey: "settings.csvMappings") else { return [:] }
+            return (try? JSONDecoder().decode([String: CSVService.Mapping].self, from: data)) ?? [:]
+        }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "settings.csvMappings") }
+    }
+
+    // MARK: Remembered date
+
+    /// The date to start a new transaction on: the last one entered if it was
+    /// saved within the last few minutes, else now.
+    static func startDate(now: Date = .now) -> (date: Date, remembered: Bool) {
+        let minutes = rememberDateMinutes
+        guard minutes > 0,
+              let saved = defaults.object(forKey: "editor.lastSavedAt") as? Date,
+              let date = defaults.object(forKey: "editor.lastDate") as? Date,
+              now.timeIntervalSince(saved) < TimeInterval(minutes * 60),
+              !Calendar.current.isDate(date, inSameDayAs: now)
+        else { return (now, false) }
+        return (date, true)
+    }
+
+    static func rememberDate(_ date: Date, now: Date = .now) {
+        defaults.set(date, forKey: "editor.lastDate")
+        defaults.set(now, forKey: "editor.lastSavedAt")
+    }
+}

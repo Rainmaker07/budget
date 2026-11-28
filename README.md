@@ -1,6 +1,6 @@
 # Tide
 
-**Version 0.2.0** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
+**Version 0.3.0** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
 
 A calm, Liquid Glass budget app for couples, for iOS 27.
 
@@ -21,7 +21,12 @@ any currency allowed for spending abroad.
   exchange rate suggestions)
 - **Activity**: one card per day, search, filters (type, person, category,
   account, amount), and a **Places** view with total spent per shop or vendor
-- **Transaction detail & editing**: edit, duplicate, delete
+- **Wealth**: net worth over time, accounts and cards with balances,
+  month-end check-in, savings rate, debt payoff planner
+- **Transaction detail & editing**: edit, duplicate, delete, split across
+  categories, quick changes (who paid, account, category, country)
+- **Your data**: full backups (.tide), CSV export, weekly automatic
+  backups, restore (replace or merge), CSV import from any bank
 - **Places**: totals, visits, 6-month chart, logos, rename and merge
 - **Categories**: income, expenses, savings, investments and debts with
   subcategories; add, edit, reorder, move, hide, delete

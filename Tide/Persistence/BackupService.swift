@@ -1,0 +1,296 @@
+import CoreData
+import Foundation
+import TideKit
+
+/// Full backups as a `.tide` file (JSON). Every record of every entity is
+/// written with its attributes and to-one links (by id), so new data types
+/// are included automatically as the schema grows.
+@MainActor
+enum BackupService {
+    static let format = "tide-backup"
+    static let fileExtension = "tide"
+
+    enum BackupError: LocalizedError {
+        case notABackup
+        case newerSchema(Int)
+
+        var errorDescription: String? {
+            switch self {
+            case .notABackup: "This file isn't a Tide backup."
+            case .newerSchema(let version): "This backup was made by a newer version of Tide (data version \(version)). Update Tide first."
+            }
+        }
+    }
+
+    struct Summary: Hashable {
+        var transactions = 0
+        var categories = 0
+        var accounts = 0
+        var places = 0
+        var other = 0
+        var exportedAt: Date?
+        var appVersion: String?
+    }
+
+    enum RestoreMode { case replace, merge }
+
+    // MARK: - Export
+
+    static func makeBackup(context: NSManagedObjectContext) throws -> Data {
+        var objects: [String: [[String: Any]]] = [:]
+        for entity in TideModel.shared.entities {
+            guard let name = entity.name else { continue }
+            let request = NSFetchRequest<NSManagedObject>(entityName: name)
+            let records = (try context.fetch(request)).compactMap { record(for: $0, entity: entity) }
+            if !records.isEmpty { objects[name] = records }
+        }
+        let root: [String: Any] = [
+            "format": format,
+            "schema": TideModel.currentVersion,
+            "app": AppInfo.version,
+            "exportedAt": ISO8601DateFormatter().string(from: .now),
+            "objects": objects,
+        ]
+        return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys])
+    }
+
+    /// Writes a backup to a temporary file for sharing.
+    static func writeBackup(context: NSManagedObjectContext) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName())
+        try makeBackup(context: context).write(to: url, options: .atomic)
+        return url
+    }
+
+    static func fileName(date: Date = .now) -> String {
+        "Tide Backup \(date.formatted(.iso8601.year().month().day())).\(fileExtension)"
+    }
+
+    private static func record(for object: NSManagedObject, entity: NSEntityDescription) -> [String: Any]? {
+        guard let id = object.value(forKey: "id") as? UUID else { return nil }
+        var attributes: [String: Any] = [:]
+        for (key, attribute) in entity.attributesByName where key != "id" {
+            guard let value = object.value(forKey: key) else { continue }
+            attributes[key] = encode(value, type: attribute.attributeType)
+        }
+        var links: [String: String] = [:]
+        for (key, relationship) in entity.relationshipsByName where !relationship.isToMany {
+            if let target = object.value(forKey: key) as? NSManagedObject, let targetID = target.value(forKey: "id") as? UUID {
+                links[key] = targetID.uuidString
+            }
+        }
+        return ["id": id.uuidString, "attributes": attributes, "links": links]
+    }
+
+    private static func encode(_ value: Any, type: NSAttributeType) -> Any {
+        switch type {
+        case .decimalAttributeType: return (value as? NSDecimalNumber)?.stringValue ?? "\(value)"
+        case .dateAttributeType: return (value as? Date).map { ISO8601DateFormatter.full.string(from: $0) } ?? ""
+        case .UUIDAttributeType: return (value as? UUID)?.uuidString ?? ""
+        case .binaryDataAttributeType: return (value as? Data)?.base64EncodedString() ?? ""
+        default: return value
+        }
+    }
+
+    private static func decode(_ value: Any, type: NSAttributeType) -> Any? {
+        switch type {
+        case .decimalAttributeType: return (value as? String).map { NSDecimalNumber(string: $0, locale: Locale(identifier: "en_US_POSIX")) }
+        case .dateAttributeType: return (value as? String).flatMap { ISO8601DateFormatter.full.date(from: $0) }
+        case .UUIDAttributeType: return (value as? String).flatMap(UUID.init(uuidString:))
+        case .binaryDataAttributeType: return (value as? String).flatMap { Data(base64Encoded: $0) }
+        case .booleanAttributeType, .integer16AttributeType, .integer32AttributeType, .integer64AttributeType,
+             .doubleAttributeType, .floatAttributeType:
+            return value as? NSNumber
+        default: return value as? String
+        }
+    }
+
+    // MARK: - Import
+
+    static func read(_ data: Data) throws -> [String: Any] {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              root["format"] as? String == format, root["objects"] is [String: Any] else { throw BackupError.notABackup }
+        if let schema = root["schema"] as? Int, schema > TideModel.currentVersion { throw BackupError.newerSchema(schema) }
+        return root
+    }
+
+    static func summary(of root: [String: Any]) -> Summary {
+        let objects = root["objects"] as? [String: [[String: Any]]] ?? [:]
+        var summary = Summary()
+        for (name, records) in objects {
+            switch name {
+            case "LedgerEntry": summary.transactions = records.count
+            case "BudgetCategory": summary.categories = records.count
+            case "Account": summary.accounts = records.count
+            case "Place": summary.places = records.count
+            default: summary.other += records.count
+            }
+        }
+        summary.exportedAt = (root["exportedAt"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) }
+        summary.appVersion = root["app"] as? String
+        return summary
+    }
+
+    /// Restores a backup. Replace deletes everything first; merge adds what's
+    /// missing (matching people, categories, accounts and places by name).
+    /// A backup of the current data is saved to the Backups folder first.
+    @discardableResult
+    static func restore(_ root: [String: Any], mode: RestoreMode, context: NSManagedObjectContext) throws -> Int {
+        _ = try? AutoBackup.save(context: context, reason: "before restore")
+        let objects = root["objects"] as? [String: [[String: Any]]] ?? [:]
+        let model = TideModel.shared
+
+        var byID: [UUID: NSManagedObject] = [:]
+        var existingByID: [String: [UUID: NSManagedObject]] = [:]
+
+        if mode == .replace {
+            for entity in model.entities {
+                guard let name = entity.name else { continue }
+                for object in (try? context.fetch(NSFetchRequest<NSManagedObject>(entityName: name))) ?? [] {
+                    context.delete(object)
+                }
+            }
+            try context.save()
+        } else {
+            for entity in model.entities {
+                guard let name = entity.name else { continue }
+                var map: [UUID: NSManagedObject] = [:]
+                for object in (try? context.fetch(NSFetchRequest<NSManagedObject>(entityName: name))) ?? [] {
+                    if let id = object.value(forKey: "id") as? UUID { map[id] = object }
+                }
+                existingByID[name] = map
+                byID.merge(map) { first, _ in first }
+            }
+        }
+
+        // Merge: map imported records onto matching existing ones by name.
+        let matcher = mode == .merge ? MergeMatcher(context: context) : nil
+        var created: [(NSManagedObject, [String: Any])] = []
+        var count = 0
+
+        // Order matters for name matching: parents before children.
+        let order = ["Household", "Member", "BudgetCategory", "Account", "Place"]
+        let entities = model.entities.sorted { lhs, rhs in
+            (order.firstIndex(of: lhs.name ?? "") ?? order.count) < (order.firstIndex(of: rhs.name ?? "") ?? order.count)
+        }
+
+        for entity in entities {
+            guard let name = entity.name else { continue }
+            var records = objects[name] ?? []
+            // Categories: top-level before subcategories.
+            if name == "BudgetCategory" { records.sort { (($0["links"] as? [String: String])?["parent"] == nil ? 0 : 1) < (($1["links"] as? [String: String])?["parent"] == nil ? 0 : 1) } }
+            for record in records {
+                guard let idText = record["id"] as? String, let id = UUID(uuidString: idText) else { continue }
+                if existingByID[name]?[id] != nil { continue }
+                if let matcher, let match = matcher.match(entity: name, record: record, resolved: byID) {
+                    byID[id] = match
+                    continue
+                }
+                let object = NSManagedObject(entity: entity, insertInto: context)
+                object.setValue(id, forKey: "id")
+                for (key, value) in record["attributes"] as? [String: Any] ?? [:] {
+                    guard let attribute = entity.attributesByName[key], let decoded = decode(value, type: attribute.attributeType) else { continue }
+                    object.setValue(decoded, forKey: key)
+                }
+                byID[id] = object
+                created.append((object, record))
+                count += 1
+            }
+        }
+
+        for (object, record) in created {
+            for (key, target) in record["links"] as? [String: String] ?? [:] {
+                guard object.entity.relationshipsByName[key] != nil,
+                      let targetID = UUID(uuidString: target), let destination = byID[targetID] else { continue }
+                object.setValue(destination, forKey: key)
+            }
+        }
+        try context.save()
+        return count
+    }
+}
+
+/// Finds existing records that an imported one should merge into.
+@MainActor
+private struct MergeMatcher {
+    let household: Household?
+
+    init(context: NSManagedObjectContext) {
+        let request = NSFetchRequest<Household>(entityName: "Household")
+        request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: true)]
+        household = try? context.fetch(request).first
+    }
+
+    func match(entity: String, record: [String: Any], resolved: [UUID: NSManagedObject]) -> NSManagedObject? {
+        guard let household else { return nil }
+        let attributes = record["attributes"] as? [String: Any] ?? [:]
+        let links = record["links"] as? [String: String] ?? [:]
+        let name = (attributes["name"] as? String).map(PlaceName.key)
+        switch entity {
+        case "Household":
+            return household
+        case "Member":
+            return household.memberList.first { PlaceName.key($0.displayName) == name }
+        case "Account":
+            return household.accountList.first { PlaceName.key($0.displayName) == name }
+        case "Place":
+            return ((household.places as? Set<Place>) ?? []).first { PlaceName.key($0.displayName) == name }
+        case "BudgetCategory":
+            let kind = attributes["kindRaw"] as? String
+            let parent = links["parent"].flatMap(UUID.init(uuidString:)).flatMap { resolved[$0] } as? BudgetCategory
+            if links["parent"] != nil, parent == nil { return nil }
+            return household.categoryList.first {
+                $0.kindRaw == kind && PlaceName.key($0.displayName) == name && $0.parent == parent
+            }
+        default:
+            return nil
+        }
+    }
+}
+
+/// Automatic weekly backups in Files → On My iPhone → Tide → Backups.
+@MainActor
+enum AutoBackup {
+    static let keep = 8
+    static let interval: TimeInterval = 7 * 86_400
+
+    static var folder: URL {
+        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Backups")
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    static func files() -> [URL] {
+        let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        return urls.filter { $0.pathExtension == BackupService.fileExtension }.sorted { modified($0) > modified($1) }
+    }
+
+    static func modified(_ url: URL) -> Date {
+        (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+    }
+
+    @discardableResult
+    static func save(context: NSManagedObjectContext, reason: String? = nil) throws -> URL {
+        let stamp = Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
+            .replacingOccurrences(of: ":", with: "-")
+        let suffix = reason.map { " (\($0))" } ?? ""
+        let url = folder.appendingPathComponent("Tide Backup \(stamp)\(suffix).\(BackupService.fileExtension)")
+        try BackupService.makeBackup(context: context).write(to: url, options: .atomic)
+        for old in files().dropFirst(keep) { try? FileManager.default.removeItem(at: old) }
+        return url
+    }
+
+    /// Saves a weekly backup if it's on and the last one is a week old.
+    static func runIfDue(context: NSManagedObjectContext) {
+        guard AppSettings.weeklyBackup, !LaunchOptions.isDemo else { return }
+        if let last = files().first, Date.now.timeIntervalSince(modified(last)) < interval { return }
+        _ = try? save(context: context)
+    }
+}
+
+extension ISO8601DateFormatter {
+    static let full: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+}

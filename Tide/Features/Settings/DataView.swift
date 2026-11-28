@@ -1,0 +1,385 @@
+import CoreData
+import SwiftUI
+import TideKit
+import UniformTypeIdentifiers
+
+/// Settings → Data: export, import, and automatic backups.
+struct DataView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.managedObjectContext) private var context
+    @AppStorage("settings.weeklyBackup") private var weeklyBackup = true
+
+    @State private var shared: SharedFile?
+    @State private var importing: ImportKind?
+    @State private var showsImporter = false
+
+    private enum ImportKind { case backup, csv }
+    @State private var restore: RestoreRequest?
+    @State private var csvTable: CSVImportRequest?
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Section {
+                Button("Full backup", systemImage: "externaldrive.fill.badge.timemachine") {
+                    run { try BackupService.writeBackup(context: context) }
+                }
+                Menu {
+                    Button("All time") { exportCSV(from: nil, to: nil) }
+                    Button("This year") {
+                        let year = Calendar.current.dateInterval(of: .year, for: .now)
+                        exportCSV(from: year?.start, to: year?.end)
+                    }
+                    Button("Last year") {
+                        let lastYear = Calendar.current.date(byAdding: .year, value: -1, to: .now) ?? .now
+                        let year = Calendar.current.dateInterval(of: .year, for: lastYear)
+                        exportCSV(from: year?.start, to: year?.end)
+                    }
+                } label: {
+                    Label("Transactions (CSV)", systemImage: "tablecells")
+                }
+            } header: {
+                Text("Export")
+            } footer: {
+                Text("A full backup (.tide) holds everything and can be restored later or on another iPhone. The CSV opens in Numbers or Excel.")
+            }
+
+            Section {
+                Toggle(isOn: $weeklyBackup) {
+                    Label("Weekly automatic backup", systemImage: "clock.arrow.circlepath")
+                }
+                NavigationLink {
+                    BackupListView { url in openBackup(url) }
+                } label: {
+                    LabeledContent {
+                        Text("\(AutoBackup.files().count)")
+                    } label: {
+                        Label("Saved backups", systemImage: "folder.fill")
+                    }
+                }
+            } header: {
+                Text("Backups")
+            } footer: {
+                Text("Kept in Files → On My iPhone → Tide → Backups. The last \(AutoBackup.keep) are kept.")
+            }
+
+            Section {
+                Button("Restore from backup…", systemImage: "arrow.counterclockwise") {
+                    importing = .backup
+                    showsImporter = true
+                }
+                Button("Import transactions (CSV)…", systemImage: "square.and.arrow.down") {
+                    importing = .csv
+                    showsImporter = true
+                }
+            } header: {
+                Text("Import")
+            } footer: {
+                Text("Works with Tide's own CSV and with exports from your bank. Duplicates are skipped, so importing twice is safe.")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background { TideBackground(health: model.snapshot.summary.health) }
+        .navigationTitle("Data")
+        .sheet(item: $shared) { file in ShareSheet(items: [file.url]) }
+        .sheet(item: $restore) { request in RestoreView(request: request) }
+        .sheet(item: $csvTable) { request in CSVImportView(request: request) }
+        .fileImporter(isPresented: $showsImporter,
+                      allowedContentTypes: importing == .csv ? [.commaSeparatedText, .plainText, .text, .data] : [.data, .json, .item]) { result in
+            guard case .success(let url) = result else { return }
+            if importing == .backup {
+                openBackup(url)
+                return
+            }
+            do {
+                let text = try readText(url)
+                guard let table = CSVTable.parse(text), !table.rows.isEmpty else {
+                    error = "This file has no rows Tide can read."
+                    return
+                }
+                csvTable = CSVImportRequest(name: url.lastPathComponent, table: table)
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+        .alert(error ?? "", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    private func exportCSV(from start: Date?, to end: Date?) {
+        run { try CSVService.writeExport(model.household, from: start, to: end, context: context) }
+    }
+
+    private func run(_ make: () throws -> URL) {
+        do { shared = SharedFile(url: try make()) } catch { self.error = error.localizedDescription }
+    }
+
+    private func openBackup(_ url: URL) {
+        do {
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            let root = try BackupService.read(try Data(contentsOf: url))
+            restore = RestoreRequest(name: url.lastPathComponent, root: root)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func readText(_ url: URL) throws -> String {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        let data = try Data(contentsOf: url)
+        return String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
+    }
+}
+
+struct RestoreRequest: Identifiable {
+    let id = UUID()
+    let name: String
+    let root: [String: Any]
+}
+
+struct CSVImportRequest: Identifiable {
+    let id = UUID()
+    let name: String
+    let table: CSVTable
+}
+
+/// Lists automatic backups; share or restore one.
+struct BackupListView: View {
+    var onRestore: (URL) -> Void
+    @Environment(\.managedObjectContext) private var context
+    @State private var files = AutoBackup.files()
+    @State private var shared: SharedFile?
+
+    var body: some View {
+        List {
+            ForEach(files, id: \.self) { url in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(AutoBackup.modified(url).formatted(date: .abbreviated, time: .shortened))
+                        Text(url.lastPathComponent).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                    Menu {
+                        Button("Restore…", systemImage: "arrow.counterclockwise") { onRestore(url) }
+                        Button("Share", systemImage: "square.and.arrow.up") { shared = SharedFile(url: url) }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                }
+            }
+        }
+        .overlay {
+            if files.isEmpty {
+                ContentUnavailableView("No backups yet", systemImage: "externaldrive",
+                                       description: Text("Tap Back up now, or Tide makes one each week."))
+            }
+        }
+        .navigationTitle("Saved backups")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Back up now") {
+                    _ = try? AutoBackup.save(context: context)
+                    files = AutoBackup.files()
+                }
+            }
+        }
+        .sheet(item: $shared) { ShareSheet(items: [$0.url]) }
+    }
+}
+
+/// Shows what's in a backup and restores it (replace or merge).
+struct RestoreView: View {
+    let request: RestoreRequest
+    @Environment(AppModel.self) private var model
+    @Environment(\.managedObjectContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmingReplace = false
+    @State private var result: String?
+
+    var body: some View {
+        let summary = BackupService.summary(of: request.root)
+        NavigationStack {
+            Form {
+                Section(request.name) {
+                    LabeledContent("Transactions", value: "\(summary.transactions)")
+                    LabeledContent("Categories", value: "\(summary.categories)")
+                    LabeledContent("Accounts", value: "\(summary.accounts)")
+                    LabeledContent("Places", value: "\(summary.places)")
+                    if let date = summary.exportedAt {
+                        LabeledContent("Made", value: date.formatted(date: .abbreviated, time: .shortened))
+                    }
+                    if let version = summary.appVersion {
+                        LabeledContent("Tide version", value: version)
+                    }
+                }
+                Section {
+                    Button("Replace all my data", systemImage: "arrow.triangle.2.circlepath", role: .destructive) {
+                        confirmingReplace = true
+                    }
+                    Button("Merge into my data", systemImage: "arrow.triangle.merge") { run(.merge) }
+                } footer: {
+                    Text("Replace makes Tide exactly like the backup. Merge adds what's missing and keeps everything you have; people, categories, accounts and places with the same name are combined. Your current data is backed up first either way.")
+                }
+            }
+            .navigationTitle("Restore backup")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                }
+            }
+            .confirmationDialog("Replace all data with this backup?", isPresented: $confirmingReplace, titleVisibility: .visible) {
+                Button("Replace", role: .destructive) { run(.replace) }
+            } message: {
+                Text("A backup of your current data is saved first.")
+            }
+            .alert(result ?? "", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil; dismiss() } })) {
+                Button("OK", role: .cancel) {}
+            }
+        }
+    }
+
+    private func run(_ mode: BackupService.RestoreMode) {
+        do {
+            let count = try BackupService.restore(request.root, mode: mode, context: context)
+            model.reload()
+            result = mode == .replace ? "Restored." : "Merged: \(count) new records added."
+        } catch {
+            result = error.localizedDescription
+        }
+    }
+}
+
+/// Matches CSV columns, previews and imports transactions.
+struct CSVImportView: View {
+    let request: CSVImportRequest
+    @Environment(AppModel.self) private var model
+    @Environment(\.managedObjectContext) private var context
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var mapping = CSVService.Mapping()
+    @State private var account: Account?
+    @State private var excluded = Set<Int>()
+    @State private var loaded = false
+    @State private var result: String?
+
+    private var table: CSVTable { request.table }
+    private var isTide: Bool { CSVService.isTideExport(table) }
+
+    var body: some View {
+        let rows = mapping.isComplete ? CSVService.rows(table, mapping: mapping, household: model.household, context: context) : []
+        let importable = rows.filter { !$0.isDuplicate && !excluded.contains($0.id) }
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent("File", value: request.name)
+                    LabeledContent("Rows", value: "\(table.rows.count)")
+                    if isTide { Label("Tide export recognised", systemImage: "checkmark.seal.fill").foregroundStyle(TidePalette.income) }
+                }
+
+                if !isTide {
+                    Section {
+                        columnPicker("Date", $mapping.date)
+                        columnPicker("Amount", $mapping.amount)
+                        if mapping.amount == nil {
+                            columnPicker("Money out", $mapping.debit)
+                            columnPicker("Money in", $mapping.credit)
+                        }
+                        columnPicker("Place / description", $mapping.description)
+                        columnPicker("Category (optional)", $mapping.category)
+                        columnPicker("Note (optional)", $mapping.note)
+                        Picker("Date format", selection: Binding(get: { mapping.dateFormat ?? "" }, set: { mapping.dateFormat = $0.isEmpty ? nil : $0 })) {
+                            Text("Automatic").tag("")
+                            ForEach(CSVValue.dateFormats, id: \.self) { Text($0).tag($0) }
+                        }
+                        Toggle("Spending shown as positive numbers", isOn: $mapping.expensesArePositive)
+                    } header: {
+                        Text("Columns")
+                    } footer: {
+                        Text("Tide remembers this for files with the same columns.")
+                    }
+                }
+
+                Section("Into account") {
+                    Picker("Account", selection: $account) {
+                        Text("None").tag(Account?.none)
+                        ForEach(model.household.accountList, id: \.objectID) { Text($0.shortLabel).tag(Optional($0)) }
+                    }
+                }
+
+                if mapping.isComplete {
+                    Section {
+                        ForEach(rows.prefix(100)) { row in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(row.description.isEmpty ? "—" : row.description).lineLimit(1)
+                                    Text("\(row.date.formatted(date: .abbreviated, time: .omitted)) · \(row.kind.title)\(row.isDuplicate ? " · already in Tide" : "")")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text(model.money(row.kind == .expense ? -row.amount : row.amount).formatted(signed: true))
+                                    .monospacedDigit()
+                                if !row.isDuplicate {
+                                    Toggle("", isOn: Binding(get: { !excluded.contains(row.id) },
+                                                             set: { on in if on { excluded.remove(row.id) } else { excluded.insert(row.id) } }))
+                                        .labelsHidden()
+                                }
+                            }
+                            .opacity(row.isDuplicate ? 0.45 : 1)
+                        }
+                    } header: {
+                        Text("Preview")
+                    } footer: {
+                        Text("\(importable.count) to import · \(rows.filter(\.isDuplicate).count) duplicates skipped\(rows.count > 100 ? " · showing the first 100" : "")")
+                    }
+                } else {
+                    Section {
+                        Text("Choose at least the date, amount and description columns.").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .navigationTitle("Import CSV")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Import \(importable.count)") {
+                        let selected = rows.map { row -> CSVService.Row in
+                            var row = row
+                            row.include = !excluded.contains(row.id)
+                            return row
+                        }
+                        let count = CSVService.importRows(selected, into: account, household: model.household, context: context)
+                        if !isTide { CSVService.remember(mapping, for: table) }
+                        result = "Imported \(count) transactions."
+                    }
+                    .disabled(importable.isEmpty)
+                }
+            }
+            .alert(result ?? "", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil; dismiss() } })) {
+                Button("OK", role: .cancel) {}
+            }
+            .onAppear {
+                guard !loaded else { return }
+                loaded = true
+                mapping = CSVService.savedMapping(for: table) ?? CSVService.guessMapping(table)
+                account = model.household.spendingAccounts.first
+            }
+        }
+    }
+
+    private func columnPicker(_ title: String, _ selection: Binding<Int?>) -> some View {
+        Picker(title, selection: selection) {
+            Text("—").tag(Int?.none)
+            ForEach(Array(table.header.enumerated()), id: \.offset) { index, name in
+                Text(name.isEmpty ? "Column \(index + 1)" : name).tag(Optional(index))
+            }
+        }
+    }
+}

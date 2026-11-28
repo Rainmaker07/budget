@@ -28,6 +28,9 @@ enum LaunchOptions {
     /// `-sheet settings` or `-sheet categories` opens that screen on launch.
     static var sheet: String? { defaults.string(forKey: "sheet") }
 
+    /// `-scrollBottom YES` starts scrolling screens at the bottom (screenshots).
+    static var scrollsToBottom: Bool { defaults.bool(forKey: "scrollBottom") }
+
     static var budgetMode: BudgetMode? {
         defaults.string(forKey: "mode").flatMap(BudgetMode.init(rawValue:))
     }

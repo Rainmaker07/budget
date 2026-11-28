@@ -12,6 +12,8 @@ struct EntryDetailView: View {
     @State private var editorMode: EntryEditorView.Mode?
     @State private var recurringTarget: RecurringEditorView.Target?
     @State private var confirmingDelete = false
+    @State private var pickingCategory = false
+    @State private var pickingCountry = false
 
     var body: some View {
         let currency = model.currency
@@ -43,6 +45,18 @@ struct EntryDetailView: View {
         }
         .sheet(item: $recurringTarget) { target in
             RecurringEditorView(target: target)
+        }
+        .sheet(isPresented: $pickingCategory) {
+            QuickCategoryPicker(entry: entry)
+        }
+        .sheet(isPresented: $pickingCountry) {
+            CountryPicker(selection: Binding(
+                get: { entry.country },
+                set: { code in
+                    entry.countryCode = code
+                    try? context.save()
+                }
+            ), home: model.household.home)
         }
         .confirmationDialog("Delete this transaction?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
@@ -82,34 +96,96 @@ struct EntryDetailView: View {
         GlassCard(padding: 4) {
             VStack(spacing: 0) {
                 row("Type", value: entry.kind.title, icon: "arrow.left.arrow.right")
-                if let category = entry.category {
-                    divider
+
+                divider
+                if entry.isSplit {
+                    splitRows
+                } else {
+                    Button { pickingCategory = true } label: {
+                        HStack(spacing: 12) {
+                            IconBadge(systemName: entry.category?.symbol ?? "questionmark", color: entry.category?.color ?? .gray, size: 28)
+                            Text("Category").foregroundStyle(.secondary)
+                            Spacer()
+                            Text(entry.category?.path ?? "Choose").multilineTextAlignment(.trailing)
+                            changeIndicator
+                        }
+                        .padding(12)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                divider
+                Menu {
+                    ForEach(model.household.accountList, id: \.objectID) { account in
+                        Button(account.shortLabel, systemImage: account.symbol) {
+                            entry.account = account
+                            try? context.save()
+                        }
+                    }
+                } label: {
                     HStack(spacing: 12) {
-                        IconBadge(systemName: category.symbol, color: category.color, size: 28)
-                        Text("Category").foregroundStyle(.secondary)
+                        Image(systemName: entry.account?.symbol ?? "building.columns")
+                            .foregroundStyle(entry.account?.color ?? .secondary)
+                            .frame(width: 28)
+                        Text(entry.kind == .transfer ? "From" : "Account").foregroundStyle(.secondary)
                         Spacer()
-                        Text(category.path).multilineTextAlignment(.trailing)
+                        Text(entry.account?.shortLabel ?? "Choose").multilineTextAlignment(.trailing)
+                        changeIndicator
                     }
                     .padding(12)
+                    .contentShape(.rect)
                 }
-                if let account = entry.account {
-                    divider
-                    row(entry.kind == .transfer ? "From" : "Account", value: account.displayName, icon: account.symbol)
-                }
+                .buttonStyle(.plain)
+
                 if entry.kind == .transfer, let to = entry.toAccount {
                     divider
-                    row("To", value: to.displayName, icon: to.symbol)
+                    row("To", value: to.shortLabel, icon: to.symbol)
+                    if let interest = entry.interestAmount?.decimalValue, let principal = entry.principalAmount?.decimalValue {
+                        divider
+                        row("Of which interest", value: model.money(interest).formatted(), icon: "percent")
+                        divider
+                        row("Paid off", value: model.money(principal).formatted(), icon: "arrow.down.right")
+                    }
                 }
-                if let payer = entry.payer {
-                    divider
+
+                divider
+                Menu {
+                    ForEach(model.household.memberList, id: \.objectID) { member in
+                        Button(member.displayName) {
+                            entry.payer = member
+                            try? context.save()
+                        }
+                    }
+                } label: {
                     HStack(spacing: 12) {
-                        MemberAvatar(member: payer, size: 28)
+                        MemberAvatar(member: entry.payer, size: 28)
                         Text(entry.kind == .income ? "Received by" : "Paid by").foregroundStyle(.secondary)
                         Spacer()
-                        Text(payer.displayName)
+                        Text(entry.payer?.displayName ?? "Choose")
+                        changeIndicator
                     }
                     .padding(12)
+                    .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
+
+                divider
+                Button { pickingCountry = true } label: {
+                    HStack(spacing: 12) {
+                        Text(Country.flag(entry.country))
+                            .font(.title3)
+                            .frame(width: 28)
+                        Text("Country").foregroundStyle(.secondary)
+                        Spacer()
+                        Text(Country.name(entry.country))
+                        changeIndicator
+                    }
+                    .padding(12)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+
                 if entry.isForeign, let rate = exchangeRate {
                     divider
                     row("Exchange rate", value: rate, icon: "globe")
@@ -127,6 +203,51 @@ struct EntryDetailView: View {
             }
             .font(.subheadline)
         }
+    }
+
+    /// The parts of a split transaction, with a stacked bar.
+    private var splitRows: some View {
+        let parts = entry.splitList
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("Split · \(parts.count) categories", systemImage: "square.split.2x1")
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+            GeometryReader { proxy in
+                HStack(spacing: 2) {
+                    ForEach(parts, id: \.objectID) { part in
+                        let share = entry.base > 0 ? (part.value / entry.base).doubleValue : 0
+                        Capsule()
+                            .fill(part.category?.color ?? .gray)
+                            .frame(width: max(4, proxy.size.width * share - 2))
+                    }
+                }
+            }
+            .frame(height: 8)
+            ForEach(parts, id: \.objectID) { part in
+                HStack(spacing: 10) {
+                    IconBadge(systemName: part.category?.symbol ?? "questionmark", color: part.category?.color ?? .gray, size: 24)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(part.category?.path ?? "No category")
+                        if let note = part.note, !note.isEmpty {
+                            Text(note).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    Text(model.money(part.value).formatted())
+                        .monospacedDigit()
+                }
+            }
+        }
+        .padding(12)
+    }
+
+    private var changeIndicator: some View {
+        Image(systemName: "chevron.up.chevron.down")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.tertiary)
+            .accessibilityHidden(true)
     }
 
     private func placeCard(_ place: Place, currency: CurrencyCode) -> some View {
@@ -204,38 +325,21 @@ struct EntryDetailView: View {
     }
 
     private var actions: some View {
-        GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 10) {
+        GlassEffectContainer(spacing: 16) {
+            HStack(alignment: .top, spacing: 16) {
                 if entry.recurringRule == nil {
-                    Button {
+                    QuickActionButton(title: "Repeat", systemImage: "repeat") {
                         recurringTarget = .from(entry)
-                    } label: {
-                        Label("Repeat", systemImage: "repeat")
-                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glass)
-                    .controlSize(.large)
                 }
-
-                Button {
+                QuickActionButton(title: "Duplicate", systemImage: "plus.square.on.square") {
                     editorMode = .duplicate(entry)
-                } label: {
-                    Label("Duplicate", systemImage: "plus.square.on.square")
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glass)
-                .controlSize(.large)
-
-                Button(role: .destructive) {
+                QuickActionButton(title: "Delete", systemImage: "trash", tint: .red, role: .destructive) {
                     confirmingDelete = true
-                } label: {
-                    Label("Delete", systemImage: "trash")
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glass)
-                .controlSize(.large)
-                .tint(.red)
             }
+            .padding(.top, 4)
         }
     }
 
@@ -268,5 +372,48 @@ struct EntryDetailView: View {
         let base = Money(entry.base, entry.household?.currency ?? .eur)
         guard let rate = ExchangeRate.implied(original: entry.original, converted: base) else { return nil }
         return "1 \(rate.from.rawValue) = \(rate.rate.rounded(scale: 4).formatted()) \(rate.to.rawValue)"
+    }
+}
+
+/// Changes a transaction's category in one tap.
+private struct QuickCategoryPicker: View {
+    @ObservedObject var entry: LedgerEntry
+    @Environment(AppModel.self) private var model
+    @Environment(\.managedObjectContext) private var context
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(entry.kind.categoryKinds) { kind in
+                    Section(kind.title) {
+                        ForEach(model.household.pickableCategories([kind]), id: \.objectID) { category in
+                            Button {
+                                entry.category = category
+                                try? context.save()
+                                dismiss()
+                            } label: {
+                                HStack {
+                                    CategoryRow(category: category, detail: category.parent?.displayName)
+                                    Spacer()
+                                    if entry.category == category {
+                                        Image(systemName: "checkmark").foregroundStyle(.tint)
+                                    }
+                                }
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Category")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", systemImage: "xmark") { dismiss() }
+                }
+            }
+        }
     }
 }

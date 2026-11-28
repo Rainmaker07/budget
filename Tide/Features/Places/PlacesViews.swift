@@ -107,6 +107,7 @@ struct PlaceDetailView: View {
     @State private var newName = ""
     @State private var collision: ObjectRef<Place>?
     @State private var choosingMergeTarget = false
+    @State private var choosingCountry = false
 
     var body: some View {
         let currency = model.currency
@@ -117,19 +118,7 @@ struct PlaceDetailView: View {
         ScrollView {
             VStack(spacing: 20) {
                 VStack(spacing: 10) {
-                    Button {
-                        editingLogo = true
-                    } label: {
-                        PlaceLogo(place: place, size: 88)
-                            .overlay(alignment: .bottomTrailing) {
-                                Image(systemName: "pencil.circle.fill")
-                                    .font(.title2)
-                                    .symbolRenderingMode(.palette)
-                                    .foregroundStyle(.white, place.color)
-                            }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Change logo")
+                    PlaceLogo(place: place, size: 88)
 
                     Text(place.displayName)
                         .font(.title.weight(.bold))
@@ -218,6 +207,8 @@ struct PlaceDetailView: View {
                         renaming = true
                     }
                     Button("Merge with…", systemImage: "arrow.triangle.merge") { choosingMergeTarget = true }
+                    Button("Country: \(Country.flag(place.countryCode ?? model.household.home)) \(Country.name(place.countryCode ?? model.household.home))",
+                           systemImage: "globe") { choosingCountry = true }
                 } label: {
                     Image(systemName: "ellipsis")
                 }
@@ -226,6 +217,12 @@ struct PlaceDetailView: View {
         }
         .sheet(isPresented: $editingLogo) {
             PlaceLogoEditor(place: place)
+        }
+        .sheet(isPresented: $choosingCountry) {
+            CountryPicker(selection: Binding(
+                get: { place.countryCode ?? model.household.home },
+                set: { place.countryCode = $0; try? context.save() }
+            ), home: model.household.home)
         }
         .sheet(isPresented: $choosingMergeTarget) {
             MergePlaceSheet(source: place) { dismiss() }

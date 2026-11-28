@@ -64,7 +64,6 @@ struct GoalEditorView: View {
                     Picker("Type", selection: $kind) {
                         ForEach(GoalKind.allCases) { Text($0.title).tag($0) }
                     }
-                    .pickerStyle(.segmented)
                 }
 
                 Section {
@@ -72,9 +71,14 @@ struct GoalEditorView: View {
                         Stepper("\(months) months of expenses", value: $months, in: 1...24)
                         LabeledContent("Target", value: model.money(effectiveTarget).formatted(cents: false))
                     } else {
-                        AmountTextField(title: kind == .payOff ? "Amount owed" : "Target", value: $amount, currency: model.currency)
+                        AmountTextField(title: kind == .payOff ? "Amount owed" : kind == .netWorth ? "Reach a net worth of" : "Target",
+                                        value: $amount, currency: model.currency)
                     }
-                    AmountTextField(title: kind == .payOff ? "Already paid" : "Already saved", value: $startingAmount, currency: model.currency)
+                    if kind == .netWorth {
+                        LabeledContent("Net worth now", value: model.money(AccountStore.netWorth(model.household).total).formatted(cents: false))
+                    } else {
+                        AmountTextField(title: kind == .payOff ? "Already paid" : "Already saved", value: $startingAmount, currency: model.currency)
+                    }
                 } footer: {
                     if kind == .emergency {
                         Text("Based on your average spending of \(model.money(monthlyExpenses).formatted(cents: false)) a month. The target follows your spending.")
@@ -91,6 +95,7 @@ struct GoalEditorView: View {
                     }
                 }
 
+                if kind != .netWorth {
                 Section {
                     Picker(kind == .payOff ? "Payments to" : "Money moved to", selection: $category) {
                         Text("Not linked").tag(BudgetCategory?.none)
@@ -100,6 +105,7 @@ struct GoalEditorView: View {
                     }
                 } footer: {
                     Text("Transfers to this category count toward the goal automatically.")
+                }
                 }
 
                 Section("Color") {
@@ -143,7 +149,8 @@ struct GoalEditorView: View {
 
     private var preview: GoalProgress {
         let linked = existing.map { GoalStore.saved(for: $0) - $0.saved } ?? 0
-        return GoalProgress(target: effectiveTarget, saved: startingAmount + linked,
+        let saved = kind == .netWorth ? AccountStore.netWorth(model.household).total : startingAmount + linked
+        return GoalProgress(target: effectiveTarget, saved: saved,
                             start: existing?.createdAt ?? .now, deadline: hasDeadline ? deadline : nil)
     }
 

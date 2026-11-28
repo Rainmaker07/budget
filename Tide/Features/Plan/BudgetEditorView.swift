@@ -66,7 +66,7 @@ struct BudgetEditorView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 10) {
-                    NumberPad { input.press($0) }
+                    NumberPad(showsSeparator: input.showsSeparatorKey) { input.press($0) }
                     Button(action: save) {
                         Text(input.isEmpty && hadBudget ? "Remove budget" : "Set \(model.money(input.value).formatted(cents: false)) for \(monthName)")
                             .font(.headline)
@@ -106,7 +106,7 @@ struct BudgetEditorView: View {
         return HStack(spacing: 8) {
             ForEach(options, id: \.0) { option in
                 Button {
-                    input = AmountInput(value: option.1.rounded(scale: 0, mode: .up), currency: model.currency)
+                    input = AmountInput(value: option.1.rounded(scale: 0, mode: .up), currency: model.currency, centsFirst: AppSettings.centsFirst)
                 } label: {
                     VStack(spacing: 2) {
                         Text(option.0)
@@ -128,7 +128,7 @@ struct BudgetEditorView: View {
     private func load() {
         let existing = BudgetStore.budget(for: category, month: month, context: context)
         hadBudget = existing != nil
-        input = AmountInput(value: existing?.value ?? 0, currency: model.currency)
+        input = AmountInput(value: existing?.value ?? 0, currency: model.currency, centsFirst: AppSettings.centsFirst)
         rollsOver = existing?.rollsOver ?? (BudgetStore.budget(for: category, month: month.previous, context: context)?.rollsOver ?? false)
         lastMonth = BudgetStore.lastMonthActual(for: category, before: month, context: context)
         average = BudgetStore.average(for: category, before: month, context: context)
