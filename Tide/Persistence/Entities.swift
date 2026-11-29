@@ -299,6 +299,19 @@ final class LedgerEntry: TideObject {
     /// Dividends: the holding that paid it, and tax withheld.
     @NSManaged var holding: Holding?
     @NSManaged var taxAmount: NSDecimalNumber?
+    /// Currency exchanges: what came in. The original amount/currency is
+    /// what went out; `baseAmount` is its value in the household currency.
+    @NSManaged var exchangeAmount: NSDecimalNumber?
+    @NSManaged var exchangeCurrency: String?
+
+    /// A currency exchange (stored as a transfer; doesn't count as spending
+    /// or income).
+    var isExchange: Bool { exchangeCurrency != nil && kind == .transfer }
+
+    var exchangeReceived: Money? {
+        guard let code = exchangeCurrency else { return nil }
+        return Money(exchangeAmount?.decimalValue ?? 0, CurrencyCode(code))
+    }
 
     var kind: EntryKind {
         get { EntryKind(rawValue: kindRaw ?? "") ?? .expense }
@@ -315,10 +328,14 @@ final class LedgerEntry: TideObject {
 
     /// The place name if there is one, else the category.
     var title: String {
+        if isExchange { return "\(original.currency.rawValue) → \(exchangeCurrency ?? "?")" }
         if let name = place?.name, !name.isEmpty { return name }
         if let payee, !payee.isEmpty { return payee }
         return category?.displayName ?? kind.title
     }
+
+    /// "Expense", "Income", "Transfer" or "Exchange".
+    var typeTitle: String { isExchange ? "Exchange" : kind.title }
 
     var placeName: String? {
         if let name = place?.name, !name.isEmpty { return name }
@@ -446,6 +463,10 @@ final class Place: TideObject {
     @NSManaged var autoLogoUseOriginal: Bool
     /// The automatic logo is mostly dark.
     @NSManaged var autoLogoDark: Bool
+    /// The photo chosen as logo before cropping, and the crop
+    /// ("scale,x,y,background").
+    @NSManaged var logoOriginalData: Data?
+    @NSManaged var logoCrop: String?
     @NSManaged var household: Household?
     @NSManaged var entries: NSSet?
 

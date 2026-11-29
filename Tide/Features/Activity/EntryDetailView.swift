@@ -14,6 +14,7 @@ struct EntryDetailView: View {
     @State private var confirmingDelete = false
     @State private var pickingCategory = false
     @State private var pickingCountry = false
+    @State private var editingExchange = false
 
     var body: some View {
         let currency = model.currency
@@ -37,11 +38,16 @@ struct EntryDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Edit") { editorMode = .edit(entry) }
+                Button("Edit") {
+                    if entry.isExchange { editingExchange = true } else { editorMode = .edit(entry) }
+                }
             }
         }
         .sheet(item: $editorMode) { mode in
             EntryEditorView(mode: mode)
+        }
+        .sheet(isPresented: $editingExchange) {
+            ExchangeEditorView(entry: entry)
         }
         .sheet(item: $recurringTarget) { target in
             RecurringEditorView(target: target)
@@ -78,7 +84,11 @@ struct EntryDetailView: View {
                 .font(.tideNumber(44, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(entry.kind == .income ? TidePalette.income : .primary)
-            if entry.isForeign {
+            if let received = entry.exchangeReceived {
+                Text("→ \(received.formatted())")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(TidePalette.secondaryText)
+            } else if entry.isForeign {
                 Text(entry.original.formatted())
                     .font(.headline)
                     .foregroundStyle(TidePalette.secondaryText)
@@ -95,7 +105,19 @@ struct EntryDetailView: View {
     private var detailsCard: some View {
         GlassCard(padding: 4) {
             VStack(spacing: 0) {
-                row("Type", value: entry.kind.title, icon: "arrow.left.arrow.right")
+                PopoverPicker(options: typeOptions) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "arrow.left.arrow.right")
+                            .foregroundStyle(TidePalette.secondaryText)
+                            .frame(width: 28)
+                        Text("Type").foregroundStyle(TidePalette.secondaryText)
+                        Spacer()
+                        Text(entry.typeTitle)
+                        changeIndicator
+                    }
+                    .padding(12)
+                    .contentShape(.rect)
+                }
 
                 divider
                 if entry.isSplit {
@@ -251,15 +273,21 @@ struct EntryDetailView: View {
     }
 
     private func placeCard(_ place: Place, currency: CurrencyCode) -> some View {
-        let stats = PlaceStore.stats(for: place, period: .year)
-        let visits = stats.visits == 1 ? "1 visit" : "\(stats.visits) visits"
+        let isIncome = entry.kind == .income
+        let stats = PlaceStore.stats(for: place, kind: isIncome ? .income : .expense, period: .year)
+        let visits = isIncome
+            ? (stats.visits == 1 ? "1 payment" : "\(stats.visits) payments")
+            : (stats.visits == 1 ? "1 visit" : "\(stats.visits) visits")
+        let headline = isIncome
+            ? "\(Money(stats.total, currency).formatted(cents: false, signed: true)) \(PlaceStore.incomeWord(for: place)) this year"
+            : "\(Money(stats.total, currency).formatted(cents: false)) spent here this year"
         return NavigationLink {
             PlaceDetailView(place: place)
         } label: {
             HStack(spacing: 12) {
                 PlaceLogo(place: place, size: 36)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(Money(stats.total, currency).formatted(cents: false)) spent here this year")
+                    Text(headline)
                         .font(.subheadline.weight(.semibold))
                     Text(visits)
                         .font(.caption)
@@ -359,7 +387,25 @@ struct EntryDetailView: View {
         .padding(12)
     }
 
+    private var typeOptions: [PickerOption] {
+        let current = entry.typeTitle
+        var options = [EntryKind.expense, .income, .transfer].map { kind in
+            PickerOption(id: kind.rawValue, title: kind.title, systemImage: kind == .expense ? "arrow.up.right" : kind == .income ? "arrow.down.left" : "arrow.left.arrow.right",
+                         isSelected: current == kind.title) {
+                ExchangeStore.setKind(kind, for: entry)
+                try? context.save()
+                if kind == .transfer, entry.toAccount == nil { editorMode = .edit(entry) }
+            }
+        }
+        options.append(PickerOption(id: "exchange", title: "Exchange", subtitle: "Between currencies", systemImage: "dollarsign.arrow.circlepath",
+                                    isSelected: entry.isExchange) {
+            editingExchange = true
+        })
+        return options
+    }
+
     private func amountText(_ currency: CurrencyCode) -> String {
+        if entry.isExchange { return entry.original.formatted() }
         let money = Money(entry.base, currency)
         switch entry.kind {
         case .income: return money.formatted(signed: true)

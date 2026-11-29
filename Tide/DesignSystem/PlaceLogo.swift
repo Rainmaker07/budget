@@ -78,9 +78,11 @@ struct PlaceLogo: View {
     private var content: some View {
         if let logo = appearance {
             if let data = logo.imageData, let image = UIImage(data: data) {
+                // Own logos may be transparent around the crop: glass behind.
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
+                    .background(Rectangle().fill(.regularMaterial))
             } else if let emoji = logo.emoji, !emoji.isEmpty {
                 Text(emoji)
                     .font(.system(size: size * 0.52))
@@ -139,9 +141,9 @@ struct EntryLogo: View {
     var size: CGFloat = 44
 
     var body: some View {
-        PlaceLogo(place: entry.place,
-                  fallbackSymbol: entry.category?.symbol ?? "questionmark",
-                  fallbackColor: entry.category?.color ?? .gray,
+        PlaceLogo(place: entry.isExchange ? nil : entry.place,
+                  fallbackSymbol: entry.isExchange ? "dollarsign.arrow.circlepath" : (entry.category?.symbol ?? "questionmark"),
+                  fallbackColor: entry.isExchange ? TidePalette.accent(for: .calm) : (entry.category?.color ?? .gray),
                   size: size)
     }
 }

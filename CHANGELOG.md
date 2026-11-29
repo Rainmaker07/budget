@@ -3,6 +3,41 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.4.5 — Exchanges, logo crop & category comparison
+
+### New
+- **Currency exchanges** as a transaction type (e.g. 5,73 € → 6,65 US$
+  between pockets of one account): in Quick Add, on any transaction (tap
+  **Type**), and in **Bulk Edit → Type** for transactions paid or received
+  in another currency. Exchanges don't count as spending or income and don't
+  change the account's balance; Revolut's fee is booked separately.
+- **Revolut exchanges are imported** instead of skipped; both sides become
+  one exchange.
+- **Logo crop**: pinch to zoom and drag to place a chosen photo in the
+  circle, Fit / Fill / Reset, and a background (white, black, the image's
+  edge color or none, on glass). The original is kept so the crop can be
+  changed later; automatic logos can be adjusted too.
+- **This month vs before → by category**: every category's spending so far
+  next to the comparison, largest first, with the difference. Tap one for
+  its transactions this month or in the comparison months. Pick a category
+  above to see its subcategories.
+
+### Changed
+- **Revolut transactions are dated when they started** (Started Date), not
+  when Revolut completed them. Transactions imported earlier are corrected
+  automatically once.
+- **Income shows what was received**: an income transaction's place card
+  says "+35 € received this year" (or "earned" for salaries), and places with
+  both show Spent and Received separately instead of a mixed total.
+- **Add is a round + button.**
+
+### Under the hood
+- Database schema v8 (exchange amounts, original logo and crop) with
+  automatic upgrade.
+- New tests: Revolut started dates and exchange pairing, exchanges and
+  balances, date correction, spent vs. received, comparison by category,
+  logo crop math and rendering, v7 → v8 migration.
+
 ## 0.4.4 — Smoother
 
 ### Changed

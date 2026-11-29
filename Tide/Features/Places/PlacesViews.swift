@@ -1,6 +1,7 @@
 import Charts
 import CoreData
 import PhotosUI
+import UIKit
 import SwiftUI
 import TideKit
 
@@ -111,9 +112,15 @@ struct PlaceDetailView: View {
 
     var body: some View {
         let currency = model.currency
-        let stats = PlaceStore.stats(for: place, period: period)
-        let visits = PlaceStore.visits(for: place)
+        // Spending and income are counted separately (a refund or interest
+        // isn't negative spending).
+        let spent = PlaceStore.stats(for: place, kind: .expense, period: period)
+        let received = PlaceStore.stats(for: place, kind: .income, period: period)
+        let incomeOnly = spent.visits == 0 && received.visits > 0
+        let stats = incomeOnly ? received : spent
+        let visits = PlaceStore.visits(for: place, kind: incomeOnly ? .income : .expense)
         let monthly = PlaceStats.monthly(visits, last: MonthKey(date: .now), count: 6)
+        let incomeWord = PlaceStore.incomeWord(for: place).capitalized
 
         ScrollView {
             VStack(spacing: 20) {
@@ -138,9 +145,19 @@ struct PlaceDetailView: View {
 
                 GlassEffectContainer(spacing: 10) {
                     HStack(spacing: 10) {
-                        statTile("Spent", Money(stats.total, currency).formatted(cents: false))
-                        statTile("Visits", "\(stats.visits)")
-                        statTile("Average", Money(stats.average, currency).formatted(cents: false))
+                        if incomeOnly {
+                            statTile(incomeWord, Money(stats.total, currency).formatted(cents: false))
+                            statTile("Payments", "\(stats.visits)")
+                            statTile("Average", Money(stats.average, currency).formatted(cents: false))
+                        } else if received.visits > 0 {
+                            statTile("Spent", Money(spent.total, currency).formatted(cents: false))
+                            statTile(incomeWord, Money(received.total, currency).formatted(cents: false))
+                            statTile("Visits", "\(spent.visits)")
+                        } else {
+                            statTile("Spent", Money(stats.total, currency).formatted(cents: false))
+                            statTile("Visits", "\(stats.visits)")
+                            statTile("Average", Money(stats.average, currency).formatted(cents: false))
+                        }
                     }
                 }
 
@@ -378,14 +395,19 @@ struct PlaceLogoEditor: View {
     @State private var colorName = ""
     @State private var photoData: Data?
     @State private var photoItem: PhotosPickerItem?
+    /// The chosen photo before cropping, and how it's cropped.
+    @State private var original: Data?
+    @State private var crop = LogoCrop()
 
     var body: some View {
         NavigationStack {
             TideForm {
-                Section {
-                    PlaceLogo(appearance: previewAppearance, size: 96)
-                        .frame(maxWidth: .infinity)
-                        .listRowBackground(Color.clear)
+                if !(style == .photo && originalImage != nil) {
+                    Section {
+                        PlaceLogo(appearance: previewAppearance, size: 96)
+                            .frame(maxWidth: .infinity)
+                            .listRowBackground(Color.clear)
+                    }
                 }
 
                 Section {
@@ -413,8 +435,18 @@ struct PlaceLogoEditor: View {
                     }
                 case .photo:
                     Section("Photo") {
+                        if let image = originalImage {
+                            LogoCropView(image: image, crop: $crop)
+                                .listRowBackground(Color.clear)
+                        }
                         PhotosPicker(selection: $photoItem, matching: .images) {
-                            Label(photoData == nil ? "Choose a photo" : "Choose another photo", systemImage: "photo.on.rectangle")
+                            Label(original == nil ? "Choose a photo" : "Choose another photo", systemImage: "photo.on.rectangle")
+                        }
+                        if let automatic = place.autoLogoClearData ?? place.autoLogoData {
+                            Button("Adjust the automatic logo", systemImage: "crop") {
+                                original = automatic
+                                crop = LogoCrop(background: place.autoLogoClearData != nil ? .clear : .white)
+                            }
                         }
                     }
                 }
@@ -442,13 +474,17 @@ struct PlaceLogoEditor: View {
             .onAppear(perform: load)
             .onChange(of: photoItem) {
                 Task {
-                    if let data = try? await photoItem?.loadTransferable(type: Data.self) {
-                        photoData = LogoImage.thumbnail(from: data)
+                    if let data = try? await photoItem?.loadTransferable(type: Data.self),
+                       let kept = LogoImage.original(from: data), let image = UIImage(data: kept) {
+                        original = kept
+                        crop = LogoCrop(scale: LogoCrop.fillScale(width: image.size.width, height: image.size.height))
                     }
                 }
             }
         }
     }
+
+    private var originalImage: UIImage? { original.flatMap(UIImage.init(data:)) }
 
     /// The edited logo, before it's saved.
     private var previewAppearance: LogoAppearance {
@@ -466,6 +502,8 @@ struct PlaceLogoEditor: View {
         emoji = place.emoji ?? ""
         symbol = place.symbol ?? "cart.fill"
         photoData = place.logoData
+        original = place.logoOriginalData ?? place.logoData
+        crop = place.logoCrop.flatMap(LogoCrop.init(encoded:)) ?? LogoCrop()
         if place.logoData != nil { style = .photo }
         else if place.emoji?.isEmpty == false { style = .emoji }
         else if place.symbol?.isEmpty == false { style = .symbol }
@@ -477,7 +515,15 @@ struct PlaceLogoEditor: View {
         place.colorName = logo.colorName
         place.emoji = logo.emoji
         place.symbol = logo.symbol
-        place.logoData = logo.imageData
+        if style == .photo, let image = originalImage {
+            place.logoData = LogoImage.render(image, crop: crop.clamped())
+            place.logoOriginalData = original
+            place.logoCrop = crop.clamped().encoded
+        } else {
+            place.logoData = logo.imageData
+            place.logoOriginalData = nil
+            place.logoCrop = nil
+        }
         try? context.save()
         dismiss()
     }

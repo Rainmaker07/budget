@@ -35,7 +35,12 @@ struct EntryRow: View {
                     .font(.body.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(amountColor)
-                if entry.isForeign {
+                if let received = entry.exchangeReceived {
+                    Text("→ \(received.formatted())")
+                        .font(.footnote)
+                        .monospacedDigit()
+                        .foregroundStyle(TidePalette.secondaryText)
+                } else if entry.isForeign {
                     Text(entry.original.formatted())
                         .font(.footnote)
                         .monospacedDigit()
@@ -71,6 +76,7 @@ struct EntryRow: View {
 
     private var amountText: String {
         let money = Money(entry.base, currency)
+        if entry.isExchange { return entry.original.formatted() }
         switch entry.kind {
         case .income: return money.formatted(signed: true)
         case .expense: return (-money).formatted(signed: true)

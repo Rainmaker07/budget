@@ -836,7 +836,13 @@ import Testing
         #expect(byDescription["Bakery"]?.kind == .expense)
         #expect(byDescription["Corner Shop London"]?.amount == Decimal(string: "12.35")) // fee included
         #expect(byDescription["Corner Shop London"]?.currency == "GBP")
-        #expect(byDescription["Exchanged to GBP"]?.kind == .skip)
+        let exchange = try #require(byDescription["Exchanged to GBP"])
+        #expect(exchange.kind == .exchange)
+        #expect(exchange.amount == 50)
+        #expect(exchange.currency == "EUR")
+        #expect(exchange.toCurrency == "GBP")
+        #expect(exchange.toAmount == 0) // only one side in the file: from the rate
+        #expect(exchange.account == "main" && exchange.toAccount == "main")
         #expect(byDescription["Pending Cafe"]?.kind == .skip)
         let refund = items.first { $0.kind == .income && $0.description == "Bakery" }
         #expect(refund?.amount == Decimal(string: "4.50"))
@@ -862,5 +868,74 @@ import Testing
         #expect(!savings.isEmpty)
         let flagged = savings.allSatisfy { $0.note?.contains("Savings") == true }
         #expect(flagged)
+    }
+}
+
+@Suite struct RevolutDatesAndExchangeTests {
+    let csv = """
+    Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance
+    Card Payment,Current,2026-03-03 21:15:00,2026-03-05 08:00:00,Late Dinner,-40.00,0.00,EUR,COMPLETED,100.00
+    Exchange,Current,2026-03-06 10:00:00,2026-03-06 10:00:01,Exchanged to USD,-5.73,0.02,EUR,COMPLETED,94.25
+    Exchange,Current,2026-03-06 10:00:00,2026-03-06 10:00:01,Exchanged to USD,6.65,0.00,USD,COMPLETED,6.65
+    Topup,Current,2026-03-07 10:00:00,2026-03-07 10:00:00,USD,10.00,0.00,USD,COMPLETED,16.65
+    Transfer,Current,2026-03-08 10:00:00,2026-03-08 10:00:00,To Bob,-5.00,0.00,EUR,COMPLETED,89.25
+    """
+
+    @Test func usesStartedDateAndPairsExchanges() throws {
+        let table = try #require(CSVTable.parse(csv))
+        let utc = TimeZone(identifier: "UTC")!
+        let rows = Revolut.parse(table, timeZone: utc).rows
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = utc
+        let dinner = try #require(rows.first { $0.description == "Late Dinner" })
+        #expect(calendar.component(.day, from: dinner.date) == 3)
+        #expect(calendar.component(.hour, from: dinner.date) == 21)
+        #expect(Revolut.startedDate(fromImportID: dinner.id, timeZone: utc) == dinner.date)
+
+        #expect(Revolut.exchangeCurrency(in: "Exchanged to USD") == "USD")
+        #expect(Revolut.exchangeCurrency(in: "To Bob") == nil)
+        #expect(Revolut.exchangeCurrency(in: "Bakery") == nil)
+
+        let items = Revolut.plan(rows, accountForProduct: ["Current": "main"], accountForName: [:])
+        let exchanges = items.filter { $0.kind == .exchange }
+        #expect(exchanges.count == 2)
+        let paired = try #require(exchanges.first { $0.rowIDs.count == 2 })
+        #expect(paired.amount == Decimal(string: "5.73"))
+        #expect(paired.currency == "EUR")
+        #expect(paired.toAmount == Decimal(string: "6.65"))
+        #expect(paired.toCurrency == "USD")
+        #expect(paired.fee == Decimal(string: "0.02"))
+        // A USD top-up described only as "USD": filled from euros.
+        let single = try #require(exchanges.first { $0.rowIDs.count == 1 })
+        #expect(single.currency == "EUR")
+        #expect(single.amount == 0)
+        #expect(single.toAmount == 10)
+        #expect(items.first { $0.description == "To Bob" }?.kind == .expense)
+        #expect(Revolut.names(in: rows) == ["Bob"])
+    }
+}
+
+@Suite struct LogoCropTests {
+    @Test func placesImageInSquare() {
+        // A 200×100 logo in a 100-point square: fits at 100×50, centered.
+        let fit = LogoCrop().rect(imageWidth: 200, imageHeight: 100, side: 100)
+        #expect(fit.width == 100 && fit.height == 50)
+        #expect(fit.x == 0 && fit.y == 25)
+        // Filling the square needs 2× and crops the sides.
+        #expect(LogoCrop.fillScale(width: 200, height: 100) == 2)
+        let fill = LogoCrop(scale: 2).rect(imageWidth: 200, imageHeight: 100, side: 100)
+        #expect(fill.height == 100 && fill.x == -50)
+        // Moving right by a tenth of the square.
+        let moved = LogoCrop(scale: 2, x: 0.1).rect(imageWidth: 200, imageHeight: 100, side: 100)
+        #expect(abs(moved.x - -40) < 1e-9)
+    }
+
+    @Test func encodesAndClamps() throws {
+        let crop = LogoCrop(scale: 1.5, x: -0.2, y: 0.1, background: .edge)
+        let decoded = try #require(LogoCrop(encoded: crop.encoded))
+        #expect(abs(decoded.scale - 1.5) < 1e-9 && decoded.background == .edge)
+        #expect(LogoCrop(encoded: "nonsense") == nil)
+        let wild = LogoCrop(scale: 50, x: 3, y: -3).clamped()
+        #expect(wild.scale == 8 && wild.x == 1 && wild.y == -1)
     }
 }

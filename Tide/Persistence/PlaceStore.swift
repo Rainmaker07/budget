@@ -102,6 +102,24 @@ enum PlaceStore {
         }
     }
 
+    /// Only expenses (`.expense`) or only income (`.income`), as positive amounts.
+    static func visits(for place: Place, kind: EntryKind) -> [PlaceStats.Visit] {
+        place.visibleEntryList.compactMap { entry in
+            guard let date = entry.date, entry.kind == kind, !entry.isPending else { return nil }
+            return PlaceStats.Visit(date: date, amount: entry.base)
+        }
+    }
+
+    static func stats(for place: Place, kind: EntryKind, period: StatsPeriod, now: Date = .now) -> PlaceStats {
+        PlaceStats.compute(visits(for: place, kind: kind), in: period.interval(containing: now))
+    }
+
+    /// "earned" for salaries and side income, else "received".
+    static func incomeWord(for place: Place) -> String {
+        let names = place.visibleEntryList.filter { $0.kind == .income }.compactMap { $0.category?.parent?.displayName ?? $0.category?.displayName }
+        return names.contains { $0 == "Salary" || $0 == "Side income" } ? "earned" : "received"
+    }
+
     static func stats(for place: Place, period: StatsPeriod, now: Date = .now) -> PlaceStats {
         PlaceStats.compute(visits(for: place), in: period.interval(containing: now))
     }

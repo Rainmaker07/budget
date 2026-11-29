@@ -119,6 +119,11 @@ response to touches, lighter Activity and Reports.
 Still background, quicker month switching (cached history), one update per
 burst of changes, Wealth and Home comparison cached.
 
+### ✅ v0.4.5 — Exchanges, logo crop & category comparison
+Currency exchanges (Quick Add, type change, Revolut import), Revolut Started
+Date, spent vs. received at places, logo zoom and crop, this month vs.
+before by category with transactions, round + button.
+
 ### v0.5 — Apple extras
 Widgets (may need a paid developer account for the shared data container;
 checked before starting), Live Activity, Control Center, Siri / Shortcuts,

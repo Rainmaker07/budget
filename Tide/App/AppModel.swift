@@ -23,6 +23,8 @@ final class AppModel {
     var selectedTab: AppTab = LaunchOptions.initialTab
     /// The Quick Add sheet is open.
     var showsQuickAdd = false
+    /// A one-time message after an update (e.g. dates corrected).
+    var notice: String?
 
     @ObservationIgnored private var observer: NSObjectProtocol?
     @ObservationIgnored private var refreshPending = false
@@ -35,12 +37,21 @@ final class AppModel {
         let household = HouseholdBootstrap.ensureHousehold(in: context)
         PlaceStore.backfill(household, context: context)
         RecurringStore.postDue(in: household, context: context)
+        var notice: String?
+        if !LaunchOptions.isDemo, !UserDefaults.standard.bool(forKey: "fix.revolutStartedDates") {
+            UserDefaults.standard.set(true, forKey: "fix.revolutStartedDates")
+            let fixed = RevolutImport.fixStartedDates(household, context: context)
+            if fixed > 0 {
+                notice = "Updated the date on \(fixed) Revolut \(fixed == 1 ? "transaction" : "transactions") to when it started (not when Revolut completed it)."
+            }
+        }
         let month = MonthKey(date: .now)
         self.household = household
         self.month = month
         let history = MonthSnapshot.HistoryCache()
         self.history = history
         self.snapshot = MonthSnapshot.build(for: month, household: household, context: context, history: history)
+        self.notice = notice
 
         observer = NotificationCenter.default.addObserver(
             forName: .NSManagedObjectContextObjectsDidChange, object: context, queue: .main

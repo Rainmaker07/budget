@@ -43,6 +43,7 @@ struct EntryEditorView: View {
     // Re-render when categories change (e.g. edited from the long-press menu).
     @FetchRequest(sortDescriptors: []) private var allCategories: FetchedResults<BudgetCategory>
 
+    @State private var showsExchange = false
     @State private var kind: EntryKind = .expense
     @State private var input = AmountInput(currency: .eur)
     @State private var currency: CurrencyCode = .eur
@@ -110,9 +111,17 @@ struct EntryEditorView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    Picker("Type", selection: $kind) {
+                    Picker("Type", selection: Binding(
+                        get: { kind.rawValue },
+                        set: { value in
+                            if value == "exchange" { showsExchange = true } else if let new = EntryKind(rawValue: value) { kind = new }
+                        }
+                    )) {
                         ForEach(EntryKind.allCases) { kind in
-                            Text(kind.title).tag(kind)
+                            Text(kind.title).tag(kind.rawValue)
+                        }
+                        if !mode.isEditing {
+                            Text("Exchange").tag("exchange")
                         }
                     }
                     .pickerStyle(.segmented)
@@ -173,6 +182,9 @@ struct EntryEditorView: View {
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $showsExchange) {
+                ExchangeEditorView(entry: nil) { dismiss() }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }

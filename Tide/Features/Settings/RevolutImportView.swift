@@ -244,7 +244,7 @@ struct RevolutImportView: View {
                         .lineLimit(2)
                 }
                 Spacer(minLength: 6)
-                Text(Money(item.kind == .expense ? -item.amount : item.amount, item.currency).formatted(signed: item.kind != .transfer))
+                Text(Money(item.kind == .expense ? -item.amount : item.amount, item.currency).formatted(signed: item.kind != .transfer && item.kind != .exchange))
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
                     .strikethrough(item.kind == .skip || duplicate)
@@ -261,6 +261,7 @@ struct RevolutImportView: View {
         case .expense: "arrow.up.right.circle.fill"
         case .income: "arrow.down.left.circle.fill"
         case .transfer: "arrow.left.arrow.right.circle.fill"
+        case .exchange: "dollarsign.arrow.circlepath"
         case .skip: "nosign"
         }
     }
@@ -269,7 +270,7 @@ struct RevolutImportView: View {
         switch item.kind {
         case .expense: TidePalette.accent(for: .over)
         case .income: TidePalette.income
-        case .transfer: TidePalette.accent(for: .calm)
+        case .transfer, .exchange: TidePalette.accent(for: .calm)
         case .skip: .gray
         }
     }
@@ -280,6 +281,10 @@ struct RevolutImportView: View {
         switch item.kind {
         case .skip: return "\(date) · skipped: \(item.note ?? "")"
         case .transfer: return "\(date) · \(name(of: item.account)) → \(name(of: item.toAccount))"
+        case .exchange:
+            let from = item.amount > 0 ? Money(item.amount, item.currency).formatted() : item.currency.rawValue
+            let to = item.toAmount > 0 ? Money(item.toAmount, item.toCurrency ?? item.currency).formatted() : (item.toCurrency?.rawValue ?? "?")
+            return "\(date) · Exchange \(from) → \(to)" + (item.note.map { " · " + $0 } ?? "")
         case .expense, .income:
             return "\(date) · \(item.kind == .expense ? "Expense" : "Income") · \(item.note ?? name(of: item.account))"
         }

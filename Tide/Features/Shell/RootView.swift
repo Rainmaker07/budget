@@ -37,10 +37,13 @@ struct RootView: View {
         .task {
             if LaunchOptions.opensQuickAdd { model.showsQuickAdd = true }
         }
+        .alert(model.notice ?? "", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
     }
 }
 
-/// "＋ Add" for the top-left of Home and Activity.
+/// The round "+" at the top left of Home and Activity.
 struct AddButton: View {
     @Environment(AppModel.self) private var model
 
@@ -48,14 +51,11 @@ struct AddButton: View {
         Button {
             model.showsQuickAdd = true
         } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "plus")
-                Text("Add")
-            }
-            .font(.headline)
-            .padding(.horizontal, 4)
+            Image(systemName: "plus")
+                .font(.headline.weight(.bold))
         }
         .buttonStyle(.glassProminent)
+        .buttonBorderShape(.circle)
         .tint(TidePalette.accent(for: .calm))
         .accessibilityLabel("Add transaction")
     }

@@ -21,8 +21,10 @@ import CoreData
 /// - v6 (0.4.0): automatic logos with their background removed (both
 ///   versions kept), whether a logo is dark
 /// - v7 (0.4.1): names an account goes by in bank exports (for imports)
+/// - v8 (0.4.5): currency exchanges (the amount and currency received),
+///   original logo photo and its crop
 enum TideModel {
-    static let currentVersion = 7
+    static let currentVersion = 8
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -268,6 +270,19 @@ enum TideModel {
 
         if version >= 7 {
             account.properties += [AttributeSpec.string("importNames")].map(makeAttribute)
+        }
+
+        if version >= 8 {
+            entry.properties += [
+                AttributeSpec.decimal("exchangeAmount", optionalNoDefault: true),
+                AttributeSpec.string("exchangeCurrency"),
+            ].map(makeAttribute)
+            if let place = entities.first(where: { $0.name == "Place" }) {
+                place.properties += [
+                    AttributeSpec.binary("logoOriginalData"),
+                    AttributeSpec.string("logoCrop"),
+                ].map(makeAttribute)
+            }
         }
 
         let model = NSManagedObjectModel()

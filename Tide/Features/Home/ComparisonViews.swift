@@ -55,6 +55,84 @@ enum ComparisonStore {
         return SpendingComparison.cumulative(items, month: month)
     }
 
+    // MARK: By category
+
+    struct CategoryLine: Identifiable {
+        var category: BudgetCategory
+        var current: Decimal
+        var before: Decimal
+        var id: NSManagedObjectID { category.objectID }
+    }
+
+    /// The months a baseline compares with.
+    static func baselineMonths(_ baseline: Baseline, for month: MonthKey) -> [MonthKey] {
+        switch baseline {
+        case .lastMonth: [month.previous]
+        case .threeMonths: (1...3).map { month.adding(months: -$0) }
+        case .lastYear: [month.adding(months: -12)]
+        }
+    }
+
+    /// Days 1…`day` of `month`.
+    static func window(_ month: MonthKey, through day: Int) -> DateInterval {
+        let range = month.interval()
+        let days = min(max(day, 1), month.numberOfDays())
+        let end = Calendar.current.date(byAdding: .day, value: days, to: range.start) ?? range.end
+        return DateInterval(start: range.start, end: min(end, range.end))
+    }
+
+    /// The category a part of a transaction is shown under: its top-level
+    /// category, or the child of `parent` when looking inside one.
+    static func group(_ category: BudgetCategory?, within parent: BudgetCategory?) -> BudgetCategory? {
+        guard var category else { return nil }
+        if let parent {
+            guard parent.subtree.contains(category) else { return nil }
+            if category == parent { return parent }
+            while let up = category.parent, up != parent { category = up }
+            return category
+        }
+        while let up = category.parent { category = up }
+        return category
+    }
+
+    static func expenses(in interval: DateInterval, household: Household, context: NSManagedObjectContext) -> [LedgerEntry] {
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND kindRaw == %@ AND isPending == NO AND date >= %@ AND date < %@",
+                                                            household, EntryKind.expense.rawValue, interval.start as NSDate, interval.end as NSDate))
+        request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
+        return (try? context.fetch(request)) ?? []
+    }
+
+    /// Spending per category up to `day`, this month vs. the baseline
+    /// (averaged over its months), largest first.
+    static func byCategory(_ month: MonthKey, baseline: Baseline, within parent: BudgetCategory?, day: Int,
+                           household: Household, context: NSManagedObjectContext) -> [CategoryLine] {
+        func totals(_ month: MonthKey) -> [NSManagedObjectID: (BudgetCategory, Decimal)] {
+            var result: [NSManagedObjectID: (BudgetCategory, Decimal)] = [:]
+            for entry in expenses(in: window(month, through: day), household: household, context: context) {
+                for part in entry.allocations {
+                    guard let shown = group(part.category, within: parent) else { continue }
+                    result[shown.objectID, default: (shown, 0)].1 += part.amount
+                }
+            }
+            return result
+        }
+        let current = totals(month)
+        let months = baselineMonths(baseline, for: month)
+        var before: [NSManagedObjectID: (BudgetCategory, Decimal)] = [:]
+        for other in months {
+            for (id, value) in totals(other) { before[id, default: (value.0, 0)].1 += value.1 }
+        }
+        let ids = Set(current.keys).union(before.keys)
+        return ids.compactMap { id -> CategoryLine? in
+            guard let category = current[id]?.0 ?? before[id]?.0 else { return nil }
+            let previous = (before[id]?.1 ?? 0) / Decimal(max(months.count, 1))
+            return CategoryLine(category: category, current: current[id]?.1 ?? 0, before: previous.rounded(scale: 2))
+        }
+        .filter { $0.current > 0 || $0.before > 0 }
+        .sorted { ($0.current, $0.before) > ($1.current, $1.before) }
+    }
+
     static func compare(_ month: MonthKey, with baseline: Baseline, category: BudgetCategory? = nil,
                         household: Household, context: NSManagedObjectContext, now: Date = .now) -> Result {
         let ids = category.map { Set($0.subtree.map(\.objectID)) }
@@ -190,6 +268,9 @@ struct ComparisonDetailView: View {
     @State private var baseline: ComparisonStore.Baseline = .lastMonth
     @State private var category: BudgetCategory?
     @State private var selectedDay: Int?
+    /// Worked out when the month, baseline, category or day changes (not on
+    /// every frame of a drag).
+    @State private var lines: [ComparisonStore.CategoryLine] = []
 
     var body: some View {
         let result = ComparisonStore.compare(model.month, with: baseline, category: category,
@@ -229,11 +310,35 @@ struct ComparisonDetailView: View {
                         }
                     }
 
+                    if !lines.isEmpty {
+                        SectionHeader(title: category == nil ? "By category" : "In \(category?.displayName ?? "")",
+                                      detail: "by day \(day)")
+                        let total = lines.reduce(Decimal(0)) { $0 + $1.current }
+                        GlassCard(padding: 4) {
+                            VStack(spacing: 0) {
+                                ForEach(lines) { line in
+                                    NavigationLink {
+                                        ComparisonTransactionsView(category: line.category, month: model.month,
+                                                                   baselineMonths: ComparisonStore.baselineMonths(baseline, for: model.month),
+                                                                   baselineLabel: result.baselineLabel, day: day, line: line)
+                                    } label: {
+                                        categoryRow(line, total: total)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+
                     Text("Expenses only. Transfers to savings and recurring items waiting for confirmation don't count.")
                         .font(.caption)
                         .foregroundStyle(TidePalette.secondaryText)
                 }
                 .padding(16)
+                .task(id: "\(model.month.id)|\(baseline.rawValue)|\(category?.objectID.uriRepresentation().absoluteString ?? "all")|\(day)|\(model.dataVersion)") {
+                    lines = ComparisonStore.byCategory(model.month, baseline: baseline, within: category, day: day,
+                                                       household: model.household, context: context)
+                }
             }
             .tideBackground(model.snapshot.summary.health)
             .navigationTitle("This month vs before")
@@ -246,6 +351,41 @@ struct ComparisonDetailView: View {
         }
     }
 
+    private func categoryRow(_ line: ComparisonStore.CategoryLine, total: Decimal) -> some View {
+        let difference = line.current - line.before
+        let share = total > 0 ? (line.current / total).doubleValue : 0
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                IconBadge(systemName: line.category.symbol, color: line.category.color, size: 28)
+                Text(line.category.displayName).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Spacer(minLength: 6)
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(model.money(line.current).formatted(cents: false))
+                        .font(.subheadline.weight(.semibold)).monospacedDigit()
+                    HStack(spacing: 3) {
+                        Text(model.money(line.before).formatted(cents: false))
+                            .foregroundStyle(TidePalette.secondaryText)
+                        if difference != 0 {
+                            Label(model.money(abs(difference)).formatted(cents: false),
+                                  systemImage: difference > 0 ? "arrow.up" : "arrow.down")
+                                .foregroundStyle(difference > 0 ? TidePalette.accent(for: .over) : TidePalette.income)
+                        }
+                    }
+                    .font(.caption2.weight(.medium))
+                    .monospacedDigit()
+                }
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            GeometryReader { proxy in
+                Capsule().fill(line.category.color.opacity(0.8)).frame(width: max(proxy.size.width * share, 3), height: 5)
+            }
+            .frame(height: 5)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .contentShape(.rect)
+    }
+
     private func value(_ title: String, _ amount: Decimal, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption.weight(.semibold)).foregroundStyle(color)
@@ -254,5 +394,82 @@ struct ComparisonDetailView: View {
                 .monospacedDigit()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// One category's transactions in this month's window, or in the months it's
+/// compared with.
+struct ComparisonTransactionsView: View {
+    let category: BudgetCategory
+    let month: MonthKey
+    let baselineMonths: [MonthKey]
+    let baselineLabel: String
+    let day: Int
+    let line: ComparisonStore.CategoryLine
+
+    @Environment(AppModel.self) private var model
+    @Environment(\.managedObjectContext) private var context
+    @State private var showsBefore = false
+
+    var body: some View {
+        let ids = Set(category.subtree.map(\.objectID))
+        let months = showsBefore ? baselineMonths : [month]
+        let entries = months.flatMap { ComparisonStore.expenses(in: ComparisonStore.window($0, through: day), household: model.household, context: context) }
+            .filter { $0.touches(ids) }
+        let calendar = Calendar.current
+        let days = Dictionary(grouping: entries) { calendar.startOfDay(for: $0.date ?? .distantPast) }
+            .sorted { $0.key > $1.key }
+
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(spacing: 4) {
+                    IconBadge(systemName: category.symbol, color: category.color, size: 52)
+                    Text(category.displayName).font(.title2.weight(.semibold))
+                    Text("\(model.money(line.current).formatted(cents: false)) vs. \(model.money(line.before).formatted(cents: false)) \(baselineLabel) · by day \(day)")
+                        .font(.subheadline)
+                        .foregroundStyle(TidePalette.secondaryText)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+
+                Picker("Show", selection: $showsBefore) {
+                    Text(month.firstDay().formatted(.dateTime.month(.wide))).tag(false)
+                    Text(baselineLabel).tag(true)
+                }
+                .pickerStyle(.segmented)
+
+                if entries.isEmpty {
+                    Text("No transactions.")
+                        .font(.subheadline)
+                        .foregroundStyle(TidePalette.secondaryText)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 20)
+                }
+                ForEach(days, id: \.key) { group in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(group.key.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(TidePalette.secondaryText)
+                            .padding(.horizontal, 4)
+                        GlassCard(padding: 4) {
+                            VStack(spacing: 0) {
+                                ForEach(group.value, id: \.objectID) { entry in
+                                    NavigationLink {
+                                        EntryDetailView(entry: entry)
+                                    } label: {
+                                        EntryRow(entry: entry).padding(.horizontal, 12).padding(.vertical, 8)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .tideBackground(model.snapshot.summary.health)
+        .navigationTitle(category.displayName)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

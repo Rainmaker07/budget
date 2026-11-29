@@ -12,6 +12,7 @@ struct BulkEditView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
 
+    @State private var type: BulkEdit.TypeChange?
     @State private var category: BudgetCategory?
     @State private var account: Account?
     @State private var payer: Member?
@@ -23,6 +24,19 @@ struct BulkEditView: View {
         let categoryKinds = kinds.flatMap(\.categoryKinds)
         NavigationStack {
             TideForm {
+                Section {
+                    Picker("Type", selection: $type) {
+                        Text("Keep").tag(BulkEdit.TypeChange?.none)
+                        ForEach(BulkEdit.TypeChange.allCases) { change in
+                            Text(change.title).tag(Optional(change))
+                        }
+                    }
+                } footer: {
+                    if type == .exchange {
+                        Text("Transactions paid or received in another currency become exchanges (e.g. 5,73 € → 6,65 US$). Others stay as they are.")
+                    }
+                }
+
                 Section {
                     Picker("Category", selection: $category) {
                         Text("Keep").tag(BudgetCategory?.none)
@@ -66,13 +80,13 @@ struct BulkEditView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", systemImage: "checkmark") {
-                        BulkEdit.apply(to: entries, category: category, account: account, payer: payer, country: country)
+                        BulkEdit.apply(to: entries, type: type, category: category, account: account, payer: payer, country: country)
                         try? context.save()
                         model.refresh()
                         onDone()
                         dismiss()
                     }
-                    .disabled(category == nil && account == nil && payer == nil && country == nil)
+                    .disabled(type == nil && category == nil && account == nil && payer == nil && country == nil)
                 }
             }
             .sheet(isPresented: $choosingCountry) {
@@ -83,10 +97,28 @@ struct BulkEditView: View {
     }
 }
 
+@MainActor
 enum BulkEdit {
+    enum TypeChange: String, CaseIterable, Identifiable {
+        case expense, income, exchange
+        var id: String { rawValue }
+        var title: String { rawValue.capitalized }
+    }
+
     /// Applies the chosen changes; nil means keep.
-    static func apply(to entries: [LedgerEntry], category: BudgetCategory?, account: Account?, payer: Member?, country: String?) {
+    static func apply(to entries: [LedgerEntry], type: TypeChange? = nil, category: BudgetCategory?, account: Account?,
+                      payer: Member?, country: String?) {
         for entry in entries {
+            switch type {
+            case .expense?: ExchangeStore.setKind(.expense, for: entry)
+            case .income?: ExchangeStore.setKind(.income, for: entry)
+            case .exchange?:
+                if entry.isForeign || entry.isExchange {
+                    let suggestion = ExchangeStore.suggestion(for: entry)
+                    ExchangeStore.makeExchange(entry, from: suggestion.from, to: suggestion.to)
+                }
+            case nil: break
+            }
             if let category, !entry.isSplit, entry.kind.categoryKinds.contains(category.kind) {
                 entry.category = category
             }

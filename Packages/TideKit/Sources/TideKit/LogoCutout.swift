@@ -157,3 +157,58 @@ public enum LogoCutout {
         return weight > 0 && light / weight < 0.3
     }
 }
+
+/// How a chosen logo photo is placed in its circle: zoom relative to
+/// "whole image fits", an offset as a share of the circle's width, and what
+/// fills the space around it.
+public struct LogoCrop: Hashable, Sendable {
+    public enum Background: String, CaseIterable, Sendable {
+        case white, black, edge, clear
+    }
+
+    /// 1 = the whole image fits inside the square; larger zooms in.
+    public var scale: Double
+    /// Movement of the image center, as a share of the square's side.
+    public var x: Double
+    public var y: Double
+    public var background: Background
+
+    public init(scale: Double = 1, x: Double = 0, y: Double = 0, background: Background = .white) {
+        self.scale = scale
+        self.x = x
+        self.y = y
+        self.background = background
+    }
+
+    /// The zoom at which the image fills the square (no empty space).
+    public static func fillScale(width: Double, height: Double) -> Double {
+        guard width > 0, height > 0 else { return 1 }
+        return max(width, height) / min(width, height)
+    }
+
+    /// Where the image is drawn in a square of `side` points.
+    public func rect(imageWidth: Double, imageHeight: Double, side: Double) -> (x: Double, y: Double, width: Double, height: Double) {
+        guard imageWidth > 0, imageHeight > 0 else { return (0, 0, side, side) }
+        let fit = side / max(imageWidth, imageHeight)
+        let width = imageWidth * fit * scale
+        let height = imageHeight * fit * scale
+        return ((side - width) / 2 + x * side, (side - height) / 2 + y * side, width, height)
+    }
+
+    /// Keeps values sensible: zoom between 0.3× and 8×, offsets within the square.
+    public func clamped() -> LogoCrop {
+        LogoCrop(scale: min(max(scale, 0.3), 8), x: min(max(x, -1), 1), y: min(max(y, -1), 1), background: background)
+    }
+
+    /// Stored as "scale,x,y,background".
+    public var encoded: String {
+        [scale, x, y].map { String(format: "%.4f", $0) }.joined(separator: ",") + "," + background.rawValue
+    }
+
+    public init?(encoded: String) {
+        let parts = encoded.split(separator: ",").map(String.init)
+        guard parts.count == 4, let scale = Double(parts[0]), let x = Double(parts[1]), let y = Double(parts[2]),
+              let background = Background(rawValue: parts[3]) else { return nil }
+        self.init(scale: scale, x: x, y: y, background: background)
+    }
+}

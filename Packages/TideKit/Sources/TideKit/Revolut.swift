@@ -48,8 +48,10 @@ public enum Revolut {
         for (index, cells) in table.rows.enumerated() {
             let text = table.value(cells, description) ?? ""
             let startedText = table.value(cells, started) ?? ""
-            guard let date = table.value(cells, completed).flatMap({ CSVValue.date($0, timeZone: timeZone) })
-                    ?? CSVValue.date(startedText, timeZone: timeZone) else {
+            // When it happened is the Started Date; Completed Date is when
+            // Revolut settled it (often hours later) and only fills in.
+            guard let date = CSVValue.date(startedText, timeZone: timeZone)
+                    ?? table.value(cells, completed).flatMap({ CSVValue.date($0, timeZone: timeZone) }) else {
                 skipped.append(Skipped(row: index + 2, description: text, reason: "No date"))
                 continue
             }
@@ -71,6 +73,39 @@ public enum Revolut {
             ))
         }
         return (rows, skipped)
+    }
+
+    /// The Started Date stored in an imported row's ID
+    /// ("revolut|product|started|amount|description"); for a matched pair
+    /// ("id & id") the earlier one.
+    public static func startedDate(fromImportID id: String, timeZone: TimeZone = .current) -> Date? {
+        id.components(separatedBy: " & ").compactMap { part -> Date? in
+            let fields = part.components(separatedBy: "|")
+            guard fields.count >= 3, fields[0] == "revolut" else { return nil }
+            return CSVValue.date(fields[2], timeZone: timeZone)
+        }.min()
+    }
+
+    /// A currency exchange between pockets: type "Exchange", or a description
+    /// that's only a currency ("USD", "To USD", "Exchanged to USD", "From EUR").
+    public static func isExchange(_ row: Row) -> Bool {
+        row.typeKey == "exchange" || exchangeCurrency(in: row.description) != nil
+    }
+
+    /// The other currency named in an exchange description, e.g. "USD" in
+    /// "Exchanged to USD".
+    public static func exchangeCurrency(in description: String) -> CurrencyCode? {
+        var text = description.trimmingCharacters(in: .whitespaces)
+        for prefix in ["exchanged to ", "exchanged from ", "exchange to ", "exchange from ", "to ", "from "]
+        where text.lowercased().hasPrefix(prefix) {
+            text = String(text.dropFirst(prefix.count))
+            break
+        }
+        // Written as a code ("USD"), so a name like "Bob" isn't a currency.
+        let code = text.trimmingCharacters(in: .whitespaces)
+        guard code.count == 3, code.allSatisfy({ $0.isUppercase && $0.isASCII && $0.isLetter }),
+              Locale.commonISOCurrencyCodes.contains(code) else { return nil }
+        return CurrencyCode(code)
     }
 
     /// The other party named in a description: "To Instant Access Savings",
@@ -100,7 +135,7 @@ public enum Revolut {
     }
 
     public enum Kind: String, Sendable, CaseIterable {
-        case expense, income, transfer, skip
+        case expense, income, transfer, exchange, skip
     }
 
     /// One transaction to create (or a row that's skipped).
@@ -122,6 +157,13 @@ public enum Revolut {
         public var isInterest: Bool
         /// Why a row is skipped, or a note for the preview.
         public var note: String?
+        /// Exchanges: what came in (amount and currency). `amount`/`currency`
+        /// are what went out. A zero amount on either side means "work it
+        /// out from the exchange rate" (only one side was in the file).
+        public var toAmount: Decimal = 0
+        public var toCurrency: CurrencyCode? = nil
+        /// Exchanges: Revolut's fee, booked separately as an expense.
+        public var fee: Decimal = 0
 
         public var id: String { rowIDs.joined(separator: " & ") }
     }
@@ -133,12 +175,13 @@ public enum Revolut {
     ///     (your own accounts, labeled in Tide).
     ///   - mainProduct: the product that funds pockets when a row names only itself.
     public static func plan(_ rows: [Row], accountForProduct: [String: String], accountForName: [String: String],
-                            mainProduct: String = "Current", pairWindow: TimeInterval = 600) -> [Item] {
+                            mainProduct: String = "Current", homeCurrency: CurrencyCode = .eur,
+                            pairWindow: TimeInterval = 600) -> [Item] {
         var items: [Item] = []
         var used = Set<String>()
 
         // 1. Both sides of one move between two products → one transfer.
-        let transfers = rows.filter { $0.isCompleted && $0.typeKey == "transfer" }
+        let transfers = rows.filter { $0.isCompleted && $0.typeKey == "transfer" && !isExchange($0) }
         for out in transfers where out.amount < 0 && !used.contains(out.id) {
             guard let partner = transfers.first(where: { candidate in
                 !used.contains(candidate.id) && candidate.product != out.product && candidate.amount == -out.amount
@@ -157,6 +200,28 @@ public enum Revolut {
             }
         }
 
+        // 1b. Both sides of a currency exchange (out in one currency, in in
+        // another) → one exchange.
+        let exchanges = rows.filter { $0.isCompleted && isExchange($0) }
+        for out in exchanges where out.amount < 0 && !used.contains(out.id) {
+            guard let partner = exchanges.first(where: { candidate in
+                !used.contains(candidate.id) && candidate.amount > 0 && candidate.currency != out.currency
+                    && abs(candidate.date.timeIntervalSince(out.date)) <= pairWindow
+            }) else { continue }
+            used.insert(out.id)
+            used.insert(partner.id)
+            var item = Item(rowIDs: [out.id, partner.id], kind: .exchange, date: out.date,
+                            amount: abs(out.amount), currency: out.currency, description: out.description,
+                            payee: "\(out.currency.rawValue) → \(partner.currency.rawValue)",
+                            account: accountForProduct[out.product], toAccount: accountForProduct[out.product],
+                            isInterest: false, note: nil)
+            item.toAmount = partner.amount
+            item.toCurrency = partner.currency
+            item.fee = out.fee + partner.fee
+            if accountForProduct[out.product] == nil { item.note = "Choose an account for “\(out.product)”" }
+            items.append(item)
+        }
+
         // 2. Everything else, one row at a time.
         for row in rows where !used.contains(row.id) {
             let own = accountForProduct[row.product]
@@ -171,9 +236,32 @@ public enum Revolut {
             } else if row.amount == 0 && row.fee == 0 {
                 item.kind = .skip
                 item.note = "Zero amount"
-            } else if row.typeKey == "exchange" {
-                item.kind = .skip
-                item.note = "Currency exchange inside Revolut"
+            } else if isExchange(row) {
+                // Only one side is in the file: the other comes from the rate.
+                // The other currency: named in the description, else your home
+                // currency (a pocket in USD was filled from euros).
+                var other = exchangeCurrency(in: row.description)
+                if other == nil || other == row.currency {
+                    other = row.currency == homeCurrency ? nil : homeCurrency
+                }
+                item.kind = .exchange
+                item.toAccount = own
+                item.fee = row.fee
+                if row.amount < 0 {
+                    item.amount = abs(row.amount)
+                    item.currency = row.currency
+                    item.toCurrency = other
+                    item.toAmount = 0
+                } else {
+                    item.amount = 0
+                    item.currency = other ?? row.currency
+                    item.toAmount = row.amount
+                    item.toCurrency = row.currency
+                }
+                item.payee = "\(item.currency.rawValue) → \(item.toCurrency?.rawValue ?? "?")"
+                if other == nil || other == row.currency {
+                    item.note = "Other currency unknown; change it in Tide after importing"
+                }
             } else if row.typeKey == "interest" {
                 item.kind = row.amount < 0 ? .expense : .income
                 item.isInterest = true
@@ -221,7 +309,7 @@ public enum Revolut {
     /// most frequent first.
     public static func names(in rows: [Row]) -> [String] {
         var counts: [String: (name: String, count: Int)] = [:]
-        for row in rows where row.typeKey != "interest" && row.typeKey != "cardpayment" {
+        for row in rows where row.typeKey != "interest" && row.typeKey != "cardpayment" && !isExchange(row) {
             guard let name = counterparty(row.description) else { continue }
             let key = nameKey(name)
             counts[key] = (counts[key]?.name ?? name, (counts[key]?.count ?? 0) + 1)

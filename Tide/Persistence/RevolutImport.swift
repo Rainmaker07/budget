@@ -69,6 +69,29 @@ enum RevolutImport {
         return ((try? context.fetch(request)) ?? []).contains { $0.original.amount == item.amount }
     }
 
+    // MARK: Started dates (0.4.5)
+
+    /// Imports before 0.4.5 dated Revolut transactions by Completed Date.
+    /// The Started Date is in each import ID, so they're corrected in place.
+    /// Dates changed by hand (not between the start and up to 14 days later)
+    /// are left alone. Returns how many changed.
+    @discardableResult
+    static func fixStartedDates(_ household: Household, context: NSManagedObjectContext) -> Int {
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        request.predicate = NSPredicate(format: "household == %@ AND externalID BEGINSWITH %@", household, "revolut|")
+        var count = 0
+        for entry in (try? context.fetch(request)) ?? [] {
+            guard let id = entry.externalID, !id.hasSuffix("#fee"), let current = entry.date,
+                  let started = Revolut.startedDate(fromImportID: id) else { continue }
+            let delay = current.timeIntervalSince(started)
+            guard delay > 0, delay <= 14 * 86_400 else { continue }
+            entry.date = started
+            count += 1
+        }
+        if count > 0 { try? context.save() }
+        return count
+    }
+
     // MARK: Import
 
     @discardableResult
@@ -91,6 +114,37 @@ enum RevolutImport {
                 entry.countryCode = Country.forCurrency(item.currency)
             }
             switch item.kind {
+            case .exchange:
+                guard let to = item.toCurrency else { break }
+                var from = Money(item.amount, item.currency)
+                var received = Money(item.toAmount, to)
+                // Only one side was in the file: the other from the ECB rate.
+                if from.amount == 0, let rate = ExchangeService.rate(from: to, to: from.currency, on: item.date) {
+                    from = rate.convert(received)
+                }
+                if received.amount == 0, let rate = ExchangeService.rate(from: from.currency, to: to, on: item.date) {
+                    received = rate.convert(from)
+                }
+                ExchangeStore.makeExchange(entry, from: from, to: received)
+                entry.countryCode = nil
+                entry.note = item.description
+                if item.fee > 0 {
+                    let fee = LedgerEntry(context: context)
+                    fee.kind = .expense
+                    fee.date = item.date
+                    fee.baseAmount = item.fee.number
+                    fee.originalAmount = item.fee.number
+                    fee.originalCurrency = item.currency.rawValue
+                    fee.account = account
+                    fee.payer = entry.payer
+                    fee.household = household
+                    fee.sourceRaw = EntrySource.bankImport.rawValue
+                    fee.externalID = item.id + "#fee"
+                    fee.payee = "Revolut"
+                    fee.note = "Exchange fee"
+                    fee.category = household.categoryList.first { $0.displayName == "Bank fees" && $0.kind == .expense }
+                        ?? category(for: fee, household: household)
+                }
             case .transfer:
                 entry.kind = .transfer
                 entry.toAccount = self.account(forKey: item.toAccount, in: household)

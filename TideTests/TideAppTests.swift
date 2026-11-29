@@ -995,3 +995,150 @@ struct CachedHistoryTests {
         #expect(model.snapshot.month == month.previous)
     }
 }
+
+@Suite("0.4.5: exchanges, dates, places, comparison, crop")
+@MainActor
+struct ExchangeAndMoreTests {
+    private func account(_ f: Fixture, _ name: String = "Revolut") -> Account {
+        let account = Account(context: f.context)
+        account.name = name
+        account.kind = .current
+        account.household = f.household
+        return account
+    }
+
+    @Test func exchangeKeepsBalanceAndIsNotSpendingOrIncome() throws {
+        let f = Fixture()
+        let revolut = account(f)
+        let salary = f.entry(1000, category: "Salary", kind: .income)
+        salary.account = revolut
+        // Imported wrongly as income: +5,73 € paid as 6,65 US$.
+        let usd = f.entry(Decimal(string: "5.73")!, place: "USD", category: "Refunds", kind: .income)
+        usd.account = revolut
+        usd.originalAmount = Decimal(string: "6.65")!.number
+        usd.originalCurrency = "USD"
+        try f.context.save()
+
+        let suggestion = ExchangeStore.suggestion(for: usd)
+        #expect(suggestion.from == Money(Decimal(string: "5.73")!, .eur))
+        #expect(suggestion.to == Money(Decimal(string: "6.65")!, .usd))
+        ExchangeStore.makeExchange(usd, from: suggestion.from, to: suggestion.to)
+        try f.context.save()
+
+        #expect(usd.isExchange)
+        #expect(usd.title == "EUR → USD")
+        #expect(usd.place == nil)
+        #expect(AccountStore.balance(of: revolut) == 1000) // the exchange itself doesn't change it
+        let snapshot = MonthSnapshot.build(for: MonthKey(date: .now), household: f.household, context: f.context)
+        #expect(snapshot.summary.incomeReceived == 1000)
+        #expect(snapshot.summary.expenseSpent == 0)
+
+        ExchangeStore.setKind(.expense, for: usd)
+        #expect(!usd.isExchange)
+        #expect(usd.exchangeCurrency == nil)
+    }
+
+    @Test func revolutExchangeImportAndStartedDates() throws {
+        let f = Fixture()
+        let revolut = account(f)
+        let csv = """
+        Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance
+        Exchange,Current,2026-03-06 10:00:00,2026-03-06 10:00:01,Exchanged to USD,-5.73,0.02,EUR,COMPLETED,94.25
+        Exchange,Current,2026-03-06 10:00:00,2026-03-06 10:00:01,Exchanged to USD,6.65,0.00,USD,COMPLETED,6.65
+        """
+        let rows = Revolut.parse(try #require(CSVTable.parse(csv))).rows
+        let items = Revolut.plan(rows, accountForProduct: ["Current": RevolutImport.key(revolut)], accountForName: [:])
+        #expect(RevolutImport.importItems(items, household: f.household, context: f.context) == 1)
+        let all = try f.context.fetch(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry"))
+        let exchange = try #require(all.first { $0.isExchange })
+        #expect(exchange.original == Money(Decimal(string: "5.73")!, .eur))
+        #expect(exchange.exchangeReceived == Money(Decimal(string: "6.65")!, .usd))
+        let fee = try #require(all.first { $0.externalID?.hasSuffix("#fee") == true })
+        #expect(fee.kind == .expense && fee.base == Decimal(string: "0.02"))
+
+        // An entry imported before 0.4.5, dated by Completed Date.
+        let old = f.entry(40, category: "Restaurants", date: CSVValue.date("2026-03-05 08:00:00")!)
+        old.externalID = "revolut|Current|2026-03-03 21:15:00|-40.00|Late Dinner"
+        let manual = f.entry(12, category: "Restaurants", date: CSVValue.date("2026-04-01 12:00:00")!)
+        manual.externalID = "revolut|Current|2026-03-03 21:15:00|-12.00|Moved by hand"
+        try f.context.save()
+        #expect(RevolutImport.fixStartedDates(f.household, context: f.context) == 1)
+        #expect(old.date == CSVValue.date("2026-03-03 21:15:00"))
+        #expect(manual.date == CSVValue.date("2026-04-01 12:00:00")) // more than 14 days later: left alone
+    }
+
+    @Test func placesCountSpendingAndIncomeSeparately() {
+        let f = Fixture()
+        f.entry(30, place: "Revolut", category: "Groceries")
+        f.entry(Decimal(string: "0.46")!, place: "Revolut", category: "Interest & dividends", kind: .income)
+        f.entry(Decimal(string: "0.17")!, place: "Revolut", category: "Interest & dividends", kind: .income)
+        let place = PlaceStore.find(named: "Revolut", in: f.household, context: f.context)!
+        #expect(PlaceStore.stats(for: place, kind: .expense, period: .all).total == 30)
+        let received = PlaceStore.stats(for: place, kind: .income, period: .all)
+        #expect(received.total == Decimal(string: "0.63"))
+        #expect(received.visits == 2)
+        #expect(PlaceStore.incomeWord(for: place) == "received")
+        f.entry(3000, place: "Employer", category: "Salary", kind: .income)
+        #expect(PlaceStore.incomeWord(for: PlaceStore.find(named: "Employer", in: f.household, context: f.context)!) == "earned")
+    }
+
+    @Test func comparisonByCategory() {
+        let f = Fixture()
+        let month = MonthKey(date: .now)
+        let first = month.firstDay().addingTimeInterval(3600)
+        let lastMonth = month.previous.firstDay().addingTimeInterval(3600)
+        f.entry(100, category: "Rent", date: first)
+        f.entry(50, category: "Groceries", date: first)
+        f.entry(20, category: "Restaurants", date: first)
+        f.entry(30, category: "Groceries", date: lastMonth)
+        let lines = ComparisonStore.byCategory(month, baseline: .lastMonth, within: nil, day: 1,
+                                               household: f.household, context: f.context)
+        #expect(lines.map(\.current) == [100, 70])
+        #expect(lines.last?.before == 30)
+        let food = f.category("Groceries").parent!
+        let inside = ComparisonStore.byCategory(month, baseline: .lastMonth, within: food, day: 1,
+                                                household: f.household, context: f.context)
+        #expect(inside.map(\.category.displayName) == ["Groceries", "Restaurants"])
+    }
+
+    @Test func rendersCroppedLogo() throws {
+        let data = try #require(DemoData.demoLogo("COS", color: .black, boxed: false))
+        let image = try #require(UIImage(data: data))
+        let png = try #require(LogoImage.render(image, crop: LogoCrop(scale: 0.8, background: .clear)))
+        let rendered = try #require(UIImage(data: png))
+        #expect(rendered.size == CGSize(width: 512, height: 512))
+    }
+}
+
+@Suite("Migration v7 → v8")
+@MainActor
+struct MigrationV7Tests {
+    @Test func upgradesVersion7Store() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("Tide.sqlite")
+        let version7 = try #require(TideModel.history.first {
+            $0.entitiesByName["Account"]?.attributesByName["importNames"] != nil
+                && $0.entitiesByName["LedgerEntry"]?.attributesByName["exchangeCurrency"] == nil
+        })
+        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: version7)
+        try coordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: url, options: StoreMigrator.storeOptions)
+        let old = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+        old.persistentStoreCoordinator = coordinator
+        let household = NSEntityDescription.insertNewObject(forEntityName: "Household", into: old)
+        let entry = NSEntityDescription.insertNewObject(forEntityName: "LedgerEntry", into: old)
+        entry.setValue(household, forKey: "household")
+        entry.setValue(NSDecimalNumber(string: "5.73"), forKey: "baseAmount")
+        try old.save()
+        for store in coordinator.persistentStores { try coordinator.remove(store) }
+
+        #expect(try StoreMigrator.migrateIfNeeded(storeAt: url))
+        let controller = PersistenceController(storeURL: url)
+        let entries = try controller.viewContext.fetch(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry"))
+        #expect(entries.first?.base == Decimal(string: "5.73"))
+        #expect(entries.first?.isExchange == false)
+        let storeCoordinator = controller.container.persistentStoreCoordinator
+        for store in storeCoordinator.persistentStores { try storeCoordinator.remove(store) }
+    }
+}
