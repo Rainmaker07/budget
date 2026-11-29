@@ -168,7 +168,7 @@ enum CSVService {
             let key = externalID ?? dedupeKey(date: date, amount: abs(signed), description: description)
             result.append(Row(id: index, date: date, amount: abs(signed), kind: kind, description: description,
                               categoryPath: categoryPath, note: table.value(row, mapping.note),
-                              currency: table.value(row, mapping.currency).map(CurrencyCode.init) ?? household.currency,
+                              currency: table.value(row, mapping.currency).map { CurrencyCode($0) } ?? household.currency,
                               externalID: externalID ?? key, isDuplicate: existing.contains(key)))
         }
         // Parts of one split transaction stand or fall together.

@@ -271,7 +271,7 @@ struct EntryEditorView: View {
             .accessibilityHint("Opens the number pad")
 
             Menu {
-                let recents = AppSettings.recentCurrencies.map(CurrencyCode.init).filter { $0 != baseCurrency }
+                let recents = AppSettings.recentCurrencies.map { CurrencyCode($0) }.filter { $0 != baseCurrency }
                 if !recents.isEmpty {
                     Section("Recently used") {
                         ForEach(recents, id: \.self) { code in
