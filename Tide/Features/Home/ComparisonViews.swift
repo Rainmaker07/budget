@@ -98,7 +98,8 @@ struct ComparisonCard: View {
                         .font(.headline)
                     Text(subline(result))
                         .font(.subheadline)
-                        .foregroundStyle(result.difference > 0 ? TidePalette.accent(for: .watch) : TidePalette.income)
+                        .foregroundStyle(result.baselineTotal == 0 ? Color.secondary
+                                         : result.difference > 0 ? TidePalette.accent(for: .watch) : TidePalette.income)
                     ComparisonChart(result: result, compact: true)
                         .frame(height: 90)
                 }
@@ -119,6 +120,7 @@ struct ComparisonCard: View {
     private func subline(_ result: ComparisonStore.Result) -> String {
         let amount = model.money(abs(result.difference)).formatted(cents: false)
         let percent = result.percent.map { " (\($0 > 0 ? "+" : "")\($0) %)" } ?? ""
+        if result.baselineTotal == 0 { return "Nothing recorded by this day in \(result.baselineLabel)" }
         if result.difference == 0 { return "Same as by this day in \(result.baselineLabel)" }
         return "\(amount) \(result.difference > 0 ? "more" : "less") than by this day in \(result.baselineLabel)\(percent)"
     }
