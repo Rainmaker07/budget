@@ -7,24 +7,43 @@ import TideKit
 struct ReportsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
-    // Observing entries keeps the previews fresh.
-    @FetchRequest(sortDescriptors: []) private var entries: FetchedResults<LedgerEntry>
     @State private var path = NavigationPath()
+    /// Previews are worked out once, then again only when data changes.
+    @State private var hub: Hub?
+
+    struct Hub {
+        var daily: [Decimal]
+        var slices: [ReportSlice]
+        var flow: [ReportMath.FlowMonth]
+        var tips: [Insights.Insight]
+        var tripCount: Int
+        var countryCount: Int
+    }
+
+    private func loadHub() -> Hub {
+        let household = model.household
+        let month = MonthKey(date: .now)
+        return Hub(
+            daily: ReportsStore.dailySpending(household, context: context, month: month),
+            slices: ReportsStore.breakdown(household, context: context, in: ReportPeriod.thisMonth.interval(), by: .category),
+            flow: ReportsStore.monthlyFlow(household, context: context, last: month, count: 6),
+            tips: ReportsStore.insights(household, context: context),
+            tripCount: ReportsStore.trips(household, context: context).count,
+            countryCount: ReportsStore.visitedCountries(household, context: context).count
+        )
+    }
 
     enum Page: String, Hashable, CaseIterable {
         case calendar, breakdown, cashFlow, flow, trends, insights, budgets, year, trips, savings
     }
 
     var body: some View {
-        let household = model.household
         let month = MonthKey(date: .now)
-        let _ = entries.count
-        let daily = ReportsStore.dailySpending(household, context: context, month: month)
-        let slices = ReportsStore.breakdown(household, context: context, in: ReportPeriod.thisMonth.interval(), by: .category)
-        let flow = ReportsStore.monthlyFlow(household, context: context, last: month, count: 6)
-        let tips = ReportsStore.insights(household, context: context)
-        let trips = ReportsStore.trips(household, context: context)
-        let visited = ReportsStore.visitedCountries(household, context: context)
+        let data = hub ?? Hub(daily: [], slices: [], flow: [], tips: [], tripCount: 0, countryCount: 0)
+        let daily = data.daily
+        let slices = data.slices
+        let flow = data.flow
+        let tips = data.tips
 
         NavigationStack(path: $path) {
             ScrollView {
@@ -71,7 +90,7 @@ struct ReportsView: View {
                         tile(.year, title: "Year overview", symbol: "calendar.badge.clock")
                         tile(.savings, title: "Savings & investing", symbol: "banknote.fill")
                         tile(.trips, title: "Trips", symbol: "airplane",
-                             detail: "\(visited.count) countries · \(trips.count) trips")
+                             detail: "\(data.countryCount) countries · \(data.tripCount) trips")
                     }
                 }
                 .padding(.horizontal, 16)
@@ -93,6 +112,10 @@ struct ReportsView: View {
                 case .trips: TripsReportView()
                 case .savings: SavingsTrendsView()
                 }
+            }
+            .task { if hub == nil { hub = loadHub() } }
+            .onReceive(NotificationCenter.default.publisher(for: .NSManagedObjectContextDidSave)) { _ in
+                hub = loadHub()
             }
             .task {
                 if let page = LaunchOptions.reportPage.flatMap(Page.init(rawValue:)), path.isEmpty {

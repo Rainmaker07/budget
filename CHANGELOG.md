@@ -3,6 +3,19 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.4.3 — Faster, Add moves to the top
+
+### Changed
+- **Add** is a button at the top left of Home and Activity. The floating
+  pill is gone from every screen.
+- **Much quicker response to each new touch**: nothing app-wide changes
+  when you touch or scroll a list any more (the pill used to redraw all
+  tabs on every touch).
+- Activity filters and groups transactions once per update instead of three
+  times, and the Reports tab works out its previews once (and again only
+  when your data changes), not on every redraw.
+- On Home, the month switcher moved to the top right, next to your household.
+
 ## 0.4.2 — Fix
 
 ### Fixed

@@ -41,6 +41,8 @@ struct ActivityView: View {
     @State private var importingCSV = false
 
     var body: some View {
+        // Filtered and grouped once per update (it's the expensive part).
+        let groups = mode == .transactions ? days : []
         NavigationStack(path: $path) {
             List(selection: isSelecting ? $selection : nil) {
                 Section {
@@ -67,7 +69,7 @@ struct ActivityView: View {
                 .listSectionSeparator(.hidden)
 
                 switch mode {
-                case .transactions: transactionSections
+                case .transactions: transactionSections(groups)
                 case .places: placeSection
                 }
             }
@@ -78,14 +80,13 @@ struct ActivityView: View {
             .scrollContentBackground(.hidden)
             .tideBackground(model.snapshot.summary.health)
             .searchable(text: $search, prompt: mode == .transactions ? "Search transactions" : "Search places")
-            .overlay { emptyState }
+            .overlay { emptyState(groups) }
             .navigationTitle(isSelecting ? (selection.isEmpty ? "Select" : "\(selection.count) selected") : "Activity")
             .toolbar { toolbarContent }
             .safeAreaInset(edge: .bottom) {
                 if isSelecting { selectionBar }
             }
             .onChange(of: editMode) {
-                model.isSelecting = isSelecting
                 if !isSelecting { selection.removeAll() }
             }
             .onChange(of: mode) {
@@ -93,7 +94,6 @@ struct ActivityView: View {
             }
             .onDisappear {
                 editMode = .inactive
-                model.isSelecting = false
             }
             .bankCSVImporter(isPresented: $importingCSV)
             .sheet(isPresented: $bulkEditing) {
@@ -162,7 +162,12 @@ struct ActivityView: View {
                 Button("Done") { withAnimation { editMode = .inactive } }
                     .fontWeight(.semibold)
             }
-        } else if mode == .transactions {
+        } else {
+            ToolbarItem(placement: .topBarLeading) {
+                AddButton()
+            }
+        }
+        if !isSelecting, mode == .transactions {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Select", systemImage: "checkmark.circle") { withAnimation { editMode = .active } }
@@ -282,7 +287,7 @@ struct ActivityView: View {
     }
 
     @ViewBuilder
-    private var transactionSections: some View {
+    private func transactionSections(_ days: [DayGroup]) -> some View {
         ForEach(days, id: \.day) { group in
             Section {
                 ForEach(group.entries, id: \.objectID) { entry in
@@ -401,7 +406,7 @@ struct ActivityView: View {
     }
 
     @ViewBuilder
-    private var emptyState: some View {
+    private func emptyState(_ days: [DayGroup]) -> some View {
         switch mode {
         case .transactions where entries.isEmpty:
             ContentUnavailableView("No transactions yet", systemImage: "list.bullet.rectangle",

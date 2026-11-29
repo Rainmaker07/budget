@@ -111,6 +111,10 @@ reminder before a free-account install expires.
 ### ✅ v0.4.2 — Fix
 Tapping a transaction in Activity opens it again.
 
+### ✅ v0.4.3 — Faster, Add moves to the top
+Add button at the top left of Home and Activity (no floating pill), quicker
+response to touches, lighter Activity and Reports.
+
 ### v0.5 — Apple extras
 Widgets (may need a paid developer account for the shared data container;
 checked before starting), Live Activity, Control Center, Siri / Shortcuts,

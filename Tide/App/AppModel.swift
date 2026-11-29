@@ -17,9 +17,8 @@ final class AppModel {
     /// The selected tab, so screens can send you elsewhere (e.g. Home → Plan).
     var selectedTab: AppTab = LaunchOptions.initialTab
     /// Whether a tab's content is scrolling (shrinks the Add pill).
-    var isScrolling = false
-    /// Activity is selecting transactions (the Add pill makes room).
-    var isSelecting = false
+    /// The Quick Add sheet is open.
+    var showsQuickAdd = false
 
     @ObservationIgnored private var observer: NSObjectProtocol?
 

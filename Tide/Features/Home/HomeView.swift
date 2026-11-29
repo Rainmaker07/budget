@@ -91,8 +91,12 @@ struct HomeView: View {
             .navigationTitle(monthTitle)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
+                    AddButton()
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     MonthSwitcher()
                 }
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 ToolbarItem(placement: .topBarTrailing) {
                     HouseholdButton { sheet = .settings }
                 }
