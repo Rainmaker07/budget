@@ -34,10 +34,15 @@ struct ActivityView: View {
     @State private var path = NavigationPath()
     @State private var advanced = AdvancedFilter()
     @State private var showsFilterSheet = false
+    @State private var editMode: EditMode = .inactive
+    @State private var selection = Set<NSManagedObjectID>()
+    @State private var confirmingBulkDelete = false
+    @State private var bulkEditing = false
+    @State private var importingCSV = false
 
     var body: some View {
         NavigationStack(path: $path) {
-            List {
+            List(selection: $selection) {
                 Section {
                     Picker("View", selection: $mode) {
                         ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
@@ -67,13 +72,43 @@ struct ActivityView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .environment(\.editMode, $editMode)
             .defaultScrollAnchor(LaunchOptions.scrollsToBottom ? .bottom : .top)
             .listSectionSpacing(14)
             .scrollContentBackground(.hidden)
             .tideBackground(model.snapshot.summary.health)
             .searchable(text: $search, prompt: mode == .transactions ? "Search transactions" : "Search places")
             .overlay { emptyState }
-            .navigationTitle("Activity")
+            .navigationTitle(isSelecting ? (selection.isEmpty ? "Select" : "\(selection.count) selected") : "Activity")
+            .toolbar { toolbarContent }
+            .safeAreaInset(edge: .bottom) {
+                if isSelecting { selectionBar }
+            }
+            .onChange(of: editMode) {
+                model.isSelecting = isSelecting
+                if !isSelecting { selection.removeAll() }
+            }
+            .onChange(of: mode) {
+                if mode == .places { editMode = .inactive }
+            }
+            .onDisappear {
+                editMode = .inactive
+                model.isSelecting = false
+            }
+            .bankCSVImporter(isPresented: $importingCSV)
+            .sheet(isPresented: $bulkEditing) {
+                BulkEditView(entries: selectedEntries) {
+                    editMode = .inactive
+                }
+            }
+            .confirmationDialog(selection.count == 1 ? "Delete 1 transaction?" : "Delete \(selection.count) transactions?",
+                                isPresented: $confirmingBulkDelete, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) { deleteSelection() }
+            } message: {
+                Text(selection.count >= 10
+                     ? "A backup is saved first (Settings → Data → Saved backups), so this can be undone with Restore."
+                     : "Recurring items, accounts, places and categories stay.")
+            }
             .navigationDestination(for: NSManagedObjectID.self) { id in
                 if let entry = try? context.existingObject(with: id) as? LedgerEntry {
                     EntryDetailView(entry: entry)
@@ -98,8 +133,87 @@ struct ActivityView: View {
                 if LaunchOptions.opensLatestEntry, let latest = entries.first, path.isEmpty {
                     path.append(latest.objectID)
                 }
+                if LaunchOptions.selectsEntries, !isSelecting {
+                    editMode = .active
+                    selection = Set(filteredEntries.prefix(3).map(\.objectID))
+                }
             }
         }
+    }
+
+    // MARK: - Selecting
+
+    private var isSelecting: Bool { editMode.isEditing }
+
+    private var selectedEntries: [LedgerEntry] {
+        filteredEntries.filter { selection.contains($0.objectID) }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        if isSelecting {
+            ToolbarItem(placement: .topBarLeading) {
+                let all = Set(filteredEntries.map(\.objectID))
+                Button(!all.isEmpty && all.isSubset(of: selection) ? "Deselect all" : "Select all") {
+                    if all.isSubset(of: selection) { selection.removeAll() } else { selection = all }
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Done") { withAnimation { editMode = .inactive } }
+                    .fontWeight(.semibold)
+            }
+        } else if mode == .transactions {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button("Select", systemImage: "checkmark.circle") { withAnimation { editMode = .active } }
+                        .disabled(entries.isEmpty)
+                    Button("Import from bank (CSV)…", systemImage: "square.and.arrow.down") { importingCSV = true }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .accessibilityLabel("Activity options")
+            }
+        }
+    }
+
+    private var selectionBar: some View {
+        let chosen = selectedEntries
+        let total = chosen.reduce(Decimal(0)) { $0 + $1.spendingAmount }
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(chosen.count == 1 ? "1 transaction" : "\(chosen.count) transactions")
+                    .font(.subheadline.weight(.semibold))
+                if !chosen.isEmpty {
+                    Text(model.money(-total).formatted(signed: true))
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(TidePalette.secondaryText)
+                }
+            }
+            Spacer()
+            Button("Edit", systemImage: "pencil") { bulkEditing = true }
+                .buttonStyle(.glass)
+                .disabled(chosen.isEmpty)
+            Button("Delete", systemImage: "trash", role: .destructive) { confirmingBulkDelete = true }
+                .buttonStyle(.glassProminent)
+                .tint(TidePalette.accent(for: .over))
+                .disabled(chosen.isEmpty)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .glassEffect(.regular, in: .rect(cornerRadius: 26))
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+
+    private func deleteSelection() {
+        let chosen = selectedEntries
+        if chosen.count >= 10 { _ = try? AutoBackup.save(context: context) }
+        for entry in chosen { context.delete(entry) }
+        try? context.save()
+        model.refresh()
+        selection.removeAll()
+        withAnimation { editMode = .inactive }
     }
 
     // MARK: - Transactions
@@ -192,6 +306,14 @@ struct ActivityView: View {
                         .font(.headline)
                         .foregroundStyle(.primary)
                     Spacer()
+                    if isSelecting {
+                        let ids = Set(group.entries.map(\.objectID))
+                        Button(ids.isSubset(of: selection) ? "Deselect" : "Select") {
+                            if ids.isSubset(of: selection) { selection.subtract(ids) } else { selection.formUnion(ids) }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .buttonStyle(.borderless)
+                    }
                     if group.spent != 0 {
                         Text(model.money(-group.spent).formatted(signed: true))
                             .font(.subheadline.weight(.semibold))

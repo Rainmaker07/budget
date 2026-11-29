@@ -100,6 +100,15 @@ struct SettingsView: View {
                 Section("About") {
                     LabeledContent("Version", value: AppInfo.version)
                     LabeledContent("Build", value: AppInfo.build)
+                    if let expiry = AppExpiry.date {
+                        VStack(alignment: .leading, spacing: 3) {
+                            LabeledContent("Expires", value: expiry.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()))
+                                .foregroundStyle(AppExpiry.isSoon() ? TidePalette.accent(for: .watch) : Color.primary)
+                            Text(AppExpiry.note())
+                                .font(.caption)
+                                .foregroundStyle(TidePalette.secondaryText)
+                        }
+                    }
                 }
             }
             .navigationTitle("Settings")

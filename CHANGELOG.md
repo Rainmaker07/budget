@@ -3,6 +3,39 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.4.1 — Bulk edit, Revolut import & reinstall reminder
+
+### New
+- **Select transactions in Activity** (⋯ → Select): tap rows, or use
+  **Select all** (it follows your search and filters) or a day's
+  **Select**. The bar at the bottom shows the count and total, with
+  **Edit** (category, account, paid by, country for all of them) and
+  **Delete**. Deleting 10 or more saves a backup first.
+- **Revolut import**: Revolut statements (CSV) are recognized automatically
+  in Settings → Data and Activity → ⋯ → Import from bank. Choose the Tide
+  account for each Revolut product (current account, savings pockets) or
+  create it, and say which names in transfers are your own accounts. Only
+  completed rows are imported, fees are included, currency exchanges are
+  skipped, and both sides of a move between your own accounts become one
+  transfer. Every row can be changed in the preview; re-importing never
+  duplicates.
+- **Names in bank exports** on every account (Edit account): the names an
+  account goes by in your bank's CSV (e.g. your own name on transfers to
+  yourself, or a savings pocket). Imports turn money to or from them into
+  transfers.
+- **Remove unused places** (Settings → Data → Clean up): places with no
+  transactions left, e.g. after deleting test data.
+- **Reinstall reminder**: Settings → About shows when this install expires
+  (read from the app's provisioning profile; 7 days with a free Apple ID),
+  Home shows a banner in the last two days, and notifications arrive a day
+  and 3 hours before.
+
+### Under the hood
+- Database schema v7 (names in bank exports) with automatic upgrade.
+- New tests: Revolut parsing and planning (pairs, pockets, fees, skipped
+  rows), Revolut import and duplicates, bulk edit, unused places, reading
+  the expiry date and reminder times.
+
 ## 0.4.0 — Reports, investments & polish
 
 ### New

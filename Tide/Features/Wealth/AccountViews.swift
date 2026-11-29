@@ -37,6 +37,7 @@ struct AccountEditorView: View {
     @State private var defaultFor = Set<NSManagedObjectID>()
     /// Whose account it is; nil = joint.
     @State private var owner: Member?
+    @State private var importNames = ""
     @State private var showsCurrencyPicker = false
     @State private var confirmingArchive = false
     @State private var loaded = false
@@ -134,6 +135,16 @@ struct AccountEditorView: View {
                     }
                 }
 
+                Section {
+                    TextField("e.g. F, Instant Access Savings", text: $importNames, axis: .vertical)
+                        .lineLimit(1...3)
+                        .autocorrectionDisabled()
+                } header: {
+                    Text("Names in bank exports")
+                } footer: {
+                    Text("How this account appears in your bank's CSV, separated by commas, e.g. the name on transfers to yourself or a savings pocket's name. Imports turn money to or from these names into transfers.")
+                }
+
                 Section("Color") {
                     ColorSwatchPicker(selection: $colorName).padding(.vertical, 4)
                 }
@@ -186,6 +197,7 @@ struct AccountEditorView: View {
         colorName = account.colorName ?? "blue"
         defaultFor = Set(account.defaultForMembersList.map(\.objectID))
         owner = account.owner
+        importNames = account.importNames ?? ""
     }
 
     private func save() {
@@ -206,6 +218,7 @@ struct AccountEditorView: View {
         account.parentAccount = kind == .debitCard ? parent : nil
         account.colorName = colorName
         account.owner = owner
+        account.importNameList = importNames.split(whereSeparator: { $0 == "," || $0 == "\n" }).map(String.init)
         for member in model.household.memberList {
             if defaultFor.contains(member.objectID) {
                 member.defaultAccount = account

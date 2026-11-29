@@ -133,6 +133,7 @@ jobs:
             shoot "$look-12-activity-bottom" -tab activity -scrollBottom YES
             shoot "$look-13-places-bottom" -tab activity -activity places -scrollBottom YES
             shoot "$look-15-portfolio-sold" -tab wealth -portfolio YES -scrollBottom YES
+            shoot "$look-18-activity-select" -tab activity -select YES
             shoot "$look-16-reports" -tab reports
             for report in calendar breakdown cashFlow flow trends insights budgets year trips savings; do
               shoot "$look-17-report-$report" -tab reports -report "$report"

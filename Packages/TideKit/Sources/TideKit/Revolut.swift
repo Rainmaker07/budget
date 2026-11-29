@@ -1,0 +1,237 @@
+import Foundation
+
+/// Reads Revolut account statements (CSV). One file can hold several
+/// "products" (the current account, savings pockets…); each maps to one
+/// Tide account. Moves between your own accounts become transfers, and the
+/// two sides Revolut lists for one move become a single transfer.
+public enum Revolut {
+    public static func isExport(_ table: CSVTable) -> Bool {
+        ["Type", "Product", "Started Date", "Description", "Amount", "State"].allSatisfy { table.column($0) != nil }
+    }
+
+    public struct Row: Hashable, Sendable, Identifiable {
+        public var id: String
+        public var type: String
+        public var product: String
+        public var date: Date
+        public var description: String
+        /// Signed: money out is negative.
+        public var amount: Decimal
+        public var fee: Decimal
+        public var currency: CurrencyCode
+        public var state: String
+
+        public var isCompleted: Bool { state.uppercased() == "COMPLETED" }
+        /// "CARD_PAYMENT", "Card Payment" → "cardpayment".
+        public var typeKey: String { type.lowercased().filter(\.isLetter) }
+    }
+
+    public struct Skipped: Hashable, Sendable {
+        public var row: Int
+        public var description: String
+        public var reason: String
+    }
+
+    public static func parse(_ table: CSVTable, timeZone: TimeZone = .current) -> (rows: [Row], skipped: [Skipped]) {
+        let type = table.column("Type")
+        let product = table.column("Product")
+        let started = table.column("Started Date")
+        let completed = table.column("Completed Date")
+        let description = table.column("Description")
+        let amount = table.column("Amount")
+        let fee = table.column("Fee")
+        let currency = table.column("Currency")
+        let state = table.column("State")
+
+        var rows: [Row] = []
+        var skipped: [Skipped] = []
+        for (index, cells) in table.rows.enumerated() {
+            let text = table.value(cells, description) ?? ""
+            let startedText = table.value(cells, started) ?? ""
+            guard let date = table.value(cells, completed).flatMap({ CSVValue.date($0, timeZone: timeZone) })
+                    ?? CSVValue.date(startedText, timeZone: timeZone) else {
+                skipped.append(Skipped(row: index + 2, description: text, reason: "No date"))
+                continue
+            }
+            guard let amountText = table.value(cells, amount), let value = CSVValue.amount(amountText) else {
+                skipped.append(Skipped(row: index + 2, description: text, reason: "No amount"))
+                continue
+            }
+            let productName = table.value(cells, product) ?? "Current"
+            rows.append(Row(
+                id: "revolut|\(productName)|\(startedText)|\(amountText)|\(text)",
+                type: table.value(cells, type) ?? "",
+                product: productName,
+                date: date,
+                description: text,
+                amount: value,
+                fee: abs(table.value(cells, fee).flatMap(CSVValue.amount) ?? 0),
+                currency: CurrencyCode(table.value(cells, currency) ?? "EUR"),
+                state: table.value(cells, state) ?? "COMPLETED"
+            ))
+        }
+        return (rows, skipped)
+    }
+
+    /// The other party named in a description: "To Instant Access Savings",
+    /// "Transfer to F", "From Alex", "Payment from …", "Top-Up by *1234",
+    /// "Net Interest Paid to 'Savings' for …".
+    public static func counterparty(_ description: String) -> String? {
+        let text = description.trimmingCharacters(in: .whitespaces)
+        let lower = text.lowercased()
+        if let range = lower.range(of: "paid to '") {
+            let rest = text[range.upperBound...]
+            return rest.split(separator: "'").first.map { String($0).trimmingCharacters(in: .whitespaces) }
+        }
+        for prefix in ["transfer to ", "transfer from ", "payment from ", "payment to ", "to ", "from "] where lower.hasPrefix(prefix) {
+            let name = String(text.dropFirst(prefix.count)).trimmingCharacters(in: CharacterSet(charactersIn: " '\""))
+            return name.isEmpty ? nil : name
+        }
+        if let range = lower.range(of: " by ") , lower.contains("top") {
+            let name = String(text[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+            return name.isEmpty ? nil : name
+        }
+        return nil
+    }
+
+    /// How names are compared: case and spacing don't matter.
+    public static func nameKey(_ name: String) -> String {
+        name.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    public enum Kind: String, Sendable, CaseIterable {
+        case expense, income, transfer, skip
+    }
+
+    /// One transaction to create (or a row that's skipped).
+    public struct Item: Hashable, Sendable, Identifiable {
+        /// The Revolut rows it came from (two for a matched transfer).
+        public var rowIDs: [String]
+        public var kind: Kind
+        public var date: Date
+        /// Positive, fees included.
+        public var amount: Decimal
+        public var currency: CurrencyCode
+        public var description: String
+        /// Who was paid or paid you (for places).
+        public var payee: String
+        /// The account the money left (expense, transfer) or arrived in (income).
+        public var account: String?
+        /// For transfers: where the money went.
+        public var toAccount: String?
+        public var isInterest: Bool
+        /// Why a row is skipped, or a note for the preview.
+        public var note: String?
+
+        public var id: String { rowIDs.joined(separator: " & ") }
+    }
+
+    /// Turns rows into transactions.
+    /// - Parameters:
+    ///   - accountForProduct: product name ("Current", "Deposit"…) → account key.
+    ///   - accountForName: `nameKey` of a name used in descriptions → account key
+    ///     (your own accounts, labeled in Tide).
+    ///   - mainProduct: the product that funds pockets when a row names only itself.
+    public static func plan(_ rows: [Row], accountForProduct: [String: String], accountForName: [String: String],
+                            mainProduct: String = "Current", pairWindow: TimeInterval = 600) -> [Item] {
+        var items: [Item] = []
+        var used = Set<String>()
+
+        // 1. Both sides of one move between two products → one transfer.
+        let transfers = rows.filter { $0.isCompleted && $0.typeKey == "transfer" }
+        for out in transfers where out.amount < 0 && !used.contains(out.id) {
+            guard let partner = transfers.first(where: { candidate in
+                !used.contains(candidate.id) && candidate.product != out.product && candidate.amount == -out.amount
+                    && abs(candidate.date.timeIntervalSince(out.date)) <= pairWindow
+            }) else { continue }
+            used.insert(out.id)
+            used.insert(partner.id)
+            items.append(Item(rowIDs: [out.id, partner.id], kind: .transfer, date: out.date,
+                              amount: abs(out.amount) + out.fee, currency: out.currency, description: out.description,
+                              payee: counterparty(out.description) ?? out.description,
+                              account: accountForProduct[out.product], toAccount: accountForProduct[partner.product],
+                              isInterest: false, note: nil))
+            let missing = [out.product, partner.product].filter { accountForProduct[$0] == nil }
+            if !missing.isEmpty {
+                items[items.count - 1].note = "Choose an account for “\(missing.joined(separator: "”, “"))”"
+            }
+        }
+
+        // 2. Everything else, one row at a time.
+        for row in rows where !used.contains(row.id) {
+            let own = accountForProduct[row.product]
+            let name = counterparty(row.description)
+            var item = Item(rowIDs: [row.id], kind: row.amount < 0 ? .expense : .income, date: row.date,
+                            amount: row.amount < 0 ? abs(row.amount) + row.fee : max(0, row.amount - row.fee),
+                            currency: row.currency, description: row.description, payee: name ?? row.description,
+                            account: own, toAccount: nil, isInterest: false, note: nil)
+            if !row.isCompleted {
+                item.kind = .skip
+                item.note = "Not completed (\(row.state.lowercased()))"
+            } else if row.amount == 0 && row.fee == 0 {
+                item.kind = .skip
+                item.note = "Zero amount"
+            } else if row.typeKey == "exchange" {
+                item.kind = .skip
+                item.note = "Currency exchange inside Revolut"
+            } else if row.typeKey == "interest" {
+                item.kind = row.amount < 0 ? .expense : .income
+                item.isInterest = true
+                item.payee = "Revolut"
+            } else if row.typeKey != "cardpayment", var other = name.flatMap({ accountForName[nameKey($0)] }) {
+                // A move to or from one of your own accounts.
+                if other == own, let main = accountForProduct[mainProduct], main != own {
+                    // A pocket naming itself: the money came from (or went to) the main account.
+                    other = main
+                }
+                if other != own {
+                    item.kind = .transfer
+                    if row.amount < 0 {
+                        item.account = own
+                        item.toAccount = other
+                    } else {
+                        item.account = other
+                        item.toAccount = own
+                    }
+                }
+            }
+            if own == nil, item.kind != .skip {
+                item.note = "Choose an account for “\(row.product)”"
+            }
+            items.append(item)
+        }
+
+        // 3. The same move listed in two files or twice: keep one.
+        var result: [Item] = []
+        for item in items.sorted(by: { $0.date < $1.date }) {
+            if item.kind == .transfer, let index = result.firstIndex(where: { existing in
+                existing.kind == .transfer && existing.account == item.account && existing.toAccount == item.toAccount
+                    && existing.amount == item.amount && abs(existing.date.timeIntervalSince(item.date)) <= pairWindow
+                    && existing.rowIDs.count == 1
+            }) {
+                result[index].rowIDs += item.rowIDs
+                continue
+            }
+            result.append(item)
+        }
+        return result
+    }
+
+    /// Names in descriptions that might be your own accounts (for labeling),
+    /// most frequent first.
+    public static func names(in rows: [Row]) -> [String] {
+        var counts: [String: (name: String, count: Int)] = [:]
+        for row in rows where row.typeKey != "interest" && row.typeKey != "cardpayment" {
+            guard let name = counterparty(row.description) else { continue }
+            let key = nameKey(name)
+            counts[key] = (counts[key]?.name ?? name, (counts[key]?.count ?? 0) + 1)
+        }
+        return counts.values.sorted { ($0.count, $1.name) > ($1.count, $0.name) }.map(\.name)
+    }
+
+    public static func products(in rows: [Row]) -> [String] {
+        var seen: [String] = []
+        for row in rows where !seen.contains(row.product) { seen.append(row.product) }
+        return seen
+    }
+}

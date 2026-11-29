@@ -38,10 +38,12 @@ struct RootView: View {
         .tint(TidePalette.accent(for: model.snapshot.summary.health))
         .tabBarMinimizeBehavior(.never)
         .overlay(alignment: .bottomTrailing) {
-            AddPill(compact: model.isScrolling) { showsQuickAdd = true }
-                .matchedTransitionSource(id: "quickAdd", in: namespace)
-                .padding(.trailing, 18)
-                .padding(.bottom, 66)
+            if !model.isSelecting {
+                AddPill(compact: model.isScrolling) { showsQuickAdd = true }
+                    .matchedTransitionSource(id: "quickAdd", in: namespace)
+                    .padding(.trailing, 18)
+                    .padding(.bottom, 66)
+            }
         }
         .sheet(isPresented: $showsQuickAdd) {
             EntryEditorView(mode: .new)

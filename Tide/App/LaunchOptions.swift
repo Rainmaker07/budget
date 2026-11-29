@@ -35,6 +35,9 @@ enum LaunchOptions {
     /// opens that report in the Reports tab.
     static var reportPage: String? { defaults.string(forKey: "report") }
 
+    /// `-select YES` opens Activity selecting a few transactions (screenshots).
+    static var selectsEntries: Bool { defaults.bool(forKey: "select") }
+
     /// `-scrollBottom YES` starts scrolling screens at the bottom (screenshots).
     static var scrollsToBottom: Bool { defaults.bool(forKey: "scrollBottom") }
 

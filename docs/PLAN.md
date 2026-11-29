@@ -103,6 +103,11 @@ trips and countries), year overview, monthly/yearly budget history, where money 
 goes (flow chart), cash flow report with forecast, trends and biggest
 movers, ways to improve, CSV/PDF export.
 
+### ✅ v0.4.1 — Bulk edit, Revolut import & reinstall reminder
+Select many transactions to edit or delete, Revolut statement import with
+account matching ("names in bank exports"), remove unused places, and a
+reminder before a free-account install expires.
+
 ### v0.5 — Apple extras
 Widgets (may need a paid developer account for the shared data container;
 checked before starting), Live Activity, Control Center, Siri / Shortcuts,

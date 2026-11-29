@@ -784,3 +784,83 @@ import Testing
         #expect(tips.first?.amount == tips.compactMap(\.amount).max()) // biggest first
     }
 }
+
+@Suite struct RevolutTests {
+    // Synthetic rows in Revolut's statement format.
+    let csv = """
+    Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance
+    Transfer,Current,2026-03-01 05:10:49,2026-03-01 05:10:50,From Rainy Day Pot,500.00,0.00,EUR,COMPLETED,520.00
+    Transfer,Savings,2026-03-01 05:10:49,2026-03-01 05:10:50,To Current,-500.00,0.00,EUR,COMPLETED,1000.00
+    Transfer,Current,2026-03-02 09:00:00,2026-03-02 09:00:01,Transfer to Robin Example,-300.00,0.00,EUR,COMPLETED,220.00
+    Card Payment,Current,2026-03-03 12:00:00,2026-03-04 08:00:00,Bakery,-4.50,0.00,EUR,COMPLETED,215.50
+    CARD_PAYMENT,Current,2026-03-05 18:30:00,2026-03-06 02:00:00,Corner Shop London,-12.00,0.35,GBP,COMPLETED,203.15
+    Card Refund,Current,2026-03-07 10:00:00,2026-03-07 10:00:00,Bakery,4.50,0.00,EUR,COMPLETED,207.65
+    Exchange,Current,2026-03-08 10:00:00,2026-03-08 10:00:00,Exchanged to GBP,-50.00,0.00,EUR,COMPLETED,157.65
+    Card Payment,Current,2026-03-09 10:00:00,,Pending Cafe,-3.00,0.00,EUR,PENDING,
+    Transfer,Savings,2026-03-10 10:44:38,2026-03-10 10:44:39,To Rainy Day Pot,250.00,0.00,EUR,COMPLETED,1250.00
+    Interest,Savings,2026-03-11 04:36:57,2026-03-11 04:36:57,Net Interest Paid to 'Rainy Day Pot' for Mar 11 2026,0.46,0.00,EUR,COMPLETED,1250.46
+    Topup,Current,2026-03-12 08:00:00,2026-03-12 08:00:00,Top-Up by *1234,100.00,0.00,EUR,COMPLETED,257.65
+    """
+
+    @Test func parsesAndPlans() throws {
+        let table = try #require(CSVTable.parse(csv))
+        #expect(Revolut.isExport(table))
+        let parsed = Revolut.parse(table)
+        #expect(parsed.rows.count == 11)
+        #expect(Revolut.products(in: parsed.rows) == ["Current", "Savings"])
+        #expect(Revolut.counterparty("Transfer to Robin Example") == "Robin Example")
+        #expect(Revolut.counterparty("Net Interest Paid to 'Rainy Day Pot' for Mar 11") == "Rainy Day Pot")
+        #expect(Revolut.counterparty("Top-Up by *1234") == "*1234")
+        #expect(Revolut.counterparty("Bakery") == nil)
+        let names = Revolut.names(in: parsed.rows)
+        #expect(names.contains("Rainy Day Pot"))
+        #expect(names.contains("Robin Example"))
+
+        let items = Revolut.plan(parsed.rows,
+                                 accountForProduct: ["Current": "main", "Savings": "pot"],
+                                 accountForName: [Revolut.nameKey("rainy day pot"): "pot",
+                                                  Revolut.nameKey("Robin  Example"): "other-bank"])
+        let byDescription = Dictionary(items.map { ($0.description, $0) }, uniquingKeysWith: { first, _ in first })
+
+        // Both sides of the pot → current move are one transfer.
+        let fromPot = items.filter { $0.kind == .transfer && $0.account == "pot" && $0.toAccount == "main" }
+        #expect(fromPot.count == 1)
+        #expect(fromPot.first?.rowIDs.count == 2)
+        #expect(fromPot.first?.amount == 500)
+
+        let toOwn = try #require(byDescription["Transfer to Robin Example"])
+        #expect(toOwn.kind == .transfer)
+        #expect(toOwn.account == "main")
+        #expect(toOwn.toAccount == "other-bank")
+
+        #expect(byDescription["Bakery"]?.kind == .expense)
+        #expect(byDescription["Corner Shop London"]?.amount == Decimal(string: "12.35")) // fee included
+        #expect(byDescription["Corner Shop London"]?.currency == "GBP")
+        #expect(byDescription["Exchanged to GBP"]?.kind == .skip)
+        #expect(byDescription["Pending Cafe"]?.kind == .skip)
+        let refund = items.first { $0.kind == .income && $0.description == "Bakery" }
+        #expect(refund?.amount == Decimal(string: "4.50"))
+
+        // A pot naming itself: money came from the main account.
+        let intoPot = try #require(byDescription["To Rainy Day Pot"])
+        #expect(intoPot.kind == .transfer)
+        #expect(intoPot.account == "main")
+        #expect(intoPot.toAccount == "pot")
+
+        let interest = try #require(items.first { $0.isInterest })
+        #expect(interest.kind == .income)
+        #expect(interest.account == "pot")
+
+        // Unlabeled top-up card: income until the card is labeled.
+        #expect(byDescription["Top-Up by *1234"]?.kind == .income)
+    }
+
+    @Test func unmappedProductIsFlagged() throws {
+        let table = try #require(CSVTable.parse(csv))
+        let items = Revolut.plan(Revolut.parse(table).rows, accountForProduct: ["Current": "main"], accountForName: [:])
+        let savings = items.filter { $0.account == nil && $0.kind != .skip }
+        #expect(!savings.isEmpty)
+        let flagged = savings.allSatisfy { $0.note?.contains("Savings") == true }
+        #expect(flagged)
+    }
+}

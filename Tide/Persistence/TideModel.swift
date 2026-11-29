@@ -20,8 +20,9 @@ import CoreData
 ///   automatic place logos and websites, withholding tax on dividends
 /// - v6 (0.4.0): automatic logos with their background removed (both
 ///   versions kept), whether a logo is dark
+/// - v7 (0.4.1): names an account goes by in bank exports (for imports)
 enum TideModel {
-    static let currentVersion = 6
+    static let currentVersion = 7
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -263,6 +264,10 @@ enum TideModel {
                 AttributeSpec.bool("autoLogoUseOriginal"),
                 AttributeSpec.bool("autoLogoDark"),
             ].map(makeAttribute)
+        }
+
+        if version >= 7 {
+            account.properties += [AttributeSpec.string("importNames")].map(makeAttribute)
         }
 
         let model = NSManagedObjectModel()

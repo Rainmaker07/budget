@@ -16,7 +16,11 @@ struct DataView: View {
     private enum ImportKind { case backup, csv }
     @State private var restore: RestoreRequest?
     @State private var csvTable: CSVImportRequest?
+    @State private var revolutTable: CSVImportRequest?
     @State private var error: String?
+    @State private var unusedPlaces = 0
+    @State private var confirmingCleanup = false
+    @State private var cleanupResult: String?
 
     var body: some View {
         TideForm {
@@ -75,13 +79,37 @@ struct DataView: View {
             } header: {
                 Text("Import")
             } footer: {
-                Text("Works with Tide's own CSV and with exports from your bank. Duplicates are skipped, so importing twice is safe.")
+                Text("Works with Tide's own CSV, Revolut statements (recognized automatically) and exports from any bank. Duplicates are skipped, so importing twice is safe.")
+            }
+
+            Section {
+                Button("Remove unused places", systemImage: "storefront", role: .destructive) { confirmingCleanup = true }
+                    .disabled(unusedPlaces == 0)
+            } header: {
+                Text("Clean up")
+            } footer: {
+                Text(unusedPlaces == 0 ? "Every place has transactions."
+                     : "\(unusedPlaces) \(unusedPlaces == 1 ? "place has" : "places have") no transactions or recurring items left, e.g. after deleting test data.")
             }
         }
         .navigationTitle("Data")
+        .onAppear { unusedPlaces = PlaceStore.unused(in: model.household, context: context).count }
+        .confirmationDialog("Remove \(unusedPlaces) unused places?", isPresented: $confirmingCleanup, titleVisibility: .visible) {
+            Button("Remove", role: .destructive) {
+                let count = PlaceStore.removeUnused(in: model.household, context: context)
+                unusedPlaces = 0
+                cleanupResult = "\(count) places removed."
+            }
+        } message: {
+            Text("Their logos and settings are removed too. Places you use later are created again automatically.")
+        }
+        .alert(cleanupResult ?? "", isPresented: Binding(get: { cleanupResult != nil }, set: { if !$0 { cleanupResult = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
         .sheet(item: $shared) { file in ShareSheet(items: [file.url]) }
         .sheet(item: $restore) { request in RestoreView(request: request) }
         .sheet(item: $csvTable) { request in CSVImportView(request: request) }
+        .sheet(item: $revolutTable) { request in RevolutImportView(request: request) }
         .fileImporter(isPresented: $showsImporter,
                       allowedContentTypes: importing == .csv ? [.commaSeparatedText, .plainText, .text, .data] : [.data, .json, .item]) { result in
             guard case .success(let url) = result else { return }
@@ -95,7 +123,8 @@ struct DataView: View {
                     error = "This file has no rows Tide can read."
                     return
                 }
-                csvTable = CSVImportRequest(name: url.lastPathComponent, table: table)
+                let request = CSVImportRequest(name: url.lastPathComponent, table: table)
+                if Revolut.isExport(table) { revolutTable = request } else { csvTable = request }
             } catch {
                 self.error = error.localizedDescription
             }

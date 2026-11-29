@@ -136,4 +136,19 @@ enum PlaceStore {
         context.delete(source)
         try? context.save()
     }
+
+    /// Places with no transactions and no recurring items (e.g. after deleting test data).
+    static func unused(in household: Household, context: NSManagedObjectContext) -> [Place] {
+        all(in: household, context: context).filter { place in
+            (place.entries?.count ?? 0) == 0 && ((place.value(forKey: "recurringRules") as? NSSet)?.count ?? 0) == 0
+        }
+    }
+
+    @discardableResult
+    static func removeUnused(in household: Household, context: NSManagedObjectContext) -> Int {
+        let places = unused(in: household, context: context)
+        for place in places { context.delete(place) }
+        try? context.save()
+        return places.count
+    }
 }

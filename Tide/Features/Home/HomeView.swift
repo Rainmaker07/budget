@@ -55,6 +55,22 @@ struct HomeView: View {
                         }
                     }
 
+                    if AppExpiry.isSoon(), let expiry = AppExpiry.date {
+                        GlassCard(padding: 14, tint: TidePalette.accent(for: .watch)) {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Reinstall Tide by \(expiry.formatted(.dateTime.weekday(.wide).hour().minute()))")
+                                        .font(.subheadline.weight(.semibold))
+                                    Text("Apps from Xcode with a free Apple ID stop opening after 7 days. Your data stays.")
+                                        .font(.caption)
+                                        .foregroundStyle(TidePalette.secondaryText)
+                                }
+                            } icon: {
+                                Image(systemName: "hammer.fill").foregroundStyle(TidePalette.accent(for: .watch))
+                            }
+                        }
+                    }
+
                     VStack(alignment: .leading, spacing: 12) {
                         SectionHeader(title: "Recent")
                         RecentList(entries: snapshot.recentEntries)

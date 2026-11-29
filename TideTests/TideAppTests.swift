@@ -858,3 +858,92 @@ struct ReportsTests {
         #expect(pdf.starts(with: Array("%PDF".utf8)))
     }
 }
+
+@Suite("0.4.1: bulk edit, Revolut, expiry")
+@MainActor
+struct BulkAndRevolutTests {
+    @Test func bulkEditAndUnusedPlaces() throws {
+        let f = Fixture()
+        let a = f.entry(10, place: "Test Shop", category: "Groceries")
+        let b = f.entry(20, place: "Test Shop", category: "Restaurants")
+        let salary = f.entry(1000, place: "Employer", category: "Salary", kind: .income)
+        let account = Account(context: f.context)
+        account.name = "Revolut"
+        account.household = f.household
+        BulkEdit.apply(to: [a, b, salary], category: f.category("Pharmacy"), account: account, payer: nil, country: "IT")
+        #expect(a.category == f.category("Pharmacy"))
+        #expect(b.category == f.category("Pharmacy"))
+        #expect(salary.category == f.category("Salary")) // an expense category doesn't apply to income
+        #expect(salary.account == account)
+        #expect(a.countryCode == "IT")
+
+        for entry in [a, b, salary] { f.context.delete(entry) }
+        try f.context.save()
+        let unused = PlaceStore.unused(in: f.household, context: f.context).map(\.displayName).sorted()
+        #expect(unused == ["Employer", "Test Shop"])
+        #expect(PlaceStore.removeUnused(in: f.household, context: f.context) == 2)
+        #expect(PlaceStore.all(in: f.household, context: f.context).isEmpty)
+    }
+
+    @Test func importsRevolutWithLabeledAccounts() throws {
+        let f = Fixture()
+        func account(_ name: String, _ kind: AccountKind, names: [String] = []) -> Account {
+            let account = Account(context: f.context)
+            account.name = name
+            account.kind = kind
+            account.household = f.household
+            account.importNameList = names
+            return account
+        }
+        let main = account("Revolut", .current)
+        let pot = account("Revolut Savings", .savings, names: ["Rainy Day Pot"])
+        let other = account("Other bank", .current, names: ["Robin Example"])
+        try f.context.save()
+        #expect(other.importNameList == ["Robin Example"])
+        #expect(RevolutImport.labeledNames(f.household)[Revolut.nameKey("rainy day pot")] == RevolutImport.key(pot))
+
+        let csv = """
+        Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance
+        Transfer,Current,2026-03-01 05:10:49,2026-03-01 05:10:50,From Rainy Day Pot,500.00,0.00,EUR,COMPLETED,520.00
+        Transfer,Current,2026-03-02 09:00:00,2026-03-02 09:00:01,Transfer to Robin Example,-300.00,0.00,EUR,COMPLETED,220.00
+        Card Payment,Current,2026-03-03 12:00:00,2026-03-04 08:00:00,Bakery,-4.50,0.00,EUR,COMPLETED,215.50
+        Interest,Savings,2026-03-11 04:36:57,2026-03-11 04:36:57,Net Interest Paid to 'Rainy Day Pot' for Mar 11 2026,0.46,0.00,EUR,COMPLETED,1250.46
+        """
+        let table = try #require(CSVTable.parse(csv))
+        let rows = Revolut.parse(table).rows
+        let items = Revolut.plan(rows, accountForProduct: ["Current": RevolutImport.key(main), "Savings": RevolutImport.key(pot)],
+                                 accountForName: RevolutImport.labeledNames(f.household))
+        #expect(RevolutImport.importItems(items, household: f.household, context: f.context) == 4)
+
+        let transfers = try f.context.fetch(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")).filter { $0.kind == .transfer }
+        #expect(transfers.count == 2)
+        #expect(transfers.contains { $0.account == pot && $0.toAccount == main && $0.base == 500 })
+        #expect(transfers.contains { $0.account == main && $0.toAccount == other && $0.base == 300 })
+        let interest = try f.context.fetch(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")).first { $0.account == pot && $0.kind == .income }
+        #expect(interest?.category?.displayName == "Interest & dividends")
+
+        // Importing the same file again finds every row.
+        let imported = RevolutImport.importedRowIDs(f.household, context: f.context)
+        let again = items.filter { !$0.rowIDs.contains(where: imported.contains) }
+        #expect(again.isEmpty)
+        #expect(RevolutImport.hasMatchingTransfer(items.first { $0.kind == .transfer }!, household: f.household, context: f.context))
+    }
+
+    @Test func readsExpiryFromProfile() throws {
+        let plist = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0"><dict><key>ExpirationDate</key><date>2026-12-06T13:18:00Z</date><key>Name</key><string>Test</string></dict></plist>
+        """
+        var data = Data([0x30, 0x82, 0x01, 0x02, 0x06, 0x09])
+        data.append(Data(plist.utf8))
+        data.append(Data([0xA0, 0x82, 0x00]))
+        let date = try #require(AppExpiry.expiration(inProfile: data))
+        #expect(date == ISO8601DateFormatter().date(from: "2026-12-06T13:18:00Z"))
+        #expect(AppExpiry.expiration(inProfile: Data("not a profile".utf8)) == nil)
+
+        let reminders = AppExpiry.reminderTimes(for: date, now: date.addingTimeInterval(-3 * 86_400))
+        #expect(reminders.map(\.date) == [date.addingTimeInterval(-86_400), date.addingTimeInterval(-3 * 3_600)])
+        #expect(AppExpiry.reminderTimes(for: date, now: date.addingTimeInterval(-3_600)).isEmpty)
+    }
+}

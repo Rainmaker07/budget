@@ -1,0 +1,98 @@
+import CoreData
+import SwiftUI
+import TideKit
+
+/// Changes category, account, who paid or country for many transactions at
+/// once. Anything left on "Keep" stays as it is.
+struct BulkEditView: View {
+    let entries: [LedgerEntry]
+    var onDone: () -> Void
+
+    @Environment(AppModel.self) private var model
+    @Environment(\.managedObjectContext) private var context
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var category: BudgetCategory?
+    @State private var account: Account?
+    @State private var payer: Member?
+    @State private var country: String?
+    @State private var choosingCountry = false
+
+    var body: some View {
+        let kinds = Set(entries.map(\.kind))
+        let categoryKinds = kinds.flatMap(\.categoryKinds)
+        NavigationStack {
+            TideForm {
+                Section {
+                    Picker("Category", selection: $category) {
+                        Text("Keep").tag(BudgetCategory?.none)
+                        ForEach(model.household.pickableCategories(Array(Set(categoryKinds)).sorted { $0.rawValue < $1.rawValue }),
+                                id: \.objectID) { option in
+                            Text(option.path).tag(Optional(option))
+                        }
+                    }
+                    Picker("Account", selection: $account) {
+                        Text("Keep").tag(Account?.none)
+                        ForEach(model.household.accountList, id: \.objectID) { option in
+                            Text(option.shortLabel).tag(Optional(option))
+                        }
+                    }
+                    Picker("Paid by", selection: $payer) {
+                        Text("Keep").tag(Member?.none)
+                        ForEach(model.household.memberList, id: \.objectID) { member in
+                            Text(member.displayName).tag(Optional(member))
+                        }
+                    }
+                    Button {
+                        choosingCountry = true
+                    } label: {
+                        LabeledContent("Country", value: country.map { "\(Country.flag($0)) \(Country.name($0))" } ?? "Keep")
+                    }
+                    .buttonStyle(.plain)
+                    if country != nil {
+                        Button("Keep country", role: .destructive) { country = nil }
+                    }
+                } footer: {
+                    Text(kinds.count > 1
+                         ? "A category only applies to transactions of a matching type (expense or income). Split transactions keep their split."
+                         : "Split transactions keep their split categories.")
+                }
+            }
+            .navigationTitle(entries.count == 1 ? "Edit 1 transaction" : "Edit \(entries.count) transactions")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", systemImage: "checkmark") {
+                        BulkEdit.apply(to: entries, category: category, account: account, payer: payer, country: country)
+                        try? context.save()
+                        model.refresh()
+                        onDone()
+                        dismiss()
+                    }
+                    .disabled(category == nil && account == nil && payer == nil && country == nil)
+                }
+            }
+            .sheet(isPresented: $choosingCountry) {
+                CountryPicker(selection: Binding(get: { country ?? model.household.home }, set: { country = $0 }),
+                              home: model.household.home)
+            }
+        }
+    }
+}
+
+enum BulkEdit {
+    /// Applies the chosen changes; nil means keep.
+    static func apply(to entries: [LedgerEntry], category: BudgetCategory?, account: Account?, payer: Member?, country: String?) {
+        for entry in entries {
+            if let category, !entry.isSplit, entry.kind.categoryKinds.contains(category.kind) {
+                entry.category = category
+            }
+            if let account, entry.toAccount != account { entry.account = account }
+            if let payer { entry.payer = payer }
+            if let country { entry.countryCode = country }
+        }
+    }
+}

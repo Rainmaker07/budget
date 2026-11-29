@@ -223,6 +223,24 @@ final class Account: TideObject {
 
     var ownerLabel: String { owner?.displayName ?? "Joint" }
 
+    /// Names this account goes by in bank exports, one per line or comma
+    /// (e.g. "F" for transfers to yourself, "Instant Access Savings").
+    @NSManaged var importNames: String?
+
+    var importNameList: [String] {
+        get {
+            (importNames ?? "").split(whereSeparator: { $0 == "," || $0 == "\n" })
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+        }
+        set {
+            var seen = Set<String>()
+            let unique = newValue.map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+            importNames = unique.isEmpty ? nil : unique.joined(separator: ", ")
+        }
+    }
+
     var displayName: String { name ?? "Account" }
     var kind: AccountKind {
         get { AccountKind(rawValue: kindRaw ?? "") ?? .current }

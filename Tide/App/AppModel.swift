@@ -18,6 +18,8 @@ final class AppModel {
     var selectedTab: AppTab = LaunchOptions.initialTab
     /// Whether a tab's content is scrolling (shrinks the Add pill).
     var isScrolling = false
+    /// Activity is selecting transactions (the Add pill makes room).
+    var isSelecting = false
 
     @ObservationIgnored private var observer: NSObjectProtocol?
 
@@ -61,6 +63,7 @@ final class AppModel {
         Task {
             await ExchangeRateService.shared.refreshIfNeeded()
             await MarketData.shared.refresh(household, context: context)
+            await AppExpiry.scheduleReminders()
             LogoService.processExisting(household, context: context)
             await LogoService.fillMissing(household, context: context)
         }
