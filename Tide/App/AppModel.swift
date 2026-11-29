@@ -11,16 +11,24 @@ final class AppModel {
     let context: NSManagedObjectContext
     private(set) var household: Household
     private(set) var snapshot: MonthSnapshot
+    /// Changing the month updates the title at once; the numbers follow
+    /// right after (cached history makes that quick).
     var month: MonthKey {
-        didSet { refresh() }
+        didSet { if month != oldValue { scheduleRefresh() } }
     }
+    /// Goes up after each burst of data changes; screens that cache their
+    /// own calculations recompute when it changes.
+    private(set) var dataVersion = 0
     /// The selected tab, so screens can send you elsewhere (e.g. Home → Plan).
     var selectedTab: AppTab = LaunchOptions.initialTab
-    /// Whether a tab's content is scrolling (shrinks the Add pill).
     /// The Quick Add sheet is open.
     var showsQuickAdd = false
 
     @ObservationIgnored private var observer: NSObjectProtocol?
+    @ObservationIgnored private var refreshPending = false
+    @ObservationIgnored private var dataChanged = false
+    /// Roll-over and Every Euro history per month, until the data changes.
+    @ObservationIgnored let history: MonthSnapshot.HistoryCache
 
     init(context: NSManagedObjectContext) {
         self.context = context
@@ -30,12 +38,14 @@ final class AppModel {
         let month = MonthKey(date: .now)
         self.household = household
         self.month = month
-        self.snapshot = MonthSnapshot.build(for: month, household: household, context: context)
+        let history = MonthSnapshot.HistoryCache()
+        self.history = history
+        self.snapshot = MonthSnapshot.build(for: month, household: household, context: context, history: history)
 
         observer = NotificationCenter.default.addObserver(
             forName: .NSManagedObjectContextObjectsDidChange, object: context, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
+            MainActor.assumeIsolated { self?.scheduleRefresh(dataChanged: true) }
         }
     }
 
@@ -75,8 +85,29 @@ final class AppModel {
         refresh()
     }
 
+    /// Rebuilds the month now.
     func refresh() {
-        snapshot = MonthSnapshot.build(for: month, household: household, context: context)
+        refreshPending = false
+        if dataChanged {
+            dataChanged = false
+            history.clear()
+            dataVersion += 1
+        }
+        snapshot = MonthSnapshot.build(for: month, household: household, context: context, history: history)
+    }
+
+    /// Many changes in a row (an import, a bulk edit, typing) cause one
+    /// rebuild, just after they're done.
+    func scheduleRefresh(dataChanged changed: Bool = false) {
+        if changed { dataChanged = true }
+        guard !refreshPending else { return }
+        refreshPending = true
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.refreshPending else { return }
+                self.refresh()
+            }
+        }
     }
 
     func money(_ amount: Decimal) -> Money {

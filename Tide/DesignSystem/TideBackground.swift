@@ -1,41 +1,25 @@
 import SwiftUI
 import TideKit
 
-/// The slowly drifting gradient behind every screen. Its colors follow the
-/// month's mood: blue-teal when calm, amber when spending runs ahead of the
-/// month, coral when over budget. Liquid Glass refracts it.
+/// The gradient behind every screen. Its colors follow the month's mood:
+/// blue-teal when calm, amber when spending runs ahead of the month, coral
+/// when over budget. Liquid Glass refracts it. It's still on purpose: an
+/// animated background makes every glass element redraw constantly.
 struct TideBackground: View {
     var health: BudgetHealth
 
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let points: [SIMD2<Float>] = [
+        SIMD2(0, 0), SIMD2(0.56, 0), SIMD2(1, 0),
+        SIMD2(0, 0.5), SIMD2(0.6, 0.55), SIMD2(1, 0.48),
+        SIMD2(0, 1), SIMD2(0.45, 1), SIMD2(1, 1),
+    ]
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { timeline in
-            let time = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
-            MeshGradient(
-                width: 3,
-                height: 3,
-                points: points(at: time),
-                colors: colors
-            )
-        }
-        .animation(.easeInOut(duration: 1.2), value: health)
-        .ignoresSafeArea()
-    }
-
-    private func points(at time: TimeInterval) -> [SIMD2<Float>] {
-        let t = Float(time.truncatingRemainder(dividingBy: 3600))
-        let drift = { (speed: Float, phase: Float, amount: Float) -> Float in
-            sin(t * speed + phase) * amount
-        }
-        func p(_ x: Float, _ y: Float) -> SIMD2<Float> { SIMD2<Float>(x, y) }
-        let top = p(0.5 + drift(0.11, 0, 0.12), 0)
-        let left = p(0, 0.45 + drift(0.09, 1, 0.1))
-        let center = p(0.5 + drift(0.13, 2, 0.18), 0.5 + drift(0.07, 3, 0.15))
-        let right = p(1, 0.55 + drift(0.1, 4, 0.1))
-        let bottom = p(0.5 + drift(0.08, 5, 0.12), 1)
-        return [p(0, 0), top, p(1, 0), left, center, right, p(0, 1), bottom, p(1, 1)]
+        MeshGradient(width: 3, height: 3, points: Self.points, colors: colors)
+            .animation(.easeInOut(duration: 1.2), value: health)
+            .ignoresSafeArea()
     }
 
     private var colors: [Color] {

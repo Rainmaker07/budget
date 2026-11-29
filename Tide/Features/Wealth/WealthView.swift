@@ -9,20 +9,36 @@ struct WealthView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
 
-    // Observing these keeps balances fresh when anything changes.
-    @FetchRequest(sortDescriptors: [SortDescriptor(\Account.sortOrder)]) private var accounts: FetchedResults<Account>
-    @FetchRequest(sortDescriptors: []) private var entries: FetchedResults<LedgerEntry>
-    @FetchRequest(sortDescriptors: []) private var snapshots: FetchedResults<BalanceSnapshot>
+    /// Net worth, its history and savings rates are worked out once per data
+    /// change (`model.dataVersion`), not on every redraw.
+    @State private var figures: Figures?
+
+    private struct Figures {
+        var version: Int
+        var worth: AccountStore.NetWorth
+        var history: [(month: MonthKey, worth: AccountStore.NetWorth)]
+        var pending: [Account]
+        var rates: [(month: MonthKey, income: Decimal, expenses: Decimal, rate: Double?)]
+    }
+
+    private func loadFigures() -> Figures {
+        let household = model.household
+        return Figures(version: model.dataVersion,
+                       worth: AccountStore.netWorth(household),
+                       history: AccountStore.netWorthHistory(household),
+                       pending: AccountStore.pendingCheckIns(household),
+                       rates: AccountStore.savingsRates(household, context: context, months: 6))
+    }
 
     @State private var editing: AccountEditorView.Target?
     @State private var checkingIn = false
     @State private var path = NavigationPath()
 
     var body: some View {
-        let household = model.household
-        let worth = AccountStore.netWorth(household)
-        let history = AccountStore.netWorthHistory(household)
-        let pending = AccountStore.pendingCheckIns(household)
+        let data = figures ?? Figures(version: -1, worth: .init(assets: 0, debts: 0), history: [], pending: [], rates: [])
+        let worth = data.worth
+        let history = data.history
+        let pending = data.pending
 
         NavigationStack(path: $path) {
             ScrollView {
@@ -67,9 +83,9 @@ struct WealthView: View {
                     .buttonStyle(.glass)
                     .controlSize(.large)
 
-                    SavingsRateCard(rates: AccountStore.savingsRates(household, context: context, months: 6))
+                    SavingsRateCard(rates: data.rates)
 
-                    if !AccountStore.debts(household).isEmpty {
+                    if !AccountStore.debts(model.household).isEmpty {
                         NavigationLink {
                             DebtPlannerView()
                         } label: {
@@ -95,6 +111,9 @@ struct WealthView: View {
             .defaultScrollAnchor(LaunchOptions.scrollsToBottom ? .bottom : .top)
             .tideBackground(model.snapshot.summary.health)
             .navigationTitle("Wealth")
+            .task(id: model.dataVersion) {
+                if figures?.version != model.dataVersion { figures = loadFigures() }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Add account", systemImage: "plus") { editing = .new }
@@ -126,7 +145,7 @@ struct WealthView: View {
     }
 
     private var groups: [Group] {
-        _ = accounts.count + entries.count + snapshots.count
+        _ = model.dataVersion
         let visible = model.household.accountList
         let order = ["Everyday", "Credit cards", "Savings", "Investments", "Loans"]
         return order.compactMap { title in

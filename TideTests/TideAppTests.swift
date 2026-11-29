@@ -947,3 +947,51 @@ struct BulkAndRevolutTests {
         #expect(AppExpiry.reminderTimes(for: date, now: date.addingTimeInterval(-3_600)).isEmpty)
     }
 }
+
+@Suite("0.4.4: cached history")
+@MainActor
+struct CachedHistoryTests {
+    let month = MonthKey(date: .now)
+
+    @Test func cachedHistoryMatchesFreshAndClears() {
+        let f = Fixture()
+        f.household.budgetMode = .everyDollar
+        let dining = f.category("Restaurants")
+        f.entry(3000, category: "Salary", kind: .income, date: month.previous.firstDay().addingTimeInterval(3600))
+        BudgetStore.setBudget(150, rollsOver: true, for: dining, month: month.previous, context: f.context)
+        BudgetStore.setBudget(150, rollsOver: true, for: dining, month: month, context: f.context)
+        f.entry(100, category: "Restaurants", date: month.previous.firstDay().addingTimeInterval(86_400 * 3))
+
+        let cache = MonthSnapshot.HistoryCache()
+        let fresh = MonthSnapshot.build(for: month, household: f.household, context: f.context)
+        let first = MonthSnapshot.build(for: month, household: f.household, context: f.context, history: cache)
+        let cached = MonthSnapshot.build(for: month, household: f.household, context: f.context, history: cache)
+        #expect(cache.carryovers[month] != nil)
+        #expect(cache.unassigned[month] != nil)
+        for snapshot in [first, cached] {
+            #expect(snapshot.lines[dining.objectID]?.carryover == fresh.lines[dining.objectID]?.carryover)
+            #expect(snapshot.summary.headline == fresh.summary.headline)
+        }
+        #expect(fresh.lines[dining.objectID]?.carryover == 50)
+
+        cache.clear()
+        #expect(cache.carryovers.isEmpty && cache.unassigned.isEmpty)
+    }
+
+    @Test func modelRebuildsOnceAfterABurstOfChanges() async {
+        let f = Fixture()
+        let model = AppModel(context: f.context)
+        let version = model.dataVersion
+        for amount in [10, 20, 30] as [Decimal] {
+            f.entry(amount, category: "Groceries")
+        }
+        await Task.yield()
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(model.dataVersion > version)
+        #expect(model.snapshot.summary.expenseSpent == 60)
+
+        model.month = month.previous
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(model.snapshot.month == month.previous)
+    }
+}

@@ -27,9 +27,20 @@ struct MonthSnapshot {
     /// How many months back carry-over is followed.
     static let rolloverHistory = 12
 
+    /// History that only depends on earlier months, kept until data changes.
+    @MainActor
+    final class HistoryCache {
+        var carryovers: [MonthKey: [NSManagedObjectID: Decimal]] = [:]
+        var unassigned: [MonthKey: Decimal] = [:]
+        func clear() {
+            carryovers.removeAll()
+            unassigned.removeAll()
+        }
+    }
+
     @MainActor
     static func build(for month: MonthKey, household: Household, context: NSManagedObjectContext,
-                      now: Date = .now, calendar: Calendar = .current) -> MonthSnapshot {
+                      now: Date = .now, calendar: Calendar = .current, history: HistoryCache? = nil) -> MonthSnapshot {
         let range = month.interval(calendar: calendar)
 
         let entryRequest = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
@@ -59,7 +70,13 @@ struct MonthSnapshot {
             }
         }
 
-        let carryover = carryovers(into: month, household: household, context: context)
+        let carryover: [NSManagedObjectID: Decimal]
+        if let cached = history?.carryovers[month] {
+            carryover = cached
+        } else {
+            carryover = carryovers(into: month, household: household, context: context)
+            history?.carryovers[month] = carryover
+        }
 
         var lines: [NSManagedObjectID: CategoryBudgetLine] = [:]
         for category in household.categoryList where category.kind != .income {
@@ -94,7 +111,12 @@ struct MonthSnapshot {
             mode: household.budgetMode,
             lines: (expenseTops + transferTops).map(\.line),
             incomeReceived: income,
-            unassignedCarryIn: unassignedCarryIn(before: month, household: household, context: context),
+            unassignedCarryIn: {
+                if let cached = history?.unassigned[month] { return cached }
+                let value = unassignedCarryIn(before: month, household: household, context: context)
+                history?.unassigned[month] = value
+                return value
+            }(),
             upcomingBills: upcoming,
             monthProgress: month.progress(at: now, calendar: calendar),
             daysRemaining: month.daysRemaining(from: now, calendar: calendar)

@@ -86,9 +86,13 @@ struct ComparisonCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
     @State private var showsDetail = false
+    /// Worked out once per month and data change, not on every redraw.
+    @State private var cached: (key: String, result: ComparisonStore.Result)?
+
+    private var cacheKey: String { "\(model.month.id)|\(model.dataVersion)" }
 
     var body: some View {
-        let result = ComparisonStore.compare(model.month, with: .lastMonth, household: model.household, context: context)
+        let result = cached?.result ?? ComparisonStore.Result(current: [], baseline: [], day: 1, baselineLabel: "")
         Button {
             showsDetail = true
         } label: {
@@ -106,6 +110,9 @@ struct ComparisonCard: View {
             }
         }
         .buttonStyle(.plain)
+        .task(id: cacheKey) {
+            cached = (cacheKey, ComparisonStore.compare(model.month, with: .lastMonth, household: model.household, context: context))
+        }
         .sheet(isPresented: $showsDetail) {
             ComparisonDetailView()
         }

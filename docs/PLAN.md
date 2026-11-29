@@ -115,6 +115,10 @@ Tapping a transaction in Activity opens it again.
 Add button at the top left of Home and Activity (no floating pill), quicker
 response to touches, lighter Activity and Reports.
 
+### ✅ v0.4.4 — Smoother
+Still background, quicker month switching (cached history), one update per
+burst of changes, Wealth and Home comparison cached.
+
 ### v0.5 — Apple extras
 Widgets (may need a paid developer account for the shared data container;
 checked before starting), Live Activity, Control Center, Siri / Shortcuts,

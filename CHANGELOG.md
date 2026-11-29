@@ -3,6 +3,25 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.4.4 — Smoother
+
+### Changed
+- **The background is still.** Its colors still follow the month's mood,
+  but it no longer drifts: the animation made every glass element redraw
+  30 times a second.
+- **Switching months is quicker**: the new month shows at once, and
+  roll-over and Every Euro history are remembered per month until your data
+  changes.
+- **Bursts of changes** (imports, bulk edits, typing) cause one update
+  instead of one per change.
+- **Wealth** (net worth, its history, savings rate) and the **Home
+  comparison card** are worked out once per data change, not on every
+  redraw.
+
+### Under the hood
+- New tests: cached month history matches a fresh calculation; many
+  changes in a row cause one rebuild.
+
 ## 0.4.3 — Faster, Add moves to the top
 
 ### Changed
