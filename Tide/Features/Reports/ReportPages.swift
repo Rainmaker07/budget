@@ -655,7 +655,7 @@ struct SavingsTrendsView: View {
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                     }
                     .chartYAxis {
-                        AxisMarks(format: .percent.precision(.fractionLength(0)))
+                        AxisMarks(format: FloatingPointFormatStyle<Double>.Percent().precision(.fractionLength(0)))
                     }
                     .frame(height: 150)
                     Text("Share of income not spent. The dashed line marks 20 %.")
