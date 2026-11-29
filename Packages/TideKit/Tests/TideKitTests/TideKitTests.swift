@@ -719,8 +719,13 @@ import Testing
                                            after: jan.next.next, months: 2)
         #expect(forecast.count == 2)
         #expect(forecast[0].income == 3100) // 3000 scheduled + 100 average other income
-        #expect(forecast[0].spending == 2400) // 1100 + 1300 average other spending
+        #expect(forecast[0].spending == 2300) // 1100 + 1200 average other spending (above a typical 1100 of bills)
         #expect(forecast[1].income == 100)
+
+        // Recurring items entered by hand (not linked) aren't counted twice.
+        let unlinked = ReportMath.forecast(history: history, historyRecurring: [:], scheduled: scheduled,
+                                           after: jan.next.next, months: 1)
+        #expect(unlinked[0].income == 3100)
         let allForecast = forecast.allSatisfy(\.isForecast)
         #expect(allForecast)
     }
@@ -753,6 +758,9 @@ import Testing
         let salaryToHome = layout.links.first { $0.from == "Salary" && $0.to == "Home" }
         #expect(salaryToHome?.amount == 1500)
         #expect(abs(layout.sources[0].height - 300) < 1e-6)
+        let roomy = ReportMath.flow(sources: [("Salary", 3000)], targets: [("Big", 2990), ("Tiny", 10)], height: 200, gap: 0, minNode: 20)
+        #expect((roomy.targets.last?.height ?? 0) >= 20)
+        #expect(abs((roomy.links.last?.toThickness ?? 0) - (roomy.targets.last?.height ?? 0)) < 1e-6)
     }
 
     @Test func insights() {

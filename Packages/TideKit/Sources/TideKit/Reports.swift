@@ -84,12 +84,22 @@ public enum ReportMath {
                                 after last: MonthKey, months: Int) -> [FlowMonth] {
         let recent = history.filter { !$0.isForecast && $0.month <= last }.suffix(3)
         let count = Decimal(max(recent.count, 1))
-        let otherIncome = recent.reduce(Decimal(0)) { total, month in
-            total + max(0, month.income - (historyRecurring[month.month]?.income ?? 0))
-        } / count
-        let otherSpending = recent.reduce(Decimal(0)) { total, month in
-            total + max(0, month.spending - (historyRecurring[month.month]?.spending ?? 0))
-        } / count
+        // The recurring part of a past month: what recurring items actually
+        // posted, or (if they were entered by hand) what's scheduled in a
+        // typical month — whichever is larger, so salaries aren't counted twice.
+        let scheduledMonths = Decimal(max(scheduled.count, 1))
+        let typicalIncome = scheduled.values.reduce(Decimal(0)) { $0 + $1.income } / scheduledMonths
+        let typicalSpending = scheduled.values.reduce(Decimal(0)) { $0 + $1.spending } / scheduledMonths
+        var otherIncome: Decimal = 0
+        var otherSpending: Decimal = 0
+        for month in recent {
+            let recurringIncome = max(historyRecurring[month.month]?.income ?? 0, typicalIncome)
+            let recurringSpending = max(historyRecurring[month.month]?.spending ?? 0, typicalSpending)
+            otherIncome += max(0, month.income - recurringIncome)
+            otherSpending += max(0, month.spending - recurringSpending)
+        }
+        otherIncome /= count
+        otherSpending /= count
         return (1...max(months, 1)).map { offset in
             let month = last.adding(months: offset)
             let due = scheduled[month] ?? (0, 0)
@@ -158,7 +168,9 @@ public enum ReportMath {
         /// Where the band leaves the source and arrives at the target, and its thickness.
         public var fromY: Double
         public var toY: Double
+        /// Thickness where the band leaves the source, and where it arrives.
         public var thickness: Double
+        public var toThickness: Double
     }
 
     public struct FlowLayout: Hashable, Sendable {
@@ -171,7 +183,7 @@ public enum ReportMath {
     /// proportion to the target's share. Both columns are scaled to the larger
     /// total, so a gap shows money that wasn't spent (or was overspent).
     public static func flow(sources: [(String, Decimal)], targets: [(String, Decimal)],
-                            height: Double, gap: Double = 6) -> FlowLayout {
+                            height: Double, gap: Double = 6, minNode: Double = 0) -> FlowLayout {
         let src = sources.filter { $0.1 > 0 }
         let dst = targets.filter { $0.1 > 0 }
         let srcTotal = src.reduce(Decimal(0)) { $0 + $1.1 }
@@ -179,13 +191,15 @@ public enum ReportMath {
         let total = max(srcTotal, dstTotal)
         guard total > 0 else { return FlowLayout(sources: [], targets: [], links: []) }
         let maxCount = max(src.count, dst.count)
-        let usable = max(height - gap * Double(max(maxCount - 1, 0)), 1)
+        // Every node gets at least `minNode` (room for its label); the rest of
+        // the height is shared in proportion to the amounts.
+        let usable = max(height - gap * Double(max(maxCount - 1, 0)) - minNode * Double(maxCount), 1)
         let scale = usable / total.doubleValue
 
         func column(_ items: [(String, Decimal)]) -> [FlowNode] {
             var y = 0.0
             return items.map { item in
-                let h = max(item.1.doubleValue * scale, 1)
+                let h = max(minNode + item.1.doubleValue * scale, 1)
                 defer { y += h + gap }
                 return FlowNode(key: item.0, amount: item.1, y: y, height: h)
             }
@@ -201,13 +215,17 @@ public enum ReportMath {
             let sourceShare = source.amount / srcTotal
             for target in right {
                 let amount = (flowing * sourceShare * (target.amount / dstTotal)).rounded(scale: 2)
-                let thickness = amount.doubleValue * scale
-                guard thickness > 0 else { continue }
+                guard amount > 0 else { continue }
+                // Bands fill their share of each node, so they can be thicker
+                // at one end when a node has its minimum height.
+                let fromThickness = source.height * (amount / source.amount).doubleValue
+                let received = flowing * (target.amount / dstTotal)
+                let toThickness = target.height * (amount / received).doubleValue
                 links.append(FlowLink(from: source.key, to: target.key, amount: amount,
                                       fromY: source.y + sourceOffset, toY: target.y + (targetOffset[target.key] ?? 0),
-                                      thickness: thickness))
-                sourceOffset += thickness
-                targetOffset[target.key, default: 0] += thickness
+                                      thickness: fromThickness, toThickness: toThickness))
+                sourceOffset += fromThickness
+                targetOffset[target.key, default: 0] += toThickness
             }
         }
         return FlowLayout(sources: left, targets: right, links: links)

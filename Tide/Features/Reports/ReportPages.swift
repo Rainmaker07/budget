@@ -152,7 +152,7 @@ struct FlowReportView: View {
                             .frame(maxWidth: .infinity, minHeight: 160)
                     } else {
                         FlowChart(sources: flow.sources, targets: flow.targets, currency: model.currency)
-                            .frame(height: max(260, CGFloat(max(flow.sources.count, flow.targets.count)) * 46))
+                            .frame(height: max(280, CGFloat(max(flow.sources.count, flow.targets.count)) * 40))
                     }
                 }
             }
@@ -184,7 +184,7 @@ struct FlowChart: View {
             let labelWidth = min(110, proxy.size.width * 0.3)
             let height = proxy.size.height
             let layout = ReportMath.flow(sources: sources.map { ($0.key, $0.amount) },
-                                         targets: targets.map { ($0.key, $0.amount) }, height: height, gap: 8)
+                                         targets: targets.map { ($0.key, $0.amount) }, height: height, gap: 6, minNode: 26)
             let leftX = labelWidth
             let rightX = proxy.size.width - labelWidth - nodeWidth
             let colors = Dictionary((sources + targets).map { ($0.key, $0.color) }, uniquingKeysWith: { first, _ in first })
@@ -199,9 +199,9 @@ struct FlowChart: View {
                         path.move(to: CGPoint(x: x0, y: link.fromY))
                         path.addCurve(to: CGPoint(x: x1, y: link.toY),
                                       control1: CGPoint(x: mid, y: link.fromY), control2: CGPoint(x: mid, y: link.toY))
-                        path.addLine(to: CGPoint(x: x1, y: link.toY + link.thickness))
+                        path.addLine(to: CGPoint(x: x1, y: link.toY + link.toThickness))
                         path.addCurve(to: CGPoint(x: x0, y: link.fromY + link.thickness),
-                                      control1: CGPoint(x: mid, y: link.toY + link.thickness),
+                                      control1: CGPoint(x: mid, y: link.toY + link.toThickness),
                                       control2: CGPoint(x: mid, y: link.fromY + link.thickness))
                         path.closeSubpath()
                         context.fill(path, with: .color((colors[link.to] ?? .gray).opacity(0.28)))

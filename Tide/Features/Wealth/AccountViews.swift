@@ -238,6 +238,7 @@ struct AccountDetailView: View {
         let balance = AccountStore.balance(of: account)
         let history = AccountStore.balanceHistory(account)
         let entries = AccountStore.entries(for: account)
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(spacing: 8) {
@@ -307,8 +308,15 @@ struct AccountDetailView: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 32)
+            Color.clear.frame(height: 1).id("bottom")
         }
-        .defaultScrollAnchor(LaunchOptions.scrollsToBottom ? .bottom : .top)
+        .task {
+            // Screenshots: show the end of the page (e.g. sold positions).
+            guard LaunchOptions.scrollsToBottom else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            proxy.scrollTo("bottom", anchor: .bottom)
+        }
+        }
         .tideBackground(model.snapshot.summary.health)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
