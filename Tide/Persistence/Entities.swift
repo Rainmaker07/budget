@@ -453,8 +453,10 @@ extension LedgerEntry {
         kind != .transfer && (holding != nil || account?.balanceAccount.kind == .investment)
     }
 
+    /// Written so a missing account or parent never makes the comparison
+    /// unknown (which would hide the entry).
     static let notInvestmentInternal = NSPredicate(
-        format: "NOT (kindRaw != %@ AND (holding != nil OR account.kindRaw == %@ OR account.parentAccount.kindRaw == %@))",
+        format: "kindRaw == %@ OR (holding == nil AND (account == nil OR (account.kindRaw != %@ AND (account.parentAccount == nil OR account.parentAccount.kindRaw != %@))))",
         EntryKind.transfer.rawValue, AccountKind.investment.rawValue, AccountKind.investment.rawValue)
 
     /// `predicate` limited to entries that show outside investment accounts.
