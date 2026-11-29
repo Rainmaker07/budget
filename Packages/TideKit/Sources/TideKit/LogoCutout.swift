@@ -49,21 +49,31 @@ public enum LogoCutout {
 
         // The most common edge color (bucketed), then check how many edges match it.
         var buckets: [Int: Int] = [:]
+        func bucket(_ i: Int) -> Int {
+            let r: Int = Int(pixels[i]) / 16
+            let g: Int = Int(pixels[i + 1]) / 16
+            let b: Int = Int(pixels[i + 2]) / 16
+            return (r << 8) | (g << 4) | b
+        }
         for i in edge where pixels[i + 3] > 200 {
-            let key = (Int(pixels[i]) / 16) << 8 | (Int(pixels[i + 1]) / 16) << 4 | (Int(pixels[i + 2]) / 16)
-            buckets[key, default: 0] += 1
+            buckets[bucket(i), default: 0] += 1
         }
         guard let top = buckets.max(by: { $0.value < $1.value })?.key else {
             return Result(outcome: .notApplicable, pixels: pixels, isDark: false)
         }
-        let members = edge.filter { i in
-            pixels[i + 3] > 200
-                && ((Int(pixels[i]) / 16) << 8 | (Int(pixels[i + 1]) / 16) << 4 | (Int(pixels[i + 2]) / 16)) == top
+        let members: [Int] = edge.filter { pixels[$0 + 3] > 200 && bucket($0) == top }
+        var background: [Int] = [0, 0, 0]
+        for channel in 0..<3 {
+            var sum = 0
+            for i in members { sum += Int(pixels[i + channel]) }
+            background[channel] = sum / max(members.count, 1)
         }
-        let background = (0..<3).map { channel in members.reduce(0) { $0 + Int(pixels[$1 + channel]) } / max(members.count, 1) }
 
         func distance(_ i: Int) -> Int {
-            max(abs(Int(pixels[i]) - background[0]), abs(Int(pixels[i + 1]) - background[1]), abs(Int(pixels[i + 2]) - background[2]))
+            let r: Int = abs(Int(pixels[i]) - background[0])
+            let g: Int = abs(Int(pixels[i + 1]) - background[1])
+            let b: Int = abs(Int(pixels[i + 2]) - background[2])
+            return max(r, max(g, b))
         }
 
         let matching = edge.filter { distance($0) <= tolerance }.count
@@ -78,14 +88,22 @@ public enum LogoCutout {
             let p = i / 4
             if !cleared[p] { cleared[p] = true; stack.append(p) }
         }
+        /// The pixel indexes left, right, above and below `p` that are inside the image.
+        func neighbors(_ p: Int) -> [Int] {
+            let x: Int = p % width
+            let y: Int = p / width
+            var result: [Int] = []
+            if x > 0 { result.append(p - 1) }
+            if x < width - 1 { result.append(p + 1) }
+            if y > 0 { result.append(p - width) }
+            if y < height - 1 { result.append(p + width) }
+            return result
+        }
+
         while let p = stack.popLast() {
-            let x = p % width, y = p / width
-            for (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] where nx >= 0 && ny >= 0 && nx < width && ny < height {
-                let n = ny * width + nx
-                if !cleared[n] && distance(n * 4) <= tolerance {
-                    cleared[n] = true
-                    stack.append(n)
-                }
+            for n in neighbors(p) where !cleared[n] && distance(n * 4) <= tolerance {
+                cleared[n] = true
+                stack.append(n)
             }
         }
 
@@ -101,21 +119,21 @@ public enum LogoCutout {
                 pixels[i] = 0; pixels[i + 1] = 0; pixels[i + 2] = 0; pixels[i + 3] = 0
                 continue
             }
-            let x = p % width, y = p / width
-            let touches = [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)].contains { nx, ny in
-                nx >= 0 && ny >= 0 && nx < width && ny < height && cleared[ny * width + nx]
-            }
+            let touches: Bool = neighbors(p).contains { cleared[$0] }
             guard touches else { continue }
-            let d = distance(i)
-            let fade = min(1.0, Double(max(0, d - tolerance)) / Double(tolerance * 3))
-            let alpha = Double(pixels[i + 3]) / 255 * max(fade, 0.35)
+            let d: Int = distance(i)
+            let excess: Double = Double(max(0, d - tolerance))
+            let fade: Double = min(1.0, excess / Double(tolerance * 3))
+            let alpha: Double = Double(pixels[i + 3]) / 255.0 * max(fade, 0.35)
             // Remove the background's share from the color, then premultiply.
             for c in 0..<3 {
-                let mixed = Double(pixels[i + c])
-                let original = fade > 0 ? (mixed - Double(background[c]) * (1 - fade)) / fade : mixed
-                pixels[i + c] = UInt8(max(0, min(255, original * alpha)))
+                let mixed: Double = Double(pixels[i + c])
+                let share: Double = Double(background[c]) * (1.0 - fade)
+                let original: Double = fade > 0 ? (mixed - share) / fade : mixed
+                let value: Double = max(0.0, min(255.0, original * alpha))
+                pixels[i + c] = UInt8(value)
             }
-            pixels[i + 3] = UInt8(max(0, min(255, alpha * 255)))
+            pixels[i + 3] = UInt8(max(0.0, min(255.0, alpha * 255.0)))
         }
 
         return Result(outcome: .removed, pixels: pixels, isDark: darkness(pixels, count: count))
@@ -129,8 +147,11 @@ public enum LogoCutout {
             let a = Double(pixels[i + 3]) / 255
             guard a > 0.1 else { continue }
             // Un-premultiply for luminance.
-            let r = Double(pixels[i]) / 255 / a, g = Double(pixels[i + 1]) / 255 / a, b = Double(pixels[i + 2]) / 255 / a
-            light += (0.2126 * r + 0.7152 * g + 0.0722 * b) * a
+            let r: Double = Double(pixels[i]) / 255.0 / a
+            let g: Double = Double(pixels[i + 1]) / 255.0 / a
+            let b: Double = Double(pixels[i + 2]) / 255.0 / a
+            let luminance: Double = 0.2126 * r + 0.7152 * g + 0.0722 * b
+            light += luminance * a
             weight += a
         }
         return weight > 0 && light / weight < 0.3
