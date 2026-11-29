@@ -241,7 +241,8 @@ enum ReportsStore {
                           months: Int) -> [MonthKey: (income: Decimal, spending: Decimal)] {
         let start = MonthKey(date: .now).next.firstDay()
         var result: [MonthKey: (income: Decimal, spending: Decimal)] = [:]
-        for item in upcoming(household, context: context, from: start, months: months) where item.kind != .transfer {
+        // Only future months: items still waiting for confirmation belong to this month.
+        for item in upcoming(household, context: context, from: start, months: months) where item.kind != .transfer && item.date >= start {
             let month = MonthKey(date: item.date)
             var value = result[month] ?? (0, 0)
             if item.kind == .income { value.income += item.amount } else { value.spending += item.amount }
