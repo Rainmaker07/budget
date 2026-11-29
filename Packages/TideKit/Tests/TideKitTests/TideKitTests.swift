@@ -413,11 +413,11 @@ import Testing
 
 @Suite struct CSVTests {
     @Test func parsesQuotedTrading212Style() throws {
-        let text = """
+        let text = #"""
         Action,Time (UTC),ISIN,Ticker,Name,Notes,ID,No. of shares,Price / share
         Market buy,2026-11-23 13:25:52+00:00,IE00BKX55T58,VGVE,"Vanguard FTSE Developed World (Dist)",,EOF1,0.2000000000,121.34
         Interest on cash,2026-11-23 02:25:32+00:00,,,,"Interest, on ""cash""",a-1,,
-        """
+        """#
         let table = try #require(CSVTable.parse(text))
         #expect(table.rows.count == 2)
         #expect(table.column("time (utc)") == 1)
