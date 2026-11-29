@@ -57,6 +57,19 @@ enum AccountStore {
     /// The balance at `date` (end of that moment).
     static func balance(of account: Account, at date: Date = .now) -> Decimal {
         let account = account.balanceAccount
+        // Investment accounts with holdings: cash (deposits, income, trades)
+        // plus the market value of what's held. No check-ins needed.
+        if !account.holdingList.isEmpty {
+            let cash = entries(for: account).reduce(account.opening) { total, entry in
+                guard let when = entry.date, when <= date else { return total }
+                return total + flow(of: entry, for: account)
+            } + InvestmentStore.tradeCashFlow(account, until: date)
+            let isNow = abs(date.timeIntervalSinceNow) < 60
+            let market = account.holdingList.reduce(Decimal(0)) {
+                $0 + InvestmentStore.value(of: $1, at: isNow ? nil : date)
+            }
+            return cash + market
+        }
         // Start from the latest check-in whose month ended before `date`.
         var start = account.opening
         var since = Date.distantPast
@@ -142,7 +155,7 @@ enum AccountStore {
     /// Accounts without a confirmed balance for the check-in month.
     static func pendingCheckIns(_ household: Household, now: Date = .now) -> [Account] {
         guard let month = checkInMonth(now: now) else { return [] }
-        return ownBalanceAccounts(household).filter { snapshot(for: $0, month: month) == nil }
+        return ownBalanceAccounts(household).filter { $0.holdingList.isEmpty && snapshot(for: $0, month: month) == nil }
     }
 
     /// Confirms (or corrects) an account's balance at the end of `month`.

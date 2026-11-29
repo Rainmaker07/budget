@@ -2,6 +2,7 @@ import Charts
 import CoreData
 import SwiftUI
 import TideKit
+import UniformTypeIdentifiers
 
 /// Creates or edits an account or card.
 struct AccountEditorView: View {
@@ -34,6 +35,8 @@ struct AccountEditorView: View {
     @State private var parent: Account?
     @State private var colorName = "blue"
     @State private var defaultFor = Set<NSManagedObjectID>()
+    /// Whose account it is; nil = joint.
+    @State private var owner: Member?
     @State private var showsCurrencyPicker = false
     @State private var confirmingArchive = false
     @State private var loaded = false
@@ -45,7 +48,7 @@ struct AccountEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            TideForm {
                 Section {
                     HStack(spacing: 14) {
                         IconBadge(systemName: kind.defaultIcon, color: TidePalette.color(named: colorName), size: 44)
@@ -54,6 +57,16 @@ struct AccountEditorView: View {
                     }
                     Picker("Type", selection: $kind) {
                         ForEach(AccountKind.allCases) { Text($0.title).tag($0) }
+                    }
+                    Picker("Belongs to", selection: $owner) {
+                        ForEach(model.household.memberList, id: \.objectID) { member in
+                            Text(member.displayName).tag(Optional(member))
+                        }
+                        Text("Joint").tag(Member?.none)
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: owner) {
+                        if let owner { defaultFor.insert(owner.objectID) }
                     }
                     TextField("Bank or issuer (optional)", text: $institution)
                     if kind == .debitCard || kind == .creditCard {
@@ -172,6 +185,7 @@ struct AccountEditorView: View {
         parent = account.parentAccount
         colorName = account.colorName ?? "blue"
         defaultFor = Set(account.defaultForMembersList.map(\.objectID))
+        owner = account.owner
     }
 
     private func save() {
@@ -191,6 +205,7 @@ struct AccountEditorView: View {
         account.minimumPayment = minimum.number
         account.parentAccount = kind == .debitCard ? parent : nil
         account.colorName = colorName
+        account.owner = owner
         for member in model.household.memberList {
             if defaultFor.contains(member.objectID) {
                 member.defaultAccount = account
@@ -209,6 +224,15 @@ struct AccountDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
     @State private var editing: AccountEditorView.Target?
+    @State private var addingHolding = false
+    @State private var importingT212 = false
+    @State private var t212Table: T212Request?
+    @State private var importError: String?
+
+    private struct T212Request: Identifiable {
+        let id = UUID()
+        let table: CSVTable
+    }
 
     var body: some View {
         let balance = AccountStore.balance(of: account)
@@ -257,6 +281,10 @@ struct AccountDetailView: View {
                     }
                 }
 
+                if account.kind == .investment {
+                    PortfolioSection(account: account)
+                }
+
                 SectionHeader(title: "Transactions", detail: "\(entries.count)")
                 GlassCard(padding: 4) {
                     LazyVStack(spacing: 0) {
@@ -280,10 +308,44 @@ struct AccountDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Edit") { editing = .edit(account) }
+                if account.kind == .investment {
+                    Menu {
+                        Button("Add holding", systemImage: "plus") { addingHolding = true }
+                        Button("Import from Trading 212…", systemImage: "square.and.arrow.down") { importingT212 = true }
+                        Button("Update prices", systemImage: "arrow.clockwise") {
+                            Task { await MarketData.shared.refresh(model.household, context: context, force: true) }
+                        }
+                        Divider()
+                        Button("Edit account", systemImage: "pencil") { editing = .edit(account) }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                    }
+                    .accessibilityLabel("Account options")
+                } else {
+                    Button("Edit") { editing = .edit(account) }
+                }
             }
         }
+        .refreshable {
+            if account.kind == .investment { await MarketData.shared.refresh(model.household, context: context, force: true) }
+        }
         .sheet(item: $editing) { AccountEditorView(target: $0) }
+        .sheet(isPresented: $addingHolding) { HoldingEditorView(account: account) }
+        .sheet(item: $t212Table) { request in Trading212ImportView(account: account, table: request.table) }
+        .fileImporter(isPresented: $importingT212, allowedContentTypes: [.commaSeparatedText, .plainText, .text, .data]) { result in
+            guard case .success(let url) = result else { return }
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8),
+                  let table = CSVTable.parse(text), Trading212.isExport(table) else {
+                importError = "This doesn't look like a Trading 212 history export."
+                return
+            }
+            t212Table = T212Request(table: table)
+        }
+        .alert(importError ?? "", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
     }
 }
 
@@ -296,12 +358,12 @@ struct CheckInView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var values: [NSManagedObjectID: Decimal] = [:]
 
-    private var accounts: [Account] { AccountStore.ownBalanceAccounts(model.household) }
+    private var accounts: [Account] { AccountStore.ownBalanceAccounts(model.household).filter(\.holdingList.isEmpty) }
     private var monthEnd: Date { month.next.firstDay().addingTimeInterval(-1) }
 
     var body: some View {
         NavigationStack {
-            Form {
+            TideForm {
                 Section {
                     ForEach(accounts, id: \.objectID) { account in
                         let computed = AccountStore.balance(of: account, at: monthEnd)

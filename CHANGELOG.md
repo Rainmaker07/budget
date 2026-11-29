@@ -3,6 +3,45 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.3.1 — Investments, logos & polish
+
+### New
+- **Investments**: holdings in investment accounts with value, gain/loss,
+  allocation, what you put in vs. market growth, dividends and realized
+  gains; sold positions listed separately. Each holding has a price chart,
+  its trades, and Buy / Sell / Set price.
+- **Live prices from EODHD** (free plan, ~15 min delayed): only during Xetra
+  hours (Mon–Fri 9:00–17:30), at most once per interval (1 hour by default;
+  15 or 30 minutes with a paid plan), one closing-price update per trading
+  day, cached on the phone, with a "stale" badge when a price is out of
+  date. Tide never uses more than 18 of the 20 daily requests.
+- **Trading 212 import** (investment account → ⋯): buys, sells, dividends
+  (with withholding tax), interest and deposits/withdrawals from the
+  History CSV, with a preview; re-importing never duplicates.
+- **Dividends and interest** are investment income (Other income ›
+  Interest & dividends), linked to the holding.
+- **Automatic brand logos** for places via logo.dev, fetched once and kept on
+  the phone. Set a place's **website** for better matches, or **Remove
+  automatic logo**. Your own logos always win. On by default.
+- **Settings → Connections**: EODHD and logo.dev keys (stored in the
+  Keychain), test button, price interval, request counter, "Find logos for
+  my places".
+- **Whose account**: accounts and cards have an owner (a person or Joint).
+
+### Changed
+- The wide "Add transaction" bar is now a small floating **＋ Add** pill
+  that shrinks to ＋ while you scroll.
+- Settings and all list/form screens use frosted-glass rows on Tide's
+  background instead of plain white.
+- Tide's database is encrypted on the iPhone whenever it's locked.
+
+### Under the hood
+- Database schema v5 (holdings, trades, daily prices, account owner,
+  automatic logos, withholding tax) with automatic upgrade.
+- New tests: positions and realized gains, Xetra hours and refresh rules,
+  Trading 212 parsing and import, portfolio values and balances, logo
+  priority, v4 → v5 migration.
+
 ## 0.3.0 — Wealth, accounts & your data
 
 ### New

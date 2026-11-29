@@ -50,7 +50,7 @@ struct RecurringEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            TideForm {
                 Section {
                     TextField("Name (e.g. Rent, Netflix)", text: $name)
                         .font(.headline)

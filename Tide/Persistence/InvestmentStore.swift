@@ -1,0 +1,232 @@
+import CoreData
+import TideKit
+
+/// Holdings, portfolio values and the Trading 212 import.
+@MainActor
+enum InvestmentStore {
+    static func holdings(_ household: Household) -> [Holding] {
+        household.accountList.flatMap(\.holdingList)
+    }
+
+    /// The price to value a holding with: latest quote, else latest close,
+    /// else the last trade price.
+    static func price(of holding: Holding, at date: Date? = nil) -> Decimal? {
+        if let date {
+            let day = date.formatted(.iso8601.year().month().day())
+            if let point = holding.priceList.last(where: { ($0.dayID ?? "") <= day }), let close = point.close?.decimalValue {
+                return close
+            }
+            return holding.tradeList.last(where: { ($0.date ?? .distantFuture) <= date })?.price?.decimalValue
+        }
+        return holding.price ?? holding.priceList.last?.close?.decimalValue ?? holding.tradeList.last?.price?.decimalValue
+    }
+
+    static func value(of holding: Holding, at date: Date? = nil) -> Decimal {
+        let quantity = date.map { Position.quantity(of: holding.records, at: $0) } ?? holding.position.quantity
+        guard quantity > 0, let price = price(of: holding, at: date) else { return 0 }
+        return (quantity * price).rounded(scale: 2)
+    }
+
+    /// Cash held in an investment account: its ledger flows minus buys plus sells.
+    static func tradeCashFlow(_ account: Account, until date: Date) -> Decimal {
+        account.holdingList.flatMap(\.tradeList).reduce(Decimal(0)) { total, trade in
+            guard let when = trade.date, when <= date else { return total }
+            let amount = trade.amount?.decimalValue ?? 0
+            return total + (trade.side == .sell ? amount : -amount)
+        }
+    }
+
+    struct Summary {
+        var value: Decimal = 0
+        var costBasis: Decimal = 0
+        var netInvested: Decimal = 0
+        var realized: Decimal = 0
+        var dividends: Decimal = 0
+        var unrealized: Decimal { value - costBasis }
+        var totalReturn: Decimal { unrealized + realized + dividends }
+        /// Market growth: value minus what you put in (net of sales).
+        var growth: Decimal { value - netInvested }
+    }
+
+    static func summary(_ holdings: [Holding]) -> Summary {
+        var summary = Summary()
+        for holding in holdings {
+            let position = holding.position
+            summary.value += value(of: holding)
+            summary.costBasis += position.costBasis
+            summary.netInvested += position.netInvested
+            summary.realized += position.realizedGain
+            summary.dividends += holding.dividends
+        }
+        return summary
+    }
+
+    static func storeCloses(_ rows: [(day: String, close: Decimal)], for holding: Holding, context: NSManagedObjectContext) {
+        let existing = Set(holding.priceList.compactMap(\.dayID))
+        for row in rows where !existing.contains(row.day) {
+            let point = PricePoint(context: context)
+            point.dayID = row.day
+            point.close = row.close.number
+            point.holding = holding
+        }
+        if let last = rows.last, holding.lastPriceAt == nil || (holding.lastPriceAt.map { $0.formatted(.iso8601.year().month().day()) < last.day } ?? true) {
+            holding.lastPrice = last.close.number
+            holding.lastPriceAt = ISO8601DateFormatter.day.date(from: last.day).map { MarketHours.lastClose(before: $0.addingTimeInterval(86_399)) }
+        }
+    }
+
+    /// Sets a price by hand (also used when there's no price feed).
+    static func setManualPrice(_ price: Decimal, for holding: Holding, context: NSManagedObjectContext) {
+        holding.lastPrice = price.number
+        holding.lastPriceAt = .now
+        let day = Date.now.formatted(.iso8601.year().month().day())
+        if let today = holding.priceList.first(where: { $0.dayID == day }) {
+            today.close = price.number
+        } else {
+            let point = PricePoint(context: context)
+            point.dayID = day
+            point.close = price.number
+            point.holding = holding
+        }
+        try? context.save()
+    }
+
+    @discardableResult
+    static func addTrade(_ side: TradeRecord.Side, quantity: Decimal, price: Decimal, fees: Decimal, date: Date,
+                         holding: Holding, context: NSManagedObjectContext) -> Trade {
+        let trade = Trade(context: context)
+        trade.side = side
+        trade.date = date
+        trade.quantity = quantity.number
+        trade.price = price.number
+        trade.priceCurrency = holding.currencyCode
+        let gross = (quantity * price).rounded(scale: 2)
+        trade.amount = (side == .buy ? gross + fees : gross - fees).number
+        trade.holding = holding
+        try? context.save()
+        return trade
+    }
+
+    // MARK: - Trading 212
+
+    struct ImportPlan {
+        var events: [Trading212.Event]
+        var duplicates: Set<String>
+        var skipped: [Trading212.Skipped]
+        var newHoldings: [String]
+
+        func count(_ kind: Trading212.EventKind) -> Int {
+            events.filter { $0.kind == kind && !duplicates.contains($0.id) }.count
+        }
+        var importable: Int { events.filter { !duplicates.contains($0.id) }.count }
+    }
+
+    static func plan(_ table: CSVTable, into account: Account, context: NSManagedObjectContext) -> ImportPlan {
+        let result = Trading212.parse(table)
+        let known = existingIDs(account, context: context)
+        let isins = Set(account.holdingList.compactMap(\.isin))
+        let newNames = Dictionary(grouping: result.events.filter { ($0.kind == .buy || $0.kind == .sell) && !isins.contains($0.isin ?? "") },
+                                  by: { $0.isin ?? $0.ticker ?? "?" })
+            .compactMap { $0.value.first?.name ?? $0.value.first?.ticker }
+            .sorted()
+        return ImportPlan(events: result.events, duplicates: Set(result.events.map(\.id).filter { known.contains($0) }),
+                          skipped: result.skipped, newHoldings: newNames)
+    }
+
+    private static func existingIDs(_ account: Account, context: NSManagedObjectContext) -> Set<String> {
+        var ids = Set(account.holdingList.flatMap(\.tradeList).compactMap(\.externalID))
+        for entry in AccountStore.entries(for: account) {
+            if let id = entry.externalID { ids.insert(id) }
+        }
+        return ids
+    }
+
+    /// Creates holdings, trades and income/transfer transactions.
+    @discardableResult
+    static func importTrading212(_ plan: ImportPlan, into account: Account, household: Household,
+                                 context: NSManagedObjectContext) -> Int {
+        var holdingsByKey: [String: Holding] = [:]
+        for holding in account.holdingList {
+            if let isin = holding.isin { holdingsByKey[isin] = holding }
+        }
+        func findHolding(for event: Trading212.Event) -> Holding? {
+            let key = event.isin ?? event.ticker ?? ""
+            guard !key.isEmpty else { return nil }
+            if let existing = holdingsByKey[key] { return existing }
+            let holding = Holding(context: context)
+            holding.name = event.name ?? event.ticker
+            holding.isin = event.isin
+            holding.symbol = Trading212.symbol(ticker: event.ticker, isin: event.isin, priceCurrency: event.priceCurrency)
+            holding.currencyCode = (event.priceCurrency ?? event.currency).rawValue
+            holding.sortOrder = Int16(holdingsByKey.count)
+            holding.account = account
+            holdingsByKey[key] = holding
+            return holding
+        }
+
+        let incomeCategory = household.categoryList.first { $0.displayName == "Interest & dividends" && $0.kind == .income }
+            ?? household.pickableCategories([.income]).first
+        let investCategory = (account.category?.kind == .investment ? account.category : nil)
+            ?? household.pickableCategories([.investment]).first
+        let trading212 = PlaceStore.findOrCreate(named: "Trading 212", in: household, context: context)
+
+        var count = 0
+        for event in plan.events where !plan.duplicates.contains(event.id) {
+            switch event.kind {
+            case .buy, .sell:
+                guard let holding = findHolding(for: event), let quantity = event.quantity else { continue }
+                let trade = Trade(context: context)
+                trade.side = event.kind == .buy ? .buy : .sell
+                trade.date = event.date
+                trade.quantity = quantity.number
+                trade.price = (event.pricePerShare ?? (event.total / quantity).rounded(scale: 4)).number
+                trade.priceCurrency = (event.priceCurrency ?? event.currency).rawValue
+                trade.amount = event.total.number
+                trade.externalID = event.id
+                trade.holding = holding
+            case .dividend, .interest:
+                let entry = LedgerEntry(context: context)
+                entry.kind = .income
+                entry.date = event.date
+                entry.baseAmount = event.total.number
+                entry.originalAmount = event.total.number
+                entry.originalCurrency = event.currency.rawValue
+                entry.category = incomeCategory
+                entry.account = account
+                entry.externalID = event.id
+                entry.sourceRaw = EntrySource.bankImport.rawValue
+                entry.household = household
+                entry.payer = account.owner ?? household.memberList.first
+                if event.kind == .dividend {
+                    entry.holding = findHolding(for: event)
+                    entry.payee = event.name ?? event.ticker
+                    entry.taxAmount = event.taxes?.number
+                    entry.note = event.taxes.map { "Withholding tax \(Money($0, event.currency).formatted())" }
+                } else {
+                    entry.place = trading212
+                    entry.payee = trading212?.name
+                    entry.note = "Interest on cash"
+                }
+            case .deposit, .withdrawal:
+                let entry = LedgerEntry(context: context)
+                entry.kind = .transfer
+                entry.date = event.date
+                entry.baseAmount = event.total.number
+                entry.originalAmount = event.total.number
+                entry.originalCurrency = event.currency.rawValue
+                entry.category = investCategory
+                if event.kind == .deposit { entry.toAccount = account } else { entry.account = account }
+                entry.externalID = event.id
+                entry.sourceRaw = EntrySource.bankImport.rawValue
+                entry.household = household
+                entry.payer = account.owner ?? household.memberList.first
+                entry.place = trading212
+                entry.payee = trading212?.name
+                entry.note = event.kind == .deposit ? "Deposit to Trading 212" : "Withdrawal from Trading 212"
+            }
+            count += 1
+        }
+        try? context.save()
+        return count
+    }
+}

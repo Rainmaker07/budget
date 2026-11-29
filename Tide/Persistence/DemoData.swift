@@ -61,6 +61,66 @@ enum DemoData {
         carLoan.minimumPayment = Decimal(280).number
         alex.defaultAccount = joint
         sam.defaultAccount = samCard
+        alexCard.owner = alex
+        samCard.owner = sam
+
+        // An ETF portfolio with two buys per fund and ~200 days of closing prices.
+        let funds: [(name: String, isin: String, symbol: String, shares: Decimal, cost: Double, now: Double)] = [
+            ("Vanguard FTSE Developed World (Dist)", "IE00BKX55T58", "VGVE.XETRA", 80, 104, 121.34),
+            ("Vanguard FTSE Emerging Markets (Dist)", "IE00B3VVMM84", "VFEM.XETRA", 120, 57, 65.30),
+            ("Vanguard FTSE Developed Europe (Dist)", "IE00B945VV12", "VGEU.XETRA", 60, 37.5, 43.10),
+        ]
+        func decimal(_ value: Double) -> Decimal { Decimal(string: String(format: "%.2f", value))! }
+        var invested: Decimal = 0
+        for (index, fund) in funds.enumerated() {
+            let holding = Holding(context: context)
+            holding.name = fund.name
+            holding.isin = fund.isin
+            holding.symbol = fund.symbol
+            holding.currencyCode = "EUR"
+            holding.sortOrder = Int16(index)
+            holding.account = etf
+            for (daysAgo, factor) in [(300, 0.95), (150, 1.05)] {
+                let trade = Trade(context: context)
+                trade.side = .buy
+                trade.date = calendar.date(byAdding: .day, value: -daysAgo, to: now)
+                let shares = fund.shares / 2
+                let price = decimal(fund.cost * factor)
+                trade.quantity = shares.number
+                trade.price = price.number
+                trade.amount = (shares * price).rounded(scale: 2).number
+                trade.priceCurrency = "EUR"
+                trade.externalID = "demo-\(index)-\(daysAgo)"
+                trade.holding = holding
+                invested += (shares * price).rounded(scale: 2)
+            }
+            for daysAgo in (1...200).reversed() {
+                guard let day = calendar.date(byAdding: .day, value: -daysAgo, to: now), MarketHours.isTradingDay(day) else { continue }
+                let t = Double(200 - daysAgo)
+                let close = fund.now * (0.86 + 0.14 * t / 200 + 0.025 * sin(t / 9 + Double(index)))
+                let point = PricePoint(context: context)
+                point.dayID = day.formatted(.iso8601.year().month().day())
+                point.close = decimal(close).number
+                point.holding = holding
+            }
+            holding.lastPrice = decimal(fund.now).number
+            holding.lastPriceAt = MarketHours.lastClose(before: now)
+
+            let dividend = LedgerEntry(context: context)
+            dividend.kind = .income
+            dividend.date = calendar.date(byAdding: .day, value: -40 - index * 3, to: now)
+            dividend.baseAmount = decimal(fund.shares.doubleValue * 0.42).number
+            dividend.originalAmount = dividend.baseAmount
+            dividend.originalCurrency = "EUR"
+            dividend.category = categories["Interest & dividends"]
+            dividend.account = etf
+            dividend.holding = holding
+            dividend.payee = fund.name
+            dividend.payer = sam
+            dividend.household = household
+        }
+        etf.openingBalance = invested.number
+        etf.owner = sam
 
         // Month-end balances for the last 6 months, so net worth has a history.
         for offset in 1...6 {

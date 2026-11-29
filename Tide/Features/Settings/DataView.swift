@@ -19,7 +19,7 @@ struct DataView: View {
     @State private var error: String?
 
     var body: some View {
-        Form {
+        TideForm {
             Section {
                 Button("Full backup", systemImage: "externaldrive.fill.badge.timemachine") {
                     run { try BackupService.writeBackup(context: context) }
@@ -78,8 +78,6 @@ struct DataView: View {
                 Text("Works with Tide's own CSV and with exports from your bank. Duplicates are skipped, so importing twice is safe.")
             }
         }
-        .scrollContentBackground(.hidden)
-        .background { TideBackground(health: model.snapshot.summary.health) }
         .navigationTitle("Data")
         .sheet(item: $shared) { file in ShareSheet(items: [file.url]) }
         .sheet(item: $restore) { request in RestoreView(request: request) }
@@ -154,7 +152,7 @@ struct BackupListView: View {
     @State private var shared: SharedFile?
 
     var body: some View {
-        List {
+        TideList {
             ForEach(files, id: \.self) { url in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -202,7 +200,7 @@ struct RestoreView: View {
     var body: some View {
         let summary = BackupService.summary(of: request.root)
         NavigationStack {
-            Form {
+            TideForm {
                 Section(request.name) {
                     LabeledContent("Transactions", value: "\(summary.transactions)")
                     LabeledContent("Categories", value: "\(summary.categories)")
@@ -273,7 +271,7 @@ struct CSVImportView: View {
         let rows = mapping.isComplete ? CSVService.rows(table, mapping: mapping, household: model.household, context: context) : []
         let importable = rows.filter { !$0.isDuplicate && !excluded.contains($0.id) }
         NavigationStack {
-            Form {
+            TideForm {
                 Section {
                     LabeledContent("File", value: request.name)
                     LabeledContent("Rows", value: "\(table.rows.count)")

@@ -9,18 +9,23 @@ struct LogoAppearance: Equatable {
     var emoji: String?
     var symbol: String?
     var imageData: Data?
+    /// A logo found automatically; used only if nothing else was chosen.
+    var autoImageData: Data?
 
-    init(name: String, colorName: String? = nil, emoji: String? = nil, symbol: String? = nil, imageData: Data? = nil) {
+    init(name: String, colorName: String? = nil, emoji: String? = nil, symbol: String? = nil,
+         imageData: Data? = nil, autoImageData: Data? = nil) {
         self.name = name
         self.colorName = colorName
         self.emoji = emoji
         self.symbol = symbol
         self.imageData = imageData
+        self.autoImageData = autoImageData
     }
 
     init(place: Place) {
         self.init(name: place.displayName, colorName: place.colorName, emoji: place.emoji,
-                  symbol: place.symbol, imageData: place.logoData)
+                  symbol: place.symbol, imageData: place.logoData,
+                  autoImageData: place.autoLogoDisabled ? nil : place.autoLogoData)
     }
 
     /// The chosen color, or a stable one derived from the name.
@@ -78,6 +83,13 @@ struct PlaceLogo: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(logo.color.gradient)
+            } else if let data = logo.autoImageData, let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(size * 0.12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.white)
             } else {
                 Text(PlaceName.initial(logo.name))
                     .font(.system(size: size * 0.44, weight: .bold, design: .rounded))

@@ -16,6 +16,7 @@ struct WealthView: View {
 
     @State private var editing: AccountEditorView.Target?
     @State private var checkingIn = false
+    @State private var path = NavigationPath()
 
     var body: some View {
         let household = model.household
@@ -23,7 +24,7 @@ struct WealthView: View {
         let history = AccountStore.netWorthHistory(household)
         let pending = AccountStore.pendingCheckIns(household)
 
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     NetWorthCard(worth: worth, history: history, currency: model.currency)
@@ -101,6 +102,17 @@ struct WealthView: View {
             }
             .sheet(item: $editing) { target in
                 AccountEditorView(target: target)
+            }
+            .navigationDestination(for: NSManagedObjectID.self) { id in
+                if let account = try? context.existingObject(with: id) as? Account {
+                    AccountDetailView(account: account)
+                }
+            }
+            .task {
+                if LaunchOptions.opensPortfolio, path.isEmpty,
+                   let investments = model.household.accountList.first(where: { $0.kind == .investment && !$0.holdingList.isEmpty }) {
+                    path.append(investments.objectID)
+                }
             }
             .sheet(isPresented: $checkingIn) {
                 CheckInView(month: AccountStore.checkInMonth() ?? MonthKey(date: .now).previous)
@@ -250,7 +262,7 @@ struct AccountRow: View {
     }
 
     private var detail: String {
-        var parts = [account.institution, account.kind.title].compactMap { $0?.isEmpty == false ? $0 : nil }
+        var parts = [account.ownerLabel, account.institution, account.kind.title].compactMap { $0?.isEmpty == false ? $0 : nil }
         if account.kind == .debitCard, let parent = account.parentAccount { parts.append("spends from \(parent.displayName)") }
         if account.currency != currency { parts.append(account.currency.rawValue) }
         return parts.joined(separator: " · ")

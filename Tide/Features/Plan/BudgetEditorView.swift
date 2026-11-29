@@ -158,7 +158,7 @@ struct MoveMoneyView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            TideForm {
                 Section {
                     Picker("From", selection: $source) {
                         Text("Choose").tag(BudgetCategory?.none)

@@ -46,7 +46,7 @@ struct CategoryEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            TideForm {
                 Section {
                     HStack(spacing: 14) {
                         IconBadge(systemName: icon, color: previewColor, size: 48)
@@ -152,7 +152,7 @@ struct DeleteCategorySheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            TideForm {
                 Section {
                     HStack(spacing: 14) {
                         IconBadge(systemName: category.symbol, color: category.color, size: 44)

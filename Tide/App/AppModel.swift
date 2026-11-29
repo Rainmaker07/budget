@@ -16,6 +16,8 @@ final class AppModel {
     }
     /// The selected tab, so screens can send you elsewhere (e.g. Home → Plan).
     var selectedTab: AppTab = LaunchOptions.initialTab
+    /// Whether a tab's content is scrolling (shrinks the Add pill).
+    var isScrolling = false
 
     @ObservationIgnored private var observer: NSObjectProtocol?
 
@@ -54,7 +56,13 @@ final class AppModel {
         if month < current, month == current.previous { month = current }
         refresh()
         AutoBackup.runIfDue(context: context)
-        Task { await ExchangeRateService.shared.refreshIfNeeded() }
+        let household = household
+        let context = context
+        Task {
+            await ExchangeRateService.shared.refreshIfNeeded()
+            await MarketData.shared.refresh(household, context: context)
+            await LogoService.fillMissing(household, context: context)
+        }
     }
 
     /// After restoring a backup the household object may have changed.

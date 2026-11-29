@@ -17,7 +17,7 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var model = model
         NavigationStack {
-            Form {
+            TideForm {
                 Section("Household") {
                     HouseholdNameField(household: model.household)
                     ForEach(members, id: \.objectID) { member in
@@ -88,6 +88,13 @@ struct SettingsView: View {
                     } label: {
                         Label("Export, import & backups", systemImage: "externaldrive.fill")
                     }
+                    NavigationLink {
+                        ConnectionsView()
+                    } label: {
+                        Label("Connections", systemImage: "link")
+                    }
+                } footer: {
+                    Text("Your data is encrypted on this iPhone whenever it's locked.")
                 }
 
                 Section("About") {
@@ -95,8 +102,6 @@ struct SettingsView: View {
                     LabeledContent("Build", value: AppInfo.build)
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background { TideBackground(health: model.snapshot.summary.health) }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

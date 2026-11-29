@@ -274,7 +274,7 @@ enum AutoBackup {
             .replacingOccurrences(of: ":", with: "-")
         let suffix = reason.map { " (\($0))" } ?? ""
         let url = folder.appendingPathComponent("Tide Backup \(stamp)\(suffix).\(BackupService.fileExtension)")
-        try BackupService.makeBackup(context: context).write(to: url, options: .atomic)
+        try BackupService.makeBackup(context: context).write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
         for old in files().dropFirst(keep) { try? FileManager.default.removeItem(at: old) }
         return url
     }

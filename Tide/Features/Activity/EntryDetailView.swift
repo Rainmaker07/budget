@@ -384,7 +384,7 @@ private struct QuickCategoryPicker: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            TideList {
                 ForEach(entry.kind.categoryKinds) { kind in
                     Section(kind.title) {
                         ForEach(model.household.pickableCategories([kind]), id: \.objectID) { category in

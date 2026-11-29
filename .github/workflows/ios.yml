@@ -129,6 +129,7 @@ jobs:
             shoot "$look-09-plan" -tab plan
             shoot "$look-10-plan-every-euro" -tab plan -mode everyDollar
             shoot "$look-11-wealth" -tab wealth
+            shoot "$look-14-portfolio" -tab wealth -portfolio YES
             shoot "$look-12-activity-bottom" -tab activity -scrollBottom YES
             shoot "$look-13-places-bottom" -tab activity -activity places -scrollBottom YES
           done
@@ -136,7 +137,7 @@ jobs:
           # German formatting and large text, to catch layouts that wrap or clip.
           xcrun simctl ui "$UDID" appearance dark
           xcrun simctl ui "$UDID" content_size extra-extra-large || true
-          for screen in "home:-tab home" "transaction:-tab activity -detail YES" "add:-tab home -quickadd YES" "wealth:-tab wealth" "plan:-tab plan"; do
+          for screen in "home:-tab home" "transaction:-tab activity -detail YES" "add:-tab home -quickadd YES" "wealth:-tab wealth" "plan:-tab plan" "settings:-tab home -sheet settings" "portfolio:-tab wealth -portfolio YES"; do
             name=${screen%%:*}
             args=${screen#*:}
             # shellcheck disable=SC2086

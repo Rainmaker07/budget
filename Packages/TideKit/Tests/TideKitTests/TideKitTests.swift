@@ -490,3 +490,96 @@ import Testing
         #expect(SpendingComparison.average([[10, 20], [30, 40, 50]], days: 3) == [20, 30, 35])
     }
 }
+
+@Suite struct PortfolioTests {
+    func day(_ d: Int) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar.date(from: DateComponents(year: 2026, month: 3, day: d, hour: 12))!
+    }
+
+    @Test func averageCostAndRealizedGain() {
+        let trades = [
+            TradeRecord(date: day(1), side: .buy, quantity: 10, amount: 1000),
+            TradeRecord(date: day(2), side: .buy, quantity: 10, amount: 1200),
+            TradeRecord(date: day(3), side: .sell, quantity: 5, amount: 650),
+        ]
+        let position = Position.from(trades)
+        #expect(position.quantity == 15)
+        #expect(position.averageCost == 110)
+        #expect(position.costBasis == 1650)
+        #expect(position.realizedGain == 100) // 650 - 5 × 110
+        #expect(position.netInvested == 1550)
+        #expect(position.value(at: 120) == 1800)
+        #expect(position.unrealizedGain(at: 120) == 150)
+        #expect(Position.quantity(of: trades, at: day(2)) == 20)
+    }
+
+    @Test func fullySoldPositionCloses() {
+        let position = Position.from([
+            TradeRecord(date: day(1), side: .buy, quantity: Decimal(string: "0.25")!, amount: Decimal(string: "16.33")!),
+            TradeRecord(date: day(9), side: .sell, quantity: Decimal(string: "0.25")!, amount: 18),
+        ])
+        #expect(position.isClosed)
+        #expect(position.costBasis == 0)
+        #expect(position.realizedGain == Decimal(string: "1.67"))
+    }
+}
+
+@Suite struct MarketHoursTests {
+    func berlin(_ y: Int, _ m: Int, _ d: Int, _ h: Int, _ min: Int = 0) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = MarketHours.timeZone
+        return calendar.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
+    }
+
+    @Test func openOnWeekdaysDuringTrading() {
+        #expect(MarketHours.isOpen(at: berlin(2026, 11, 27, 10)))       // Friday
+        #expect(!MarketHours.isOpen(at: berlin(2026, 11, 27, 17, 45)))
+        #expect(!MarketHours.isOpen(at: berlin(2026, 11, 28, 12)))      // Saturday
+        #expect(MarketHours.lastClose(before: berlin(2026, 11, 29, 12)) == berlin(2026, 11, 27, 17, 30))
+    }
+
+    @Test func refreshRules() {
+        let hour: TimeInterval = 3600
+        let friday = berlin(2026, 11, 27, 14)
+        #expect(MarketHours.shouldRefresh(priceTime: friday.addingTimeInterval(-hour - 1), now: friday, refreshInterval: hour))
+        #expect(!MarketHours.shouldRefresh(priceTime: friday.addingTimeInterval(-600), now: friday, refreshInterval: hour))
+        let sunday = berlin(2026, 11, 29, 12)
+        #expect(!MarketHours.shouldRefresh(priceTime: berlin(2026, 11, 27, 17, 30), now: sunday, refreshInterval: hour))
+        #expect(MarketHours.shouldRefresh(priceTime: berlin(2026, 11, 27, 15), now: sunday, refreshInterval: hour))
+        #expect(!MarketHours.isStale(priceTime: berlin(2026, 11, 27, 17, 30), now: sunday, refreshInterval: hour))
+        #expect(MarketHours.isStale(priceTime: berlin(2026, 11, 25, 17, 30), now: sunday, refreshInterval: hour))
+        #expect(MarketHours.shouldRefresh(priceTime: nil, now: sunday, refreshInterval: hour))
+    }
+}
+
+@Suite struct Trading212Tests {
+    // Made-up rows in the same format as a real export.
+    let csv = """
+    Action,Time (UTC),ISIN,Ticker,Name,Notes,ID,No. of shares,Price / share,Currency (Price / share),Exchange rate,Gross Total,Currency (Gross Total),Taxes,Currency (Taxes),Net Total,Currency (Net Total)
+    Deposit,2026-01-02 08:00:00+00:00,,,,,DEP1,,,,,500.00,"EUR",,,,
+    Market buy,2026-01-02 13:25:52+00:00,IE00TEST0001,AAAA,"Example World (Dist)",,EOF1,0.2000000000,121.3400000000,EUR,1.00000000,24.27,"EUR",,,,
+    Limit sell,2026-02-10 10:00:00+00:00,IE00TEST0001,AAAA,"Example World (Dist)",,EOF2,0.1000000000,130.0000000000,EUR,1.00000000,13.00,"EUR",,,,
+    Dividend (Dividend),2026-03-25 06:00:00+00:00,IE00TEST0001,AAAA,"Example World (Dist)",,DIV1,0.1000000000,0.5000000000,USD,0.92,0.05,"EUR",0.01,"EUR",0.04,"EUR"
+    Interest on cash,2026-03-26 02:25:32+00:00,,,,"Interest on cash",INT1,,,,,0.01,"EUR",0.00,"EUR",0.01,"EUR"
+    Currency conversion,2026-03-27 02:25:32+00:00,,,,,CC1,,,,,1.00,"EUR",,,,
+    """
+
+    @Test func parsesEventsAndSkips() throws {
+        let table = try #require(CSVTable.parse(csv))
+        #expect(Trading212.isExport(table))
+        let result = Trading212.parse(table)
+        #expect(result.events.map(\.kind) == [.deposit, .buy, .sell, .dividend, .interest])
+        #expect(result.skipped.count == 1)
+        let buy = result.events[1]
+        #expect(buy.quantity == Decimal(string: "0.2"))
+        #expect(buy.total == Decimal(string: "24.27"))
+        #expect(buy.isin == "IE00TEST0001")
+        let dividend = result.events[3]
+        #expect(dividend.total == Decimal(string: "0.04"))
+        #expect(dividend.taxes == Decimal(string: "0.01"))
+        #expect(Trading212.symbol(ticker: "VGVE", isin: "IE00BKX55T58", priceCurrency: .eur) == "VGVE.XETRA")
+        #expect(Trading212.symbol(ticker: "AAPL", isin: "US0378331005", priceCurrency: .usd) == "AAPL.US")
+    }
+}

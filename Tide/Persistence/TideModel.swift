@@ -16,8 +16,10 @@ import CoreData
 /// - v3 (0.2.0): recurring items (linked to the entries they create), goal months
 /// - v4 (0.3.0): split lines per category, card/account details and default
 ///   account per person, countries on entries and places, home country
+/// - v5 (0.3.1): investments (holdings, trades, daily prices), account owner,
+///   automatic place logos and websites, withholding tax on dividends
 enum TideModel {
-    static let currentVersion = 4
+    static let currentVersion = 5
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -204,6 +206,52 @@ enum TideModel {
             relate(entry, "splits", .toMany, .cascadeDeleteRule, split, "entry", .toOne, .nullifyDeleteRule)
             relate(category, "splits", .toMany, .nullifyDeleteRule, split, "category", .toOne, .nullifyDeleteRule)
             entities.append(split)
+        }
+
+        if version >= 5 {
+            relate(member, "ownedAccounts", .toMany, .nullifyDeleteRule, account, "owner", .toOne, .nullifyDeleteRule)
+            entry.properties += [AttributeSpec.decimal("taxAmount", optionalNoDefault: true)].map(makeAttribute)
+            if let place = entities.first(where: { $0.name == "Place" }) {
+                place.properties += [
+                    AttributeSpec.string("website"),
+                    AttributeSpec.binary("autoLogoData"),
+                    AttributeSpec.date("autoLogoChecked"),
+                    AttributeSpec.bool("autoLogoDisabled"),
+                ].map(makeAttribute)
+            }
+
+            let holding = entity("Holding", Holding.self)
+            holding.attributes(common + [
+                .string("name", default: ""),
+                .string("isin"),
+                .string("symbol"),
+                .string("currencyCode", default: "EUR"),
+                .decimal("lastPrice", optionalNoDefault: true),
+                .date("lastPriceAt"),
+                .bool("manualPrice"),
+                .int16("sortOrder"),
+            ])
+            let trade = entity("Trade", Trade.self)
+            trade.attributes(common + [
+                .string("sideRaw", default: "buy"),
+                .date("date"),
+                .decimal("quantity"),
+                .decimal("price"),
+                .string("priceCurrency", default: "EUR"),
+                .decimal("amount"),
+                .string("externalID"),
+                .string("note"),
+            ])
+            let price = entity("PricePoint", PricePoint.self)
+            price.attributes(common + [
+                .string("dayID", default: ""),
+                .decimal("close"),
+            ])
+            relate(account, "holdings", .toMany, .cascadeDeleteRule, holding, "account", .toOne, .nullifyDeleteRule)
+            relate(holding, "trades", .toMany, .cascadeDeleteRule, trade, "holding", .toOne, .nullifyDeleteRule)
+            relate(holding, "prices", .toMany, .cascadeDeleteRule, price, "holding", .toOne, .nullifyDeleteRule)
+            relate(holding, "incomeEntries", .toMany, .nullifyDeleteRule, entry, "holding", .toOne, .nullifyDeleteRule)
+            entities += [holding, trade, price]
         }
 
         let model = NSManagedObjectModel()

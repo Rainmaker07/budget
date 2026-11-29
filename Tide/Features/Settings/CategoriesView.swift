@@ -34,7 +34,7 @@ struct CategoriesView: View {
     @State private var deleting: ObjectRef<BudgetCategory>?
 
     var body: some View {
-        List {
+        TideList {
             ForEach(CategoryKind.allCases) { kind in
                 Section {
                     ForEach(tops(kind), id: \.objectID) { category in
@@ -71,8 +71,6 @@ struct CategoriesView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background { TideBackground(health: model.snapshot.summary.health) }
         .navigationTitle("Categories")
         .toolbar { EditButton() }
         .sheet(item: $editorTarget) { target in
@@ -136,7 +134,7 @@ struct CategoryGroupView: View {
     }
 
     var body: some View {
-        List {
+        TideList {
             Section {
                 HStack(spacing: 16) {
                     IconBadge(systemName: category.symbol, color: category.color, size: 56)
@@ -198,8 +196,6 @@ struct CategoryGroupView: View {
                 Text("Hidden categories disappear from pickers but keep their history in totals and reports.")
             }
         }
-        .scrollContentBackground(.hidden)
-        .background { TideBackground(health: model.snapshot.summary.health) }
         .navigationTitle(category.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { EditButton() }

@@ -53,7 +53,7 @@ struct GoalEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            TideForm {
                 Section {
                     HStack(spacing: 14) {
                         GoalJar(progress: preview.fraction, color: TidePalette.color(named: colorName))

@@ -68,7 +68,7 @@ struct CountryPicker: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            TideList {
                 if search.isEmpty {
                     Section("Home") { row(home) }
                 }
@@ -121,7 +121,8 @@ struct CurrencyPicker: View {
 
     var body: some View {
         NavigationStack {
-            List(filtered, id: \.self) { code in
+            TideList {
+                ForEach(filtered, id: \.self) { code in
                 Button {
                     selection = CurrencyCode(code)
                     dismiss()
@@ -135,6 +136,7 @@ struct CurrencyPicker: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                }
             }
             .searchable(text: $search, prompt: "Search, e.g. rupee or INR")
             .navigationTitle("Currency")
@@ -165,7 +167,7 @@ struct MonthHistorySheet: View {
         let months = monthTotals()
         let years = Dictionary(grouping: months.keys) { $0.year }
         NavigationStack {
-            List {
+            TideList {
                 ForEach(years.keys.sorted(by: >), id: \.self) { year in
                     Section(String(year)) {
                         ForEach((years[year] ?? []).sorted(by: >)) { month in

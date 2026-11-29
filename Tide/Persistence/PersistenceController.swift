@@ -30,6 +30,11 @@ final class PersistenceController {
             if let key = key as? String { description.setOption(value as? NSObject, forKey: key) }
         }
         description.setOption(true as NSNumber, forKey: NSPersistentStoreRemoteChangeNotificationPostOptionKey)
+        // Encrypted on disk whenever the iPhone is locked (kept readable while
+        // Tide already has it open).
+        if !inMemory {
+            description.setOption(FileProtectionType.completeUnlessOpen as NSObject, forKey: NSPersistentStoreFileProtectionKey)
+        }
         container.persistentStoreDescriptions = [description]
 
         if !inMemory, let url = description.url {

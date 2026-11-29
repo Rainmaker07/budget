@@ -1,0 +1,257 @@
+import CoreData
+import Foundation
+import Observation
+import Security
+import TideKit
+import UIKit
+
+/// API keys stored in the iPhone's Keychain (never in the database or backups).
+enum Keychain {
+    enum Key: String {
+        case eodhd = "eodhd.apiKey"
+        case logoDev = "logodev.publishableKey"
+    }
+
+    static func get(_ key: Key) -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "app.tide.Tide",
+            kSecAttrAccount as String: key.rawValue,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data, let value = String(data: data, encoding: .utf8), !value.isEmpty else { return nil }
+        return value
+    }
+
+    static func set(_ value: String?, for key: Key) {
+        let base: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "app.tide.Tide",
+            kSecAttrAccount as String: key.rawValue,
+        ]
+        SecItemDelete(base as CFDictionary)
+        guard let value, !value.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        var item = base
+        item[kSecValueData as String] = Data(value.trimmingCharacters(in: .whitespaces).utf8)
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(item as CFDictionary, nil)
+    }
+}
+
+/// Prices from EODHD (eodhd.com). Free plan: 20 requests a day, so Tide
+/// refreshes only during Xetra hours, at most once per interval, and keeps
+/// a daily budget with 2 requests in reserve.
+@MainActor
+@Observable
+final class MarketData {
+    static let shared = MarketData()
+
+    static let dailyBudget = 18
+
+    private(set) var isRefreshing = false
+    private(set) var lastError: String?
+
+    var hasKey: Bool { Keychain.get(.eodhd) != nil }
+
+    /// Refresh interval in minutes (15, 30 or 60).
+    static var refreshMinutes: Int {
+        get { UserDefaults.standard.object(forKey: "settings.priceRefreshMinutes") as? Int ?? 60 }
+        set { UserDefaults.standard.set(newValue, forKey: "settings.priceRefreshMinutes") }
+    }
+
+    // MARK: Request budget
+
+    private var todayKey: String { "eodhd.calls.\(Date.now.formatted(.iso8601.year().month().day()))" }
+
+    var callsToday: Int { UserDefaults.standard.integer(forKey: todayKey) }
+
+    private func spend(_ count: Int) -> Bool {
+        guard callsToday + count <= Self.dailyBudget else { return false }
+        UserDefaults.standard.set(callsToday + count, forKey: todayKey)
+        return true
+    }
+
+    // MARK: Requests
+
+    struct Quote { var price: Decimal; var time: Date }
+
+    private func get(_ path: String, query: [String: String] = [:]) async throws -> Data {
+        guard let key = Keychain.get(.eodhd) else { throw MarketError.noKey }
+        var components = URLComponents(string: "https://eodhd.com/api/\(path)")!
+        components.queryItems = [URLQueryItem(name: "api_token", value: key), URLQueryItem(name: "fmt", value: "json")]
+            + query.map { URLQueryItem(name: $0.key, value: $0.value) }
+        let (data, response) = try await URLSession.shared.data(from: components.url!)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401 || status == 403 { throw MarketError.unauthorized }
+        if status == 402 || status == 429 { throw MarketError.limit }
+        guard status == 200 else { throw MarketError.http(status) }
+        return data
+    }
+
+    enum MarketError: LocalizedError {
+        case noKey, unauthorized, limit, http(Int), noData, budget
+
+        var errorDescription: String? {
+            switch self {
+            case .noKey: "Add your EODHD key in Settings → Connections."
+            case .unauthorized: "EODHD didn't accept the key, or your plan doesn't include this exchange."
+            case .limit: "EODHD's daily limit is used up. Prices update again tomorrow."
+            case .http(let code): "EODHD answered with error \(code)."
+            case .noData: "EODHD has no price for this symbol."
+            case .budget: "Tide's daily price budget is used up (it keeps 2 of 20 requests in reserve)."
+            }
+        }
+    }
+
+    /// Latest (≈15 min delayed) price for one symbol.
+    func quote(_ symbol: String) async throws -> Quote {
+        guard spend(1) else { throw MarketError.budget }
+        let data = try await get("real-time/\(symbol)")
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let close = Self.decimal(json["close"]) else { throw MarketError.noData }
+        let time = (json["timestamp"] as? Double).map { Date(timeIntervalSince1970: $0) } ?? .now
+        return Quote(price: close, time: time)
+    }
+
+    /// Daily closes since `from` (one request).
+    func history(_ symbol: String, from: Date) async throws -> [(day: String, close: Decimal)] {
+        guard spend(1) else { throw MarketError.budget }
+        let data = try await get("eod/\(symbol)", query: ["from": from.formatted(.iso8601.year().month().day()), "period": "d"])
+        guard let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { throw MarketError.noData }
+        return rows.compactMap { row in
+            guard let day = row["date"] as? String, let close = Self.decimal(row["close"]) else { return nil }
+            return (day, close)
+        }
+    }
+
+    /// Checks the key with VGVE.XETRA (one request).
+    func test() async -> String {
+        do {
+            let quote = try await quote("VGVE.XETRA")
+            return "Works: VGVE on Xetra \(Money(quote.price, .eur).formatted()) (\(quote.time.formatted(date: .abbreviated, time: .shortened)))."
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    private static func decimal(_ value: Any?) -> Decimal? {
+        if let number = value as? NSNumber, number.doubleValue > 0 { return Decimal(string: number.stringValue) }
+        if let text = value as? String { return Decimal(string: text) }
+        return nil
+    }
+
+    // MARK: Refreshing holdings
+
+    /// Refreshes holdings whose price is due (see MarketHours), and fills in
+    /// daily closes missing since the last one. Safe to call often.
+    func refresh(_ household: Household, context: NSManagedObjectContext, force: Bool = false) async {
+        guard hasKey, !isRefreshing, !LaunchOptions.isDemo else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        lastError = nil
+        let interval = TimeInterval(Self.refreshMinutes * 60)
+        let holdings = InvestmentStore.holdings(household).filter { !$0.position.isClosed && $0.symbol != nil && !$0.manualPrice }
+        for holding in holdings {
+            guard let symbol = holding.symbol else { continue }
+            do {
+                // Daily closes: once per trading day, catching up gaps (one request).
+                let lastDay = holding.priceList.last?.dayID
+                let lastCloseDay = MarketHours.lastClose(before: .now).formatted(.iso8601.year().month().day())
+                if lastDay == nil || lastDay! < lastCloseDay {
+                    let from = lastDay.flatMap { ISO8601DateFormatter.day.date(from: $0) }
+                        ?? holding.tradeList.first?.date ?? Calendar.current.date(byAdding: .year, value: -1, to: .now)!
+                    let rows = try await history(symbol, from: from)
+                    InvestmentStore.storeCloses(rows, for: holding, context: context)
+                }
+                if force || MarketHours.shouldRefresh(priceTime: holding.lastPriceAt, now: .now, refreshInterval: interval),
+                   MarketHours.isOpen(at: .now) || holding.lastPriceAt == nil {
+                    let quote = try await quote(symbol)
+                    holding.lastPrice = quote.price.number
+                    holding.lastPriceAt = quote.time
+                }
+            } catch {
+                lastError = error.localizedDescription
+                if case MarketError.budget = error { break }
+                if case MarketError.limit = error { break }
+            }
+        }
+        try? context.save()
+    }
+}
+
+/// Brand logos for places from logo.dev, fetched once and kept on the phone.
+@MainActor
+enum LogoService {
+    static var isEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: "settings.autoLogos") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "settings.autoLogos") }
+    }
+
+    static var hasKey: Bool { Keychain.get(.logoDev) != nil }
+
+    /// Looks up a logo by website (more accurate) or name. Returns nil if none.
+    static func fetchLogo(name: String, website: String?) async -> Data? {
+        guard let key = Keychain.get(.logoDev) else { return nil }
+        let path: String
+        if let website = website.map(cleanDomain), !website.isEmpty {
+            path = website
+        } else {
+            guard let encoded = PlaceName.clean(name).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
+            path = "name/\(encoded)"
+        }
+        guard var components = URLComponents(string: "https://img.logo.dev/\(path)") else { return nil }
+        components.queryItems = [
+            URLQueryItem(name: "token", value: key),
+            URLQueryItem(name: "size", value: "128"),
+            URLQueryItem(name: "format", value: "png"),
+            URLQueryItem(name: "fallback", value: "404"),
+        ]
+        guard let url = components.url,
+              let result = try? await URLSession.shared.data(from: url),
+              (result.1 as? HTTPURLResponse)?.statusCode == 200,
+              UIImage(data: result.0) != nil else { return nil }
+        return result.0
+    }
+
+    static func cleanDomain(_ text: String) -> String {
+        var domain = text.trimmingCharacters(in: .whitespaces).lowercased()
+        for prefix in ["https://", "http://", "www."] where domain.hasPrefix(prefix) { domain.removeFirst(prefix.count) }
+        return domain.split(separator: "/").first.map(String.init) ?? domain
+    }
+
+    /// Fetches logos for places that haven't been looked up yet.
+    @discardableResult
+    static func fillMissing(_ household: Household, context: NSManagedObjectContext, limit: Int = 25, retryAll: Bool = false) async -> Int {
+        guard isEnabled, hasKey, !LaunchOptions.isDemo else { return 0 }
+        let places = PlaceStore.all(in: household, context: context)
+            .filter { !$0.autoLogoDisabled && $0.logoData == nil && ($0.autoLogoChecked == nil || (retryAll && $0.autoLogoData == nil)) }
+            .prefix(limit)
+        var found = 0
+        for place in places {
+            let data = await fetchLogo(name: place.displayName, website: place.website)
+            place.autoLogoData = data
+            place.autoLogoChecked = .now
+            if data != nil { found += 1 }
+        }
+        try? context.save()
+        return found
+    }
+
+    static func refetch(_ place: Place, context: NSManagedObjectContext) async {
+        place.autoLogoDisabled = false
+        place.autoLogoData = await fetchLogo(name: place.displayName, website: place.website)
+        place.autoLogoChecked = .now
+        try? context.save()
+    }
+}
+
+extension ISO8601DateFormatter {
+    static let day: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        return formatter
+    }()
+}

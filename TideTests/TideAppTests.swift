@@ -540,3 +540,114 @@ struct RememberedDateTests {
         #expect(AppSettings.startDate(now: now.addingTimeInterval(6 * 60)).remembered == false)
     }
 }
+
+@Suite("Migration v4 → v5")
+@MainActor
+struct MigrationV4Tests {
+    @Test func upgradesVersion4Store() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("Tide.sqlite")
+
+        let version4 = try #require(TideModel.history.first { $0.entitiesByName["EntrySplit"] != nil && $0.entitiesByName["Holding"] == nil })
+        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: version4)
+        try coordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: url,
+                                           options: StoreMigrator.storeOptions)
+        let oldContext = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+        oldContext.persistentStoreCoordinator = coordinator
+        let household = NSEntityDescription.insertNewObject(forEntityName: "Household", into: oldContext)
+        let account = NSEntityDescription.insertNewObject(forEntityName: "Account", into: oldContext)
+        account.setValue("ETFs", forKey: "name")
+        account.setValue("investment", forKey: "kindRaw")
+        account.setValue(household, forKey: "household")
+        try oldContext.save()
+        for store in coordinator.persistentStores { try coordinator.remove(store) }
+
+        #expect(try StoreMigrator.migrateIfNeeded(storeAt: url))
+        let controller = PersistenceController(storeURL: url)
+        let accounts = try controller.viewContext.fetch(NSFetchRequest<Account>(entityName: "Account"))
+        #expect(accounts.first?.owner == nil)
+        #expect(accounts.first?.ownerLabel == "Joint")
+        #expect(accounts.first?.holdingList.isEmpty == true)
+        let storeCoordinator = controller.container.persistentStoreCoordinator
+        for store in storeCoordinator.persistentStores { try storeCoordinator.remove(store) }
+    }
+}
+
+@Suite("Investments")
+@MainActor
+struct InvestmentTests {
+    let csv = """
+    Action,Time (UTC),ISIN,Ticker,Name,Notes,ID,No. of shares,Price / share,Currency (Price / share),Exchange rate,Gross Total,Currency (Gross Total),Taxes,Currency (Taxes),Net Total,Currency (Net Total)
+    Deposit,2026-01-02 08:00:00+00:00,,,,,DEP1,,,,,100.00,"EUR",,,,
+    Market buy,2026-01-02 13:25:52+00:00,IE00TEST0001,AAAA,"Example World (Dist)",,EOF1,0.5000000000,100.0000000000,EUR,1.00000000,50.00,"EUR",,,,
+    Market buy,2026-01-03 13:25:52+00:00,IE00TEST0002,BBBB,"Example Markets (Dist)",,EOF2,1.0000000000,20.0000000000,EUR,1.00000000,20.00,"EUR",,,,
+    Dividend (Dividend),2026-03-25 06:00:00+00:00,IE00TEST0001,AAAA,"Example World (Dist)",,DIV1,0.5000000000,0.5000000000,USD,0.92,0.30,"EUR",0.05,"EUR",0.25,"EUR"
+    """
+
+    private func investmentAccount(_ f: Fixture) -> Account {
+        let account = Account(context: f.context)
+        account.name = "Trading 212"
+        account.kind = .investment
+        account.household = f.household
+        try? f.context.save()
+        return account
+    }
+
+    @Test func importsTrading212AndValuesPortfolio() throws {
+        let f = Fixture()
+        let account = investmentAccount(f)
+        let table = try #require(CSVTable.parse(csv))
+        let plan = InvestmentStore.plan(table, into: account, context: f.context)
+        #expect(plan.importable == 4)
+        #expect(plan.newHoldings.count == 2)
+        #expect(InvestmentStore.importTrading212(plan, into: account, household: f.household, context: f.context) == 4)
+
+        let holdings = account.holdingList
+        #expect(holdings.count == 2)
+        let world = try #require(holdings.first { $0.isin == "IE00TEST0001" })
+        #expect(world.symbol == "AAAA.XETRA")
+        #expect(world.dividends == Decimal(string: "0.25"))
+        InvestmentStore.setManualPrice(120, for: world, context: f.context)
+
+        // Cash: 100 deposit + 0.25 dividend − 70 bought; holdings: 0.5 × 120 + 1 × 20 (last trade price).
+        #expect(AccountStore.balance(of: account) == Decimal(string: "110.25"))
+        let summary = InvestmentStore.summary(holdings)
+        #expect(summary.value == 80)
+        #expect(summary.netInvested == 70)
+        #expect(summary.unrealized == 10)
+
+        // Importing the same file again adds nothing.
+        let again = InvestmentStore.plan(table, into: account, context: f.context)
+        #expect(again.importable == 0)
+        #expect(AccountStore.pendingCheckIns(f.household).contains(account) == false)
+    }
+
+    @Test func tradesUpdatePosition() {
+        let f = Fixture()
+        let account = investmentAccount(f)
+        let holding = Holding(context: f.context)
+        holding.name = "Test"
+        holding.account = account
+        InvestmentStore.addTrade(.buy, quantity: 10, price: 10, fees: 1, date: .now.addingTimeInterval(-86_400), holding: holding, context: f.context)
+        InvestmentStore.addTrade(.sell, quantity: 5, price: 12, fees: 1, date: .now, holding: holding, context: f.context)
+        let position = holding.position
+        #expect(position.quantity == 5)
+        #expect(position.realizedGain == Decimal(string: "8.5")) // 59 − (101 × 5/10)
+    }
+}
+
+@Suite("Logos & owners")
+@MainActor
+struct LogoAndOwnerTests {
+    @Test func ownLogoBeatsAutomaticLogo() {
+        let f = Fixture()
+        let place = PlaceStore.findOrCreate(named: "Rewe", in: f.household, context: f.context)!
+        place.autoLogoData = Data([1, 2, 3])
+        #expect(LogoAppearance(place: place).autoImageData != nil)
+        place.autoLogoDisabled = true
+        #expect(LogoAppearance(place: place).autoImageData == nil)
+        #expect(LogoService.cleanDomain("https://www.KoRo.de/shop") == "koro.de")
+    }
+}

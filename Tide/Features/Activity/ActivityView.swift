@@ -329,7 +329,7 @@ struct ActivityFilterSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            TideForm {
                 Section("Category") {
                     Picker("Category", selection: $filter.categoryID) {
                         Text("Any").tag(NSManagedObjectID?.none)

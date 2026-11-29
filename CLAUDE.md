@@ -36,5 +36,5 @@
   it tests against the newest SDK it has.
 - Launch arguments for demos/screenshots: `-demo YES`, `-tab`, `-quickadd YES`,
   `-mode everyDollar`, `-activity places`, `-detail YES`, `-sheet settings|categories`,
-  `-scrollBottom YES`; tabs: `home|activity|plan|wealth|reports`
+  `-scrollBottom YES`, `-portfolio YES`; tabs: `home|activity|plan|wealth|reports`
   (`-tab plan` for the Plan tab).

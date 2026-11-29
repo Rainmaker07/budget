@@ -62,7 +62,7 @@ struct PlacesScreen: View {
 
     var body: some View {
         let summaries = PlaceSummary.list(Array(places), period: period)
-        List {
+        TideList {
             Section {
                 Picker("Period", selection: $period) {
                     ForEach(StatsPeriod.allCases) { Text($0.title).tag($0) }
@@ -87,8 +87,6 @@ struct PlacesScreen: View {
                                        description: Text("Add a place when you log a transaction."))
             }
         }
-        .scrollContentBackground(.hidden)
-        .background { TideBackground(health: model.snapshot.summary.health) }
         .navigationTitle("Places")
     }
 }
@@ -108,6 +106,8 @@ struct PlaceDetailView: View {
     @State private var collision: ObjectRef<Place>?
     @State private var choosingMergeTarget = false
     @State private var choosingCountry = false
+    @State private var editingWebsite = false
+    @State private var websiteText = ""
 
     var body: some View {
         let currency = model.currency
@@ -207,6 +207,20 @@ struct PlaceDetailView: View {
                         renaming = true
                     }
                     Button("Merge with…", systemImage: "arrow.triangle.merge") { choosingMergeTarget = true }
+                    Button(place.website == nil ? "Set website…" : "Website: \(place.website ?? "")", systemImage: "globe.europe.africa") {
+                        websiteText = place.website ?? ""
+                        editingWebsite = true
+                    }
+                    if place.autoLogoData != nil, !place.autoLogoDisabled {
+                        Button("Remove automatic logo", systemImage: "xmark.circle") {
+                            place.autoLogoDisabled = true
+                            try? context.save()
+                        }
+                    } else if LogoService.hasKey {
+                        Button("Find logo", systemImage: "sparkles") {
+                            Task { await LogoService.refetch(place, context: context) }
+                        }
+                    }
                     Button("Country: \(Country.flag(place.countryCode ?? model.household.home)) \(Country.name(place.countryCode ?? model.household.home))",
                            systemImage: "globe") { choosingCountry = true }
                 } label: {
@@ -217,6 +231,20 @@ struct PlaceDetailView: View {
         }
         .sheet(isPresented: $editingLogo) {
             PlaceLogoEditor(place: place)
+        }
+        .alert("Website", isPresented: $editingWebsite) {
+            TextField("e.g. koro.de", text: $websiteText)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.URL)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                let cleaned = LogoService.cleanDomain(websiteText)
+                place.website = cleaned.isEmpty ? nil : cleaned
+                try? context.save()
+                Task { await LogoService.refetch(place, context: context) }
+            }
+        } message: {
+            Text("Tide uses the website to find the right logo.")
         }
         .sheet(isPresented: $choosingCountry) {
             CountryPicker(selection: Binding(
@@ -283,7 +311,7 @@ struct MergePlaceSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            TideList {
                 ForEach(candidates, id: \.objectID) { place in
                     Button {
                         confirming = ObjectRef(object: place)
@@ -347,7 +375,7 @@ struct PlaceLogoEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            TideForm {
                 Section {
                     PlaceLogo(appearance: previewAppearance, size: 96)
                         .frame(maxWidth: .infinity)

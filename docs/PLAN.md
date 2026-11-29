@@ -81,12 +81,12 @@ merge, bank CSV), countries on transactions, quick changes on transactions,
 full month history, more currencies (INR, recents, search), remembered
 date, cents-first entry, button and tab bar fixes.
 
-### v0.3.1 — Investments
-Holdings for European ETFs (VGVE, VFEM, VGEU on Xetra via EODHD's free plan,
-~15-min delayed) and US stocks (converted to EUR); full buy/sell history;
-**Trading 212 CSV import** (buys, sells, dividends, interest, deposits);
-gains, allocation, contributions vs growth, sold positions with realized
-gains; dividends and interest as investment income.
+### ✅ v0.3.1 — Investments, logos & polish
+Holdings with EODHD prices (Xetra hours, hourly on the free plan, daily
+closes, stale badges, request budget), Trading 212 import, positions,
+realized gains, dividends as investment income; automatic brand logos via
+logo.dev; Settings → Connections; account owners; floating Add pill; glass
+form screens; on-device encryption.
 
 ### v0.4 — Reports
 **Calendar** with Spent | Upcoming (daily spending heat map; recurring bills
@@ -97,21 +97,23 @@ trips and countries), year overview, monthly/yearly budget history, where money 
 goes (flow chart), cash flow report with forecast, trends and biggest
 movers, ways to improve, CSV/PDF export.
 
-### v0.5 — Couples
-iCloud sync, partner invite (CloudKit share), "who paid" from iCloud
-identity, private categories, splits and who-owes-whom, notifications.
-Needs a paid Apple Developer account.
+### v0.5 — Apple extras
+Widgets (may need a paid developer account for the shared data container;
+checked before starting), Live Activity, Control Center, Siri / Shortcuts,
+Face ID lock.
 
-### v0.6 — Apple extras
-Widgets, Live Activity, Control Center, Siri / Shortcuts, Face ID lock.
+### v0.6 — iCloud sync & couples (needs a paid Apple Developer account)
+Sync across your devices with end-to-end encrypted sensitive fields
+(amounts, places, notes, account names, balances), partner invite (CloudKit
+share), "who paid" from iCloud identity, private categories, splits and
+who-owes-whom, notifications.
 
-### v0.7 — Tide for Mac
+### v0.7 — Tide for Mac (needs iCloud sync)
 Native macOS app on the same code and iCloud data: sidebar, multiple
 windows, sortable tables, big charts, keyboard shortcuts, menu bar quick add,
 CSV import, printing.
 
 ### Later
-- Automatic brand logos for places (logo service, needs an API key)
 - Nearby place suggestions from your location (Apple Maps)
 - Bank import via an EU open banking provider (small backend)
 - Receipt scanning

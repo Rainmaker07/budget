@@ -903,6 +903,9 @@ struct EntryEditorView: View {
             if !mode.isEditing { AppSettings.rememberDate(date) }
             if currency != baseCurrency { AppSettings.noteCurrencyUsed(currency) }
             UserDefaults.standard.set(country, forKey: "editor.lastCountry")
+            let household = household
+            let context = context
+            Task { await LogoService.fillMissing(household, context: context, limit: 3) }
             saveCount += 1
             dismiss()
         } catch {

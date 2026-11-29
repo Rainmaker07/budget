@@ -86,6 +86,7 @@ final class Member: TideObject {
     @NSManaged var paidEntries: NSSet?
     /// The account or card this person usually pays with.
     @NSManaged var defaultAccount: Account?
+    @NSManaged var ownedAccounts: NSSet?
 
     var displayName: String { name ?? "Someone" }
     var color: Color { TidePalette.color(named: colorName) }
@@ -212,6 +213,15 @@ final class Account: TideObject {
     @NSManaged var last4: String?
     @NSManaged var parentAccount: Account?
     @NSManaged var cards: NSSet?
+    /// Whose account it is; nil means joint.
+    @NSManaged var owner: Member?
+    @NSManaged var holdings: NSSet?
+
+    var holdingList: [Holding] {
+        (holdings as? Set<Holding> ?? []).sorted { ($0.sortOrder, $0.displayName) < ($1.sortOrder, $1.displayName) }
+    }
+
+    var ownerLabel: String { owner?.displayName ?? "Joint" }
 
     var displayName: String { name ?? "Account" }
     var kind: AccountKind {
@@ -268,6 +278,9 @@ final class LedgerEntry: TideObject {
     @NSManaged var recurringRule: RecurringRule?
     @NSManaged var countryCode: String?
     @NSManaged var splits: NSSet?
+    /// Dividends: the holding that paid it, and tax withheld.
+    @NSManaged var holding: Holding?
+    @NSManaged var taxAmount: NSDecimalNumber?
 
     var kind: EntryKind {
         get { EntryKind(rawValue: kindRaw ?? "") ?? .expense }
@@ -402,6 +415,11 @@ final class Place: TideObject {
     @NSManaged var symbol: String?
     @NSManaged var logoData: Data?
     @NSManaged var countryCode: String?
+    @NSManaged var website: String?
+    /// A logo found automatically (logo.dev); the user's own logo wins.
+    @NSManaged var autoLogoData: Data?
+    @NSManaged var autoLogoChecked: Date?
+    @NSManaged var autoLogoDisabled: Bool
     @NSManaged var household: Household?
     @NSManaged var entries: NSSet?
 
@@ -492,6 +510,77 @@ final class RecurringRule: TideObject {
     }
 
     var scheduleTitle: String { cadence.title(every: max(1, Int(interval))) }
+}
+
+@objc(TDHolding)
+final class Holding: TideObject {
+    @NSManaged var name: String?
+    @NSManaged var isin: String?
+    /// Price-feed symbol, e.g. "VGVE.XETRA".
+    @NSManaged var symbol: String?
+    @NSManaged var currencyCode: String?
+    @NSManaged var lastPrice: NSDecimalNumber?
+    @NSManaged var lastPriceAt: Date?
+    @NSManaged var manualPrice: Bool
+    @NSManaged var sortOrder: Int16
+    @NSManaged var account: Account?
+    @NSManaged var trades: NSSet?
+    @NSManaged var prices: NSSet?
+    @NSManaged var incomeEntries: NSSet?
+
+    var displayName: String { (name?.isEmpty == false ? name : nil) ?? symbol ?? isin ?? "Holding" }
+    var currency: CurrencyCode { CurrencyCode(currencyCode ?? "EUR") }
+    var price: Decimal? { lastPrice?.decimalValue }
+    var ticker: String { symbol?.split(separator: ".").first.map(String.init) ?? symbol ?? "" }
+
+    var tradeList: [Trade] {
+        (trades as? Set<Trade> ?? []).sorted { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
+    }
+
+    var priceList: [PricePoint] {
+        (prices as? Set<PricePoint> ?? []).sorted { ($0.dayID ?? "") < ($1.dayID ?? "") }
+    }
+
+    var records: [TradeRecord] {
+        tradeList.compactMap { trade in
+            guard let date = trade.date else { return nil }
+            return TradeRecord(date: date, side: trade.side, quantity: trade.quantity?.decimalValue ?? 0,
+                               amount: trade.amount?.decimalValue ?? 0)
+        }
+    }
+
+    var position: Position { Position.from(records) }
+
+    var dividends: Decimal {
+        (incomeEntries as? Set<LedgerEntry> ?? []).reduce(Decimal(0)) { $0 + $1.base }
+    }
+}
+
+@objc(TDTrade)
+final class Trade: TideObject {
+    @NSManaged var sideRaw: String?
+    @NSManaged var date: Date?
+    @NSManaged var quantity: NSDecimalNumber?
+    @NSManaged var price: NSDecimalNumber?
+    @NSManaged var priceCurrency: String?
+    /// Cost (buy) or proceeds (sell) in the account's currency, fees included.
+    @NSManaged var amount: NSDecimalNumber?
+    @NSManaged var externalID: String?
+    @NSManaged var note: String?
+    @NSManaged var holding: Holding?
+
+    var side: TradeRecord.Side {
+        get { TradeRecord.Side(rawValue: sideRaw ?? "") ?? .buy }
+        set { sideRaw = newValue.rawValue }
+    }
+}
+
+@objc(TDPricePoint)
+final class PricePoint: TideObject {
+    /// "2026-11-27"
+    @NSManaged var dayID: String?
+    @NSManaged var close: NSDecimalNumber?
+    @NSManaged var holding: Holding?
 }
 
 extension Decimal {
