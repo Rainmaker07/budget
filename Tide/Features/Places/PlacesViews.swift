@@ -34,7 +34,7 @@ struct PlaceSummaryRow: View {
                     .lineLimit(1)
                 Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TidePalette.secondaryText)
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
@@ -126,7 +126,7 @@ struct PlaceDetailView: View {
                     if let category = PlaceStore.mostUsedCategory(for: place) {
                         Label(category.path, systemImage: category.symbol)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TidePalette.secondaryText)
                     }
                 }
                 .padding(.top, 8)
@@ -176,10 +176,10 @@ struct PlaceDetailView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 12) {
-                    SectionHeader(title: "Transactions", detail: "\(place.entryList.count)")
+                    SectionHeader(title: "Transactions", detail: "\(place.visibleEntryList.count)")
                     GlassCard(padding: 4) {
                         LazyVStack(spacing: 0) {
-                            ForEach(place.entryList, id: \.objectID) { entry in
+                            ForEach(place.visibleEntryList, id: \.objectID) { entry in
                                 NavigationLink {
                                     EntryDetailView(entry: entry)
                                 } label: {
@@ -210,6 +210,12 @@ struct PlaceDetailView: View {
                     Button(place.website == nil ? "Set website…" : "Website: \(place.website ?? "")", systemImage: "globe.europe.africa") {
                         websiteText = place.website ?? ""
                         editingWebsite = true
+                    }
+                    if place.autoLogoClearData != nil, !place.autoLogoDisabled, place.logoData == nil {
+                        Toggle(isOn: Binding(get: { place.autoLogoUseOriginal },
+                                             set: { place.autoLogoUseOriginal = $0; try? context.save() })) {
+                            Label("Logo: original background", systemImage: "square.on.circle")
+                        }
                     }
                     if place.autoLogoData != nil, !place.autoLogoDisabled {
                         Button("Remove automatic logo", systemImage: "xmark.circle") {
@@ -285,7 +291,7 @@ struct PlaceDetailView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(TidePalette.secondaryText)
             Text(value)
                 .font(.tideNumber(20, weight: .bold))
                 .monospacedDigit()
@@ -320,8 +326,8 @@ struct MergePlaceSheet: View {
                             PlaceLogo(place: place, size: 36)
                             Text(place.displayName)
                             Spacer()
-                            Text("\(place.entryList.count)")
-                                .foregroundStyle(.secondary)
+                            Text("\(place.visibleEntryList.count)")
+                                .foregroundStyle(TidePalette.secondaryText)
                         }
                     }
                     .buttonStyle(.plain)

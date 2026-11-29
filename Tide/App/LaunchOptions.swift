@@ -31,6 +31,10 @@ enum LaunchOptions {
     /// `-portfolio YES` opens the investment account in Wealth.
     static var opensPortfolio: Bool { defaults.bool(forKey: "portfolio") }
 
+    /// `-report calendar|breakdown|cashFlow|flow|trends|insights|budgets|year|trips|savings`
+    /// opens that report in the Reports tab.
+    static var reportPage: String? { defaults.string(forKey: "report") }
+
     /// `-scrollBottom YES` starts scrolling screens at the bottom (screenshots).
     static var scrollsToBottom: Bool { defaults.bool(forKey: "scrollBottom") }
 

@@ -39,7 +39,7 @@ struct ConnectionsView: View {
                 }
                 .disabled(eodhdKey.isEmpty || working)
                 if let eodhdResult {
-                    Text(eodhdResult).font(.footnote).foregroundStyle(.secondary)
+                    Text(eodhdResult).font(.footnote).foregroundStyle(TidePalette.secondaryText)
                 }
                 LabeledContent("Requests today", value: "\(MarketData.shared.callsToday) of \(MarketData.dailyBudget)")
                 Button("Get a free key at eodhd.com", systemImage: "arrow.up.right.square") {
@@ -69,7 +69,7 @@ struct ConnectionsView: View {
                 }
                 .disabled(logoKey.isEmpty || !autoLogos || working)
                 if let logoResult {
-                    Text(logoResult).font(.footnote).foregroundStyle(.secondary)
+                    Text(logoResult).font(.footnote).foregroundStyle(TidePalette.secondaryText)
                 }
                 Button("Get a free key at logo.dev", systemImage: "arrow.up.right.square") {
                     openURL(URL(string: "https://www.logo.dev")!)

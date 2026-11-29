@@ -20,7 +20,8 @@ struct ActivityView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
 
-    @FetchRequest(sortDescriptors: [SortDescriptor(\LedgerEntry.date, order: .reverse)])
+    @FetchRequest(sortDescriptors: [SortDescriptor(\LedgerEntry.date, order: .reverse)],
+                  predicate: LedgerEntry.notInvestmentInternal)
     private var entries: FetchedResults<LedgerEntry>
     @FetchRequest(sortDescriptors: []) private var places: FetchedResults<Place>
 
@@ -195,7 +196,7 @@ struct ActivityView: View {
                         Text(model.money(-group.spent).formatted(signed: true))
                             .font(.subheadline.weight(.semibold))
                             .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TidePalette.secondaryText)
                     }
                 }
                 .textCase(nil)

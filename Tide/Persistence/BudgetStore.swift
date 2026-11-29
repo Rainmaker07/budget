@@ -98,8 +98,8 @@ enum BudgetStore {
         let start = month.adding(months: -months).firstDay()
         let end = month.firstDay()
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
-        request.predicate = NSPredicate(format: "household == %@ AND date >= %@ AND date < %@ AND isPending == NO",
-                                        household, start as NSDate, end as NSDate)
+        request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND date >= %@ AND date < %@ AND isPending == NO",
+                                                            household, start as NSDate, end as NSDate))
         var result: [MonthKey: [NSManagedObjectID: Decimal]] = [:]
         for entry in (try? context.fetch(request)) ?? [] {
             guard let date = entry.date else { continue }

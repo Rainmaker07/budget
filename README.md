@@ -1,6 +1,6 @@
 # Tide
 
-**Version 0.3.1** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
+**Version 0.4.0** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
 
 A calm, Liquid Glass budget app for couples, for iOS 27.
 
@@ -24,7 +24,11 @@ any currency allowed for spending abroad.
 - **Wealth**: net worth over time, accounts and cards with balances and
   owners, month-end check-in, savings rate, debt payoff planner
 - **Investments**: holdings with live prices (EODHD), Trading 212 import,
-  gains, allocation, dividends, sold positions
+  cash, returns from what you deposited, allocation, dividends, sold
+  positions as a bar chart
+- **Reports**: calendar (spent and upcoming), spending breakdowns, cash flow
+  with forecast, where money goes, trends, ways to improve, budget history,
+  year overview, trips with a world map, savings & investing; PDF/CSV export
 - **Brand logos** for places (logo.dev), set up in Settings → Connections
 - **Transaction detail & editing**: edit, duplicate, delete, split across
   categories, quick changes (who paid, account, category, country)
@@ -67,7 +71,8 @@ Tide/
   DesignSystem/         Glass components, background, palette, logos, pickers
   Features/             Home, Quick Add / editor, Activity, Places, Settings…
   Persistence/          Core Data schema (versioned, in code), migration, stores, demo data
-TideTests/              App tests: migrations, categories, places, budgets, recurring
+  Resources/            World map outlines (Natural Earth, public domain)
+TideTests/              App tests: migrations, categories, places, budgets, recurring, reports
 Packages/TideKit/       Pure Swift logic: money, currencies, months, budget engine, places (+ tests)
 .github/workflows/      CI: tests, build, simulator screenshots, release tags
 ```

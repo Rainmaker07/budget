@@ -1,0 +1,122 @@
+import SwiftUI
+import TideKit
+import UIKit
+
+/// A report as plain tables, for PDF and CSV export.
+struct ReportDocument {
+    struct Table {
+        var title: String
+        var header: [String]
+        var rows: [[String]]
+    }
+
+    var title: String
+    var subtitle: String
+    var tables: [Table]
+
+    /// A CSV file with every table one after another.
+    func csvFile() throws -> URL {
+        var parts: [String] = []
+        for table in tables {
+            parts.append(CSVTable.write(header: [table.title], rows: []))
+            parts.append(CSVTable.write(header: table.header, rows: table.rows))
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(fileName).csv")
+        try parts.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    /// An A4 PDF with the title and every table.
+    @MainActor
+    func pdfFile() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(fileName).pdf")
+        let page = CGRect(x: 0, y: 0, width: 595, height: 842)
+        let margin: CGFloat = 40
+        let renderer = UIGraphicsPDFRenderer(bounds: page)
+        let titleFont = UIFont.systemFont(ofSize: 22, weight: .bold)
+        let headingFont = UIFont.systemFont(ofSize: 14, weight: .semibold)
+        let bodyFont = UIFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+        let boldFont = UIFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
+        let gray = UIColor.darkGray
+
+        try renderer.writePDF(to: url) { context in
+            var y = margin
+            func newPage() {
+                context.beginPage()
+                y = margin
+            }
+            func draw(_ text: String, font: UIFont, color: UIColor = .black, x: CGFloat, width: CGFloat,
+                      align: NSTextAlignment = .left) -> CGFloat {
+                let style = NSMutableParagraphStyle()
+                style.alignment = align
+                style.lineBreakMode = .byTruncatingTail
+                let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: style]
+                let height = ceil(font.lineHeight) + 2
+                (text as NSString).draw(in: CGRect(x: x, y: y, width: width, height: height), withAttributes: attributes)
+                return height
+            }
+
+            newPage()
+            y += draw(title, font: titleFont, x: margin, width: page.width - margin * 2) + 2
+            y += draw(subtitle, font: bodyFont, color: gray, x: margin, width: page.width - margin * 2)
+            y += draw("Tide \(AppInfo.version) · \(Date.now.formatted(date: .abbreviated, time: .shortened))",
+                      font: bodyFont, color: gray, x: margin, width: page.width - margin * 2) + 14
+
+            for table in tables {
+                if y > page.height - margin - 80 { newPage() }
+                y += draw(table.title, font: headingFont, x: margin, width: page.width - margin * 2) + 4
+                let columns = max(table.header.count, 1)
+                let width = page.width - margin * 2
+                let first = columns > 1 ? width * 0.4 : width
+                let other = columns > 1 ? (width - first) / CGFloat(columns - 1) : 0
+                func row(_ cells: [String], font: UIFont) {
+                    if y > page.height - margin - 16 { newPage() }
+                    var x = margin
+                    var height: CGFloat = 0
+                    for (index, cell) in cells.enumerated() {
+                        let w = index == 0 ? first : other
+                        height = max(height, draw(cell, font: font, x: x, width: w - 6, align: index == 0 ? .left : .right))
+                        x += w
+                    }
+                    y += height
+                }
+                row(table.header, font: boldFont)
+                for cells in table.rows { row(cells, font: bodyFont) }
+                y += 14
+            }
+        }
+        return url
+    }
+
+    private var fileName: String {
+        let safe = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        return "Tide \(safe) \(Date.now.formatted(.iso8601.year().month().day()))"
+    }
+}
+
+/// A toolbar menu that exports a report as PDF or CSV.
+struct ReportExportMenu: View {
+    var document: () -> ReportDocument
+    @State private var shared: SharedFile?
+    @State private var error: String?
+
+    var body: some View {
+        Menu {
+            Button("Export PDF", systemImage: "doc.richtext") { share { try document().pdfFile() } }
+            Button("Export CSV", systemImage: "tablecells") { share { try document().csvFile() } }
+        } label: {
+            Image(systemName: "square.and.arrow.up")
+        }
+        .accessibilityLabel("Export report")
+        .sheet(item: $shared) { file in ShareSheet(items: [file.url]) }
+        .alert("Couldn't export", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(error ?? "")
+        }
+    }
+
+    private func share(_ make: () throws -> URL) {
+        do { shared = SharedFile(url: try make()) } catch { self.error = error.localizedDescription }
+    }
+}

@@ -1,0 +1,341 @@
+import Charts
+import CoreData
+import SwiftUI
+import TideKit
+
+/// The Reports tab: a preview card for every report, each opening its page.
+struct ReportsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.managedObjectContext) private var context
+    // Observing entries keeps the previews fresh.
+    @FetchRequest(sortDescriptors: []) private var entries: FetchedResults<LedgerEntry>
+    @State private var path = NavigationPath()
+
+    enum Page: String, Hashable, CaseIterable {
+        case calendar, breakdown, cashFlow, flow, trends, insights, budgets, year, trips, savings
+    }
+
+    var body: some View {
+        let household = model.household
+        let month = MonthKey(date: .now)
+        let _ = entries.count
+        let daily = ReportsStore.dailySpending(household, context: context, month: month)
+        let slices = ReportsStore.breakdown(household, context: context, in: ReportPeriod.thisMonth.interval(), by: .category)
+        let flow = ReportsStore.monthlyFlow(household, context: context, last: month, count: 6)
+        let tips = ReportsStore.insights(household, context: context)
+        let trips = ReportsStore.trips(household, context: context)
+        let visited = ReportsStore.visitedCountries(household, context: context)
+
+        NavigationStack(path: $path) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    card(.calendar, title: "Calendar", symbol: "calendar",
+                         detail: "Spent \(model.money(daily.reduce(0, +)).formatted(cents: false)) this month") {
+                        MiniHeatMap(month: month, values: daily)
+                    }
+
+                    card(.breakdown, title: "Spending breakdown", symbol: "chart.pie.fill",
+                         detail: slices.first.map { "Most on \($0.label)" } ?? "Nothing spent yet this month") {
+                        HStack(spacing: 16) {
+                            DonutChart(slices: Array(slices.prefix(6)), size: 96)
+                            VStack(alignment: .leading, spacing: 5) {
+                                ForEach(slices.prefix(4)) { slice in
+                                    HStack(spacing: 6) {
+                                        Circle().fill(slice.color).frame(width: 8, height: 8)
+                                        Text(slice.label).font(.caption).lineLimit(1)
+                                        Spacer(minLength: 4)
+                                        Text(model.money(slice.amount).formatted(cents: false))
+                                            .font(.caption.weight(.semibold)).monospacedDigit()
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    card(.cashFlow, title: "Cash flow", symbol: "water.waves",
+                         detail: flow.last.map { "\(model.money($0.net).formatted(cents: false, signed: true)) this month" } ?? "") {
+                        CashFlowBars(months: flow, height: 90, compact: true)
+                    }
+
+                    card(.insights, title: "Ways to improve", symbol: "lightbulb.fill",
+                         detail: tips.isEmpty ? "Nothing to flag right now" : "\(tips.count) tips") {
+                        if let tip = tips.first {
+                            InsightRow(tip: tip, compact: true)
+                        }
+                    }
+
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
+                        tile(.flow, title: "Where money goes", symbol: "arrow.triangle.branch")
+                        tile(.trends, title: "Trends & movers", symbol: "chart.line.uptrend.xyaxis")
+                        tile(.budgets, title: "Budget history", symbol: "checklist")
+                        tile(.year, title: "Year overview", symbol: "calendar.badge.clock")
+                        tile(.savings, title: "Savings & investing", symbol: "banknote.fill")
+                        tile(.trips, title: "Trips", symbol: "airplane",
+                             detail: "\(visited.count) countries · \(trips.count) trips")
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 32)
+            }
+            .scrollIndicators(.hidden)
+            .tideBackground(model.snapshot.summary.health)
+            .navigationTitle("Reports")
+            .navigationDestination(for: Page.self) { page in
+                switch page {
+                case .calendar: CalendarReportView()
+                case .breakdown: BreakdownReportView()
+                case .cashFlow: CashFlowReportView()
+                case .flow: FlowReportView()
+                case .trends: TrendsReportView()
+                case .insights: InsightsReportView()
+                case .budgets: BudgetHistoryReportView()
+                case .year: YearOverviewView()
+                case .trips: TripsReportView()
+                case .savings: SavingsTrendsView()
+                }
+            }
+            .task {
+                if let page = LaunchOptions.reportPage.flatMap(Page.init(rawValue:)), path.isEmpty {
+                    path.append(page)
+                }
+            }
+        }
+    }
+
+    private func card<Content: View>(_ page: Page, title: String, symbol: String, detail: String,
+                                      @ViewBuilder content: () -> Content) -> some View {
+        NavigationLink(value: page) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    IconBadge(systemName: symbol, color: TidePalette.accent(for: .calm), size: 30)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title).font(.headline)
+                        Text(detail).font(.caption).foregroundStyle(TidePalette.secondaryText).lineLimit(1)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                content()
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 28))
+    }
+
+    private func tile(_ page: Page, title: String, symbol: String, detail: String? = nil) -> some View {
+        NavigationLink(value: page) {
+            VStack(alignment: .leading, spacing: 10) {
+                IconBadge(systemName: symbol, color: TidePalette.accent(for: .calm), size: 34)
+                Spacer(minLength: 0)
+                Text(title).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading)
+                if let detail {
+                    Text(detail).font(.caption).foregroundStyle(TidePalette.secondaryText).lineLimit(1)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
+    }
+}
+
+// MARK: - Shared pieces
+
+/// A small month grid shaded by spending.
+struct MiniHeatMap: View {
+    var month: MonthKey
+    var values: [Decimal]
+
+    var body: some View {
+        let levels = ReportMath.heatLevels(values)
+        let offset = MonthGrid.leadingBlanks(month)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
+            ForEach(0..<(offset + values.count), id: \.self) { index in
+                if index < offset {
+                    Color.clear.frame(height: 14)
+                } else {
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(HeatColor.color(levels[index - offset]))
+                        .frame(height: 14)
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+enum HeatColor {
+    static func color(_ level: Int) -> Color {
+        let accent = TidePalette.accent(for: .calm)
+        switch level {
+        case 0: return Color.primary.opacity(0.06)
+        case 1: return accent.opacity(0.25)
+        case 2: return accent.opacity(0.45)
+        case 3: return accent.opacity(0.7)
+        default: return accent
+        }
+    }
+}
+
+enum MonthGrid {
+    /// Empty cells before the 1st, so days line up under weekday headers.
+    static func leadingBlanks(_ month: MonthKey, calendar: Calendar = .current) -> Int {
+        let weekday = calendar.component(.weekday, from: month.firstDay(calendar: calendar))
+        return (weekday - calendar.firstWeekday + 7) % 7
+    }
+
+    static func weekdaySymbols(calendar: Calendar = .current) -> [String] {
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        let first = calendar.firstWeekday - 1
+        return Array(symbols[first...] + symbols[..<first])
+    }
+}
+
+/// A donut of slices.
+struct DonutChart: View {
+    var slices: [ReportSlice]
+    var size: CGFloat = 160
+
+    var body: some View {
+        Chart(slices) { slice in
+            SectorMark(angle: .value("Amount", slice.amount.doubleValue), innerRadius: .ratio(0.6), angularInset: 1.5)
+                .foregroundStyle(slice.color)
+                .cornerRadius(3)
+        }
+        .chartLegend(.hidden)
+        .frame(width: size, height: size)
+        .overlay {
+            if slices.isEmpty {
+                Circle().stroke(Color.primary.opacity(0.08), lineWidth: size * 0.16).padding(size * 0.08)
+            }
+        }
+    }
+}
+
+/// Income vs. spending bars per month, forecast months faded.
+struct CashFlowBars: View {
+    var months: [ReportMath.FlowMonth]
+    var height: CGFloat = 200
+    var compact = false
+
+    var body: some View {
+        Chart {
+            ForEach(months) { month in
+                BarMark(x: .value("Month", month.month.firstDay(), unit: .month),
+                        y: .value("Amount", month.income.doubleValue))
+                    .foregroundStyle(TidePalette.income.opacity(month.isForecast ? 0.35 : 1))
+                    .position(by: .value("Type", "In"))
+                    .cornerRadius(3)
+                BarMark(x: .value("Month", month.month.firstDay(), unit: .month),
+                        y: .value("Amount", month.spending.doubleValue))
+                    .foregroundStyle(TidePalette.accent(for: .over).opacity(month.isForecast ? 0.35 : 1))
+                    .position(by: .value("Type", "Out"))
+                    .cornerRadius(3)
+            }
+        }
+        .chartXAxis {
+            AxisMarks(values: .stride(by: .month)) { _ in
+                AxisValueLabel(format: .dateTime.month(.narrow), centered: true)
+            }
+        }
+        .chartYAxis(compact ? .hidden : .automatic)
+        .frame(height: height)
+    }
+}
+
+/// One tip from "Ways to improve".
+struct InsightRow: View {
+    var tip: Insights.Insight
+    var compact = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: tip.symbol)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(color)
+                .frame(width: 30, height: 30)
+                .background(color.opacity(0.15), in: .circle)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(tip.title).font(.subheadline.weight(.semibold))
+                Text(tip.detail)
+                    .font(.caption)
+                    .foregroundStyle(TidePalette.secondaryText)
+                    .lineLimit(compact ? 2 : nil)
+                    .fixedSize(horizontal: false, vertical: !compact)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var color: Color {
+        switch tip.kind {
+        case .spendingDown: TidePalette.income
+        case .spendingUp, .overBudget: TidePalette.accent(for: .over)
+        case .savingsRate, .unbudgeted: TidePalette.accent(for: .watch)
+        case .subscriptions, .frequentPlace: TidePalette.accent(for: .calm)
+        }
+    }
+}
+
+/// A segmented choice of report period.
+struct PeriodPicker: View {
+    @Binding var period: ReportPeriod
+    var options: [ReportPeriod] = ReportPeriod.allCases
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(options) { option in
+                    Button {
+                        period = option
+                    } label: {
+                        Text(option.title)
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(option == period ? .regular.tint(TidePalette.accent(for: .calm).opacity(0.45)).interactive()
+                                                  : .regular.interactive(), in: .capsule)
+                    .accessibilityAddTraits(option == period ? .isSelected : [])
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        .scrollIndicators(.hidden)
+    }
+}
+
+/// Page wrapper with Tide's background and an export button.
+struct ReportPage<Content: View>: View {
+    var title: String
+    var document: (() -> ReportDocument)?
+    @ViewBuilder var content: Content
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                content
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 32)
+        }
+        .scrollIndicators(.hidden)
+        .tideBackground(model.snapshot.summary.health)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let document {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ReportExportMenu(document: document)
+                }
+            }
+        }
+    }
+}

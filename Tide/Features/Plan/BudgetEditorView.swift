@@ -27,7 +27,7 @@ struct BudgetEditorView: View {
                         IconBadge(systemName: category.symbol, color: category.color, size: 44)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(category.displayName).font(.headline)
-                            Text(category.path).font(.caption).foregroundStyle(.secondary)
+                            Text(category.path).font(.caption).foregroundStyle(TidePalette.secondaryText)
                         }
                         Spacer()
                     }
@@ -35,7 +35,7 @@ struct BudgetEditorView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(model.currency.symbol())
                             .font(.tideNumber(28, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TidePalette.secondaryText)
                         Text(input.displayText())
                             .font(.tideNumber(54, weight: .bold))
                             .monospacedDigit()
@@ -54,7 +54,7 @@ struct BudgetEditorView: View {
                             }
                             Text("Unspent money (or overspending) moves into next month's budget for \(category.displayName).")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(TidePalette.secondaryText)
                             if let line, line.carryover != 0 {
                                 Text("\(model.money(line.carryover).formatted(signed: true)) carried into this month.")
                                     .font(.caption.weight(.semibold))
@@ -111,7 +111,7 @@ struct BudgetEditorView: View {
                     VStack(spacing: 2) {
                         Text(option.0)
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TidePalette.secondaryText)
                         Text(model.money(option.1).formatted(cents: false))
                             .font(.subheadline.weight(.semibold))
                             .monospacedDigit()

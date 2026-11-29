@@ -175,7 +175,7 @@ enum AccountStore {
         let current = MonthKey(date: now)
         let start = current.adding(months: -(months - 1)).firstDay()
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
-        request.predicate = NSPredicate(format: "household == %@ AND date >= %@ AND isPending == NO", household, start as NSDate)
+        request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND date >= %@ AND isPending == NO", household, start as NSDate))
         var income: [MonthKey: Decimal] = [:]
         var expenses: [MonthKey: Decimal] = [:]
         for entry in (try? context.fetch(request)) ?? [] {

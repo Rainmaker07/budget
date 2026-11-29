@@ -111,7 +111,7 @@ struct AccountEditorView: View {
                                 .keyboardType(.decimalPad)
                                 .multilineTextAlignment(.trailing)
                                 .frame(maxWidth: 80)
-                            Text("%").foregroundStyle(.secondary)
+                            Text("%").foregroundStyle(TidePalette.secondaryText)
                         }
                         AmountTextField(title: "Minimum payment / month", value: $minimum, currency: currency)
                     }
@@ -248,12 +248,12 @@ struct AccountDetailView: View {
                             .font(.tideNumber(40, weight: .bold))
                             .monospacedDigit()
                     } else if let parent = account.parentAccount {
-                        Text("Spends from \(parent.displayName)").foregroundStyle(.secondary)
+                        Text("Spends from \(parent.displayName)").foregroundStyle(TidePalette.secondaryText)
                     }
                     if account.kind.isLiability, account.rate > 0 {
                         Text("\(account.rate.formatted()) % APR · \(Money(account.minimum, account.currency).formatted(cents: false))/mo minimum")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TidePalette.secondaryText)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -285,18 +285,22 @@ struct AccountDetailView: View {
                     PortfolioSection(account: account)
                 }
 
-                SectionHeader(title: "Transactions", detail: "\(entries.count)")
-                GlassCard(padding: 4) {
-                    LazyVStack(spacing: 0) {
-                        ForEach(entries.prefix(200), id: \.objectID) { entry in
-                            NavigationLink {
-                                EntryDetailView(entry: entry)
-                            } label: {
-                                EntryRow(entry: entry, showsDate: true)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 10)
+                // Investment accounts list their deposits, dividends and trades
+                // under Cash instead.
+                if account.kind != .investment || account.holdingList.isEmpty {
+                    SectionHeader(title: "Transactions", detail: "\(entries.count)")
+                    GlassCard(padding: 4) {
+                        LazyVStack(spacing: 0) {
+                            ForEach(entries.prefix(200), id: \.objectID) { entry in
+                                NavigationLink {
+                                    EntryDetailView(entry: entry)
+                                } label: {
+                                    EntryRow(entry: entry, showsDate: true)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 10)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -304,6 +308,7 @@ struct AccountDetailView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 32)
         }
+        .defaultScrollAnchor(LaunchOptions.scrollsToBottom ? .bottom : .top)
         .tideBackground(model.snapshot.summary.health)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -377,7 +382,7 @@ struct CheckInView: View {
                             }
                             Text("Tide calculated \(Money(display(computed, account), account.currency).formatted())\(account.kind.isLiability ? " owed" : "")")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(TidePalette.secondaryText)
                         }
                     }
                 } footer: {
@@ -431,7 +436,7 @@ struct DebtPlannerView: View {
                     ForEach(DebtPlanner.Strategy.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                Text(strategy.summary).font(.caption).foregroundStyle(.secondary)
+                Text(strategy.summary).font(.caption).foregroundStyle(TidePalette.secondaryText)
 
                 GlassCard {
                     VStack(alignment: .leading, spacing: 8) {
@@ -439,7 +444,7 @@ struct DebtPlannerView: View {
                             .font(.subheadline.weight(.semibold))
                         Slider(value: $extra, in: 0...1000, step: 25)
                         Text("On top of the minimums (\(model.money(debts.reduce(Decimal(0)) { $0 + $1.minimumPayment }).formatted(cents: false))/mo).")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(TidePalette.secondaryText)
                     }
                 }
 
@@ -477,7 +482,7 @@ struct DebtPlannerView: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(debt.name).font(.subheadline.weight(.semibold))
                                         Text("\(model.money(debt.balance).formatted(cents: false)) · \(debt.interestRate.formatted()) %")
-                                            .font(.caption).foregroundStyle(.secondary)
+                                            .font(.caption).foregroundStyle(TidePalette.secondaryText)
                                     }
                                     Spacer()
                                     if let month = plan.payoffMonth[debt.id] {
@@ -506,7 +511,7 @@ struct DebtPlannerView: View {
 
     private func stat(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(TidePalette.secondaryText)
             Text(value).font(.tideNumber(18, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
         }
         .padding(12)

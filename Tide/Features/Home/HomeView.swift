@@ -112,7 +112,7 @@ private struct HeroSummary: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(summary.headlineTitle)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(TidePalette.secondaryText)
                 .textCase(.uppercase)
                 .tracking(0.6)
 
@@ -124,7 +124,7 @@ private struct HeroSummary: View {
 
             Text(subtitle)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(TidePalette.secondaryText)
 
             if summary.mode == .limits, summary.expenseBudgeted > 0 {
                 ProgressCapsule(progress: summary.spentFraction, color: TidePalette.accent(for: summary.health))
@@ -227,7 +227,7 @@ private struct TransferStrip: View {
                         IconBadge(systemName: item.category.symbol, color: item.category.color, size: 32)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(item.category.displayName).font(.subheadline.weight(.semibold))
-                            Text(item.category.kind.title).font(.caption).foregroundStyle(.secondary)
+                            Text(item.category.kind.title).font(.caption).foregroundStyle(TidePalette.secondaryText)
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 1) {
@@ -235,7 +235,7 @@ private struct TransferStrip: View {
                                 .font(.subheadline.weight(.semibold))
                             if item.line.budgeted > 0 {
                                 Text("of \(Money(item.line.budgeted, currency).formatted(cents: false))")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(TidePalette.secondaryText)
                             }
                         }
                     }
@@ -368,7 +368,7 @@ private struct BudgetSetupCard: View {
                             .font(.headline)
                         Text("Give each category a monthly budget and Tide shows what's safe to spend.")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TidePalette.secondaryText)
                     }
                 }
                 Button("Set up budgets", action: action)

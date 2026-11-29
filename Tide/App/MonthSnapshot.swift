@@ -33,8 +33,8 @@ struct MonthSnapshot {
         let range = month.interval(calendar: calendar)
 
         let entryRequest = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
-        entryRequest.predicate = NSPredicate(format: "household == %@ AND date >= %@ AND date < %@",
-                                             household, range.start as NSDate, range.end as NSDate)
+        entryRequest.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND date >= %@ AND date < %@",
+                                                                 household, range.start as NSDate, range.end as NSDate))
         entryRequest.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
         let entries = (try? context.fetch(entryRequest)) ?? []
 
@@ -155,8 +155,8 @@ struct MonthSnapshot {
                                           context: NSManagedObjectContext) -> Decimal {
         guard household.budgetMode == .everyDollar else { return 0 }
         let incomeRequest = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
-        incomeRequest.predicate = NSPredicate(format: "household == %@ AND kindRaw == %@ AND isPending == NO AND date < %@",
-                                              household, EntryKind.income.rawValue, month.firstDay() as NSDate)
+        incomeRequest.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND kindRaw == %@ AND isPending == NO AND date < %@",
+                                                                  household, EntryKind.income.rawValue, month.firstDay() as NSDate))
         let incomeBefore = ((try? context.fetch(incomeRequest)) ?? []).reduce(Decimal(0)) { $0 + $1.base }
 
         let budgetRequest = NSFetchRequest<MonthlyBudget>(entityName: "MonthlyBudget")

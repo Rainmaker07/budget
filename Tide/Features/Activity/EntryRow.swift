@@ -24,7 +24,7 @@ struct EntryRow: View {
                     .lineLimit(1)
                 Text(subtitle)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TidePalette.secondaryText)
                     .lineLimit(1)
             }
 
@@ -39,7 +39,7 @@ struct EntryRow: View {
                     Text(entry.original.formatted())
                         .font(.footnote)
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TidePalette.secondaryText)
                 }
             }
         }

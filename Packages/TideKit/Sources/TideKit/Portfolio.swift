@@ -29,8 +29,16 @@ public struct Position: Hashable, Sendable {
     public var netInvested: Decimal = 0
     public var totalBought: Decimal = 0
     public var totalSold: Decimal = 0
+    /// What the shares that were sold had cost (average cost at each sale).
+    public var costOfSold: Decimal = 0
 
     public init() {}
+
+    /// Return on what was sold: realized gain (plus `income`, e.g. dividends)
+    /// as a fraction of what the sold shares cost.
+    public func realizedReturn(income: Decimal = 0) -> Double? {
+        costOfSold > 0 ? ((realizedGain + income) / costOfSold).doubleValue : nil
+    }
 
     public var averageCost: Decimal {
         quantity > 0 ? (costBasis / quantity).rounded(scale: 4) : 0
@@ -61,6 +69,7 @@ public struct Position: Hashable, Sendable {
                 let sold = min(trade.quantity, position.quantity)
                 let cost = position.quantity > 0 ? (position.costBasis * sold / position.quantity).rounded(scale: 2) : 0
                 position.realizedGain += trade.amount - cost
+                position.costOfSold += cost
                 position.costBasis -= cost
                 position.quantity -= sold
                 position.netInvested -= trade.amount
@@ -75,6 +84,36 @@ public struct Position: Hashable, Sendable {
     public static func quantity(of trades: [TradeRecord], at date: Date) -> Decimal {
         trades.filter { $0.date <= date }.reduce(Decimal(0)) { $0 + ($1.side == .buy ? $1.quantity : -$1.quantity) }
     }
+}
+
+/// An investment account's money, worked out from what came in from other
+/// accounts. Every euro counts once: a reinvested dividend is part of the
+/// value of the shares it bought, a paid-out one stays in cash.
+public struct PortfolioSummary: Hashable, Sendable {
+    /// Market value of the shares held.
+    public var holdingsValue: Decimal = 0
+    /// What the shares held cost.
+    public var costBasis: Decimal = 0
+    /// Deposits minus withdrawals (including any opening balance).
+    public var putIn: Decimal = 0
+    public var dividends: Decimal = 0
+    public var interest: Decimal = 0
+    /// Gains locked in by selling.
+    public var realized: Decimal = 0
+    /// Everything spent on buys minus everything received from sells.
+    public var netTraded: Decimal = 0
+    /// Other money booked on the account (fees as negative).
+    public var other: Decimal = 0
+
+    public init() {}
+
+    /// Uninvested money: what came in and was earned, minus what's in shares.
+    public var cash: Decimal { putIn + dividends + interest + other - netTraded }
+    public var total: Decimal { holdingsValue + cash }
+    public var unrealized: Decimal { holdingsValue - costBasis }
+    public var totalReturn: Decimal { total - putIn }
+    /// Total return as a fraction of what you put in.
+    public var totalReturnRate: Double? { putIn > 0 ? (totalReturn / putIn).doubleValue : nil }
 }
 
 /// When Xetra is open (Frankfurt, Mon–Fri 09:00–17:30). Public holidays aren't

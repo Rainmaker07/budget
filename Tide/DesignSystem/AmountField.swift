@@ -38,7 +38,7 @@ struct AmountTextField: View {
             Text(title)
             Spacer()
             Text(currency.symbol())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(TidePalette.secondaryText)
             TextField("0", text: $text)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)

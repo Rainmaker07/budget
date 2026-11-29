@@ -69,7 +69,7 @@ struct ComingSoonView: View {
 
                     Text("Coming in \(feature.milestone)")
                         .font(.headline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TidePalette.secondaryText)
 
                     GlassCard {
                         VStack(alignment: .leading, spacing: 14) {

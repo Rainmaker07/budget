@@ -18,8 +18,10 @@ import CoreData
 ///   account per person, countries on entries and places, home country
 /// - v5 (0.3.1): investments (holdings, trades, daily prices), account owner,
 ///   automatic place logos and websites, withholding tax on dividends
+/// - v6 (0.4.0): automatic logos with their background removed (both
+///   versions kept), whether a logo is dark
 enum TideModel {
-    static let currentVersion = 5
+    static let currentVersion = 6
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -252,6 +254,15 @@ enum TideModel {
             relate(holding, "prices", .toMany, .cascadeDeleteRule, price, "holding", .toOne, .nullifyDeleteRule)
             relate(holding, "incomeEntries", .toMany, .nullifyDeleteRule, entry, "holding", .toOne, .nullifyDeleteRule)
             entities += [holding, trade, price]
+        }
+
+        if version >= 6, let place = entities.first(where: { $0.name == "Place" }) {
+            place.properties += [
+                AttributeSpec.binary("autoLogoClearData"),
+                AttributeSpec.bool("autoLogoProcessed"),
+                AttributeSpec.bool("autoLogoUseOriginal"),
+                AttributeSpec.bool("autoLogoDark"),
+            ].map(makeAttribute)
         }
 
         let model = NSManagedObjectModel()

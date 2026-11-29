@@ -129,7 +129,7 @@ struct PlanView: View {
                     .font(.headline)
                 Text("Tap any category below to set its budget, or start from your history:")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TidePalette.secondaryText)
                 HStack(spacing: 10) {
                     Button("Copy last month", action: copyLastMonth)
                         .buttonStyle(.glass)
@@ -229,7 +229,7 @@ struct PlanView: View {
             }
             Text("Salary, rent and subscriptions are added on their date: automatically, or waiting for you to confirm on Home.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(TidePalette.secondaryText)
                 .padding(.horizontal, 4)
         }
     }
@@ -261,7 +261,7 @@ struct MonthStepper: View {
                         .font(.title3.weight(.semibold))
                     Text(model.month.firstDay().formatted(.dateTime.year()))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TidePalette.secondaryText)
                 }
                 .contentTransition(.numericText())
             }
@@ -301,14 +301,14 @@ private struct PlanHeader: View {
                     Label("\(Money(summary.upcomingBills, currency).formatted(cents: false)) in bills still to come this month",
                           systemImage: "calendar.badge.clock")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TidePalette.secondaryText)
                         .padding(.top, 8)
                 }
             case .everyDollar:
                 VStack(alignment: .leading, spacing: 6) {
                     Text(summary.headlineTitle)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TidePalette.secondaryText)
                         .textCase(.uppercase)
                     AmountText(money: Money(summary.headline, currency), cents: false)
                         .font(.tideNumber(44, weight: .bold))
@@ -317,7 +317,7 @@ private struct PlanHeader: View {
                          : summary.headline < 0 ? "More is assigned than you've received. Lower a budget."
                          : "Every euro has a job.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TidePalette.secondaryText)
                 }
             }
         }
@@ -327,7 +327,7 @@ private struct PlanHeader: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(TidePalette.secondaryText)
             AmountText(money: Money(value, currency), cents: false)
                 .font(.tideNumber(22, weight: .bold))
                 .foregroundStyle(value < 0 ? TidePalette.accent(for: .over) : .primary)
@@ -363,7 +363,7 @@ private struct CategoryBudgetCard: View {
                         Text("\(Money(actual, currency).formatted(cents: false)) of \(Money(available, currency).formatted(cents: false))")
                             .font(.subheadline)
                             .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TidePalette.secondaryText)
                     }
                 }
                 .padding(12)
@@ -413,7 +413,7 @@ private struct BudgetRow: View {
                 if rollsOver {
                     Image(systemName: "arrow.uturn.forward.circle.fill")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TidePalette.secondaryText)
                         .accessibilityLabel("Rolls over")
                 }
                 Spacer()
@@ -433,7 +433,7 @@ private struct BudgetRow: View {
                     Text("\(Money(line.available, currency).formatted(cents: false)) budget")
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(TidePalette.secondaryText)
             }
         }
         .accessibilityElement(children: .combine)
@@ -465,7 +465,7 @@ struct GoalCard: View {
                     .lineLimit(1)
                 Text("\(Money(progress.saved, currency).formatted(cents: false)) of \(Money(progress.target, currency).formatted(cents: false))")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TidePalette.secondaryText)
                 Text(paceText(progress))
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(paceColor(progress))
@@ -512,7 +512,7 @@ private struct RecurringRow: View {
                     .lineLimit(1)
                 Text(detail)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TidePalette.secondaryText)
                     .lineLimit(1)
             }
             Spacer()
@@ -523,7 +523,7 @@ private struct RecurringRow: View {
                     .foregroundStyle(rule.kind == .income ? TidePalette.income : .primary)
                 Image(systemName: rule.autoPost ? "bolt.fill" : "hand.tap.fill")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TidePalette.secondaryText)
                     .accessibilityLabel(rule.autoPost ? "Added automatically" : "Asks to confirm")
             }
         }

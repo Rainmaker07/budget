@@ -181,7 +181,7 @@ struct MonthHistorySheet: View {
                                     Spacer()
                                     Text(model.money(months[month] ?? 0).formatted(cents: false))
                                         .monospacedDigit()
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(TidePalette.secondaryText)
                                     if month == model.month {
                                         Image(systemName: "checkmark").foregroundStyle(.tint)
                                     }
@@ -207,12 +207,77 @@ struct MonthHistorySheet: View {
     /// Spending per month for every month with transactions.
     private func monthTotals() -> [MonthKey: Decimal] {
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
-        request.predicate = NSPredicate(format: "household == %@", model.household)
+        request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@", model.household))
         var totals: [MonthKey: Decimal] = [MonthKey(date: .now): 0]
         for entry in (try? context.fetch(request)) ?? [] {
             guard let date = entry.date else { continue }
             totals[MonthKey(date: date), default: 0] += entry.kind == .expense && !entry.isPending ? entry.base : 0
         }
         return totals
+    }
+}
+
+/// One choice in a `PopoverPicker`.
+struct PickerOption: Identifiable {
+    var id: String
+    var title: String
+    var subtitle: String?
+    var systemImage: String?
+    var color: Color?
+    var isSelected = false
+    var action: () -> Void
+}
+
+/// A choice list that opens as a small popover next to its row. Unlike a
+/// `Menu` inside a glass card, the card stays in place behind it.
+struct PopoverPicker<Label: View>: View {
+    var options: [PickerOption]
+    @ViewBuilder var label: Label
+    @State private var isOpen = false
+
+    var body: some View {
+        Button { isOpen = true } label: { label }
+            .buttonStyle(.plain)
+            .popover(isPresented: $isOpen) {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(options) { option in
+                            Button {
+                                option.action()
+                                isOpen = false
+                            } label: {
+                                HStack(spacing: 12) {
+                                    if let symbol = option.systemImage {
+                                        Image(systemName: symbol)
+                                            .foregroundStyle(option.color ?? TidePalette.accent(for: .calm))
+                                            .frame(width: 24)
+                                    }
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(option.title).foregroundStyle(.primary)
+                                        if let subtitle = option.subtitle {
+                                            Text(subtitle).font(.caption).foregroundStyle(TidePalette.secondaryText)
+                                        }
+                                    }
+                                    Spacer(minLength: 12)
+                                    if option.isSelected {
+                                        Image(systemName: "checkmark")
+                                            .font(.body.weight(.semibold))
+                                            .foregroundStyle(TidePalette.accent(for: .calm))
+                                    }
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 11)
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(option.isSelected ? .isSelected : [])
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
+                .frame(minWidth: 260, idealWidth: 300, maxHeight: 420)
+                .fixedSize(horizontal: false, vertical: options.count <= 7)
+                .presentationCompactAdaptation(.popover)
+            }
     }
 }

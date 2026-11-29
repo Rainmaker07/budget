@@ -68,7 +68,7 @@ enum PlaceStore {
     static func ranked(in household: Household, context: NSManagedObjectContext) -> [Place] {
         all(in: household, context: context)
             .map { place -> (Place, Int, Date) in
-                let entries = place.entryList
+                let entries = place.visibleEntryList
                 return (place, entries.count, entries.first?.date ?? .distantPast)
             }
             .sorted { ($0.1, $0.2) > ($1.1, $1.2) }
@@ -78,7 +78,7 @@ enum PlaceStore {
     /// Places used most recently, newest first.
     static func recent(in household: Household, context: NSManagedObjectContext, limit: Int = 8) -> [Place] {
         all(in: household, context: context)
-            .compactMap { place in place.entryList.first?.date.map { (place, $0) } }
+            .compactMap { place in place.visibleEntryList.first?.date.map { (place, $0) } }
             .sorted { $0.1 > $1.1 }
             .prefix(limit)
             .map(\.0)
@@ -86,17 +86,17 @@ enum PlaceStore {
 
     /// The category last used at this place for this kind of transaction.
     static func usualCategory(for place: Place, kind: EntryKind) -> BudgetCategory? {
-        place.entryList.first { $0.kind == kind && $0.category != nil && !($0.category?.isEffectivelyHidden ?? true) }?.category
+        place.visibleEntryList.first { $0.kind == kind && $0.category != nil && !($0.category?.isEffectivelyHidden ?? true) }?.category
     }
 
     /// The category used most often at a place (for its detail page).
     static func mostUsedCategory(for place: Place) -> BudgetCategory? {
-        let counts = Dictionary(grouping: place.entryList.compactMap(\.category), by: \.objectID)
+        let counts = Dictionary(grouping: place.visibleEntryList.compactMap(\.category), by: \.objectID)
         return counts.max { $0.value.count < $1.value.count }?.value.first
     }
 
     static func visits(for place: Place) -> [PlaceStats.Visit] {
-        place.entryList.compactMap { entry in
+        place.visibleEntryList.compactMap { entry in
             guard let date = entry.date, entry.kind != .transfer else { return nil }
             return PlaceStats.Visit(date: date, amount: entry.spendingAmount)
         }

@@ -157,7 +157,7 @@ struct BackupListView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(AutoBackup.modified(url).formatted(date: .abbreviated, time: .shortened))
-                        Text(url.lastPathComponent).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(url.lastPathComponent).font(.caption).foregroundStyle(TidePalette.secondaryText).lineLimit(1)
                     }
                     Spacer()
                     Menu {
@@ -316,7 +316,7 @@ struct CSVImportView: View {
                                     Text(row.description.isEmpty ? "—" : row.description).lineLimit(1)
                                     Text("\(row.date.formatted(date: .abbreviated, time: .omitted)) · \(row.kind.title)\(row.isDuplicate ? " · already in Tide" : "")")
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(TidePalette.secondaryText)
                                 }
                                 Spacer()
                                 Text(model.money(row.kind == .expense ? -row.amount : row.amount).formatted(signed: true))
@@ -336,7 +336,7 @@ struct CSVImportView: View {
                     }
                 } else {
                     Section {
-                        Text("Choose at least the date, amount and description columns.").foregroundStyle(.secondary)
+                        Text("Choose at least the date, amount and description columns.").foregroundStyle(TidePalette.secondaryText)
                     }
                 }
             }

@@ -32,7 +32,7 @@ struct RootView: View {
                 WealthView().tabContent()
             }
             Tab("Reports", systemImage: "chart.xyaxis.line", value: AppTab.reports) {
-                ComingSoonView(feature: .reports).tabContent()
+                ReportsView().tabContent()
             }
         }
         .tint(TidePalette.accent(for: model.snapshot.summary.health))

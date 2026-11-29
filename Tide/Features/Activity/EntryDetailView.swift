@@ -81,12 +81,12 @@ struct EntryDetailView: View {
             if entry.isForeign {
                 Text(entry.original.formatted())
                     .font(.headline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TidePalette.secondaryText)
             }
             if let date = entry.date {
                 Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide).year().hour().minute()))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TidePalette.secondaryText)
             }
         }
         .frame(maxWidth: .infinity)
@@ -104,7 +104,7 @@ struct EntryDetailView: View {
                     Button { pickingCategory = true } label: {
                         HStack(spacing: 12) {
                             IconBadge(systemName: entry.category?.symbol ?? "questionmark", color: entry.category?.color ?? .gray, size: 28)
-                            Text("Category").foregroundStyle(.secondary)
+                            Text("Category").foregroundStyle(TidePalette.secondaryText)
                             Spacer()
                             Text(entry.category?.path ?? "Choose").multilineTextAlignment(.trailing)
                             changeIndicator
@@ -116,19 +116,19 @@ struct EntryDetailView: View {
                 }
 
                 divider
-                Menu {
-                    ForEach(model.household.accountList, id: \.objectID) { account in
-                        Button(account.shortLabel, systemImage: account.symbol) {
-                            entry.account = account
-                            try? context.save()
-                        }
+                PopoverPicker(options: model.household.accountList.map { account in
+                    PickerOption(id: account.objectID.uriRepresentation().absoluteString, title: account.shortLabel,
+                                 subtitle: "\(account.kind.title) · \(account.ownerLabel)", systemImage: account.symbol,
+                                 color: account.color, isSelected: entry.account == account) {
+                        entry.account = account
+                        try? context.save()
                     }
-                } label: {
+                }) {
                     HStack(spacing: 12) {
                         Image(systemName: entry.account?.symbol ?? "building.columns")
                             .foregroundStyle(entry.account?.color ?? .secondary)
                             .frame(width: 28)
-                        Text(entry.kind == .transfer ? "From" : "Account").foregroundStyle(.secondary)
+                        Text(entry.kind == .transfer ? "From" : "Account").foregroundStyle(TidePalette.secondaryText)
                         Spacer()
                         Text(entry.account?.shortLabel ?? "Choose").multilineTextAlignment(.trailing)
                         changeIndicator
@@ -150,17 +150,17 @@ struct EntryDetailView: View {
                 }
 
                 divider
-                Menu {
-                    ForEach(model.household.memberList, id: \.objectID) { member in
-                        Button(member.displayName) {
-                            entry.payer = member
-                            try? context.save()
-                        }
+                PopoverPicker(options: model.household.memberList.map { member in
+                    PickerOption(id: member.objectID.uriRepresentation().absoluteString, title: member.displayName,
+                                 systemImage: "person.crop.circle.fill", color: member.color,
+                                 isSelected: entry.payer == member) {
+                        entry.payer = member
+                        try? context.save()
                     }
-                } label: {
+                }) {
                     HStack(spacing: 12) {
                         MemberAvatar(member: entry.payer, size: 28)
-                        Text(entry.kind == .income ? "Received by" : "Paid by").foregroundStyle(.secondary)
+                        Text(entry.kind == .income ? "Received by" : "Paid by").foregroundStyle(TidePalette.secondaryText)
                         Spacer()
                         Text(entry.payer?.displayName ?? "Choose")
                         changeIndicator
@@ -176,7 +176,7 @@ struct EntryDetailView: View {
                         Text(Country.flag(entry.country))
                             .font(.title3)
                             .frame(width: 28)
-                        Text("Country").foregroundStyle(.secondary)
+                        Text("Country").foregroundStyle(TidePalette.secondaryText)
                         Spacer()
                         Text(Country.name(entry.country))
                         changeIndicator
@@ -194,7 +194,7 @@ struct EntryDetailView: View {
                     divider
                     VStack(alignment: .leading, spacing: 6) {
                         Label("Note", systemImage: "text.alignleft")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TidePalette.secondaryText)
                         Text(note)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -211,7 +211,7 @@ struct EntryDetailView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label("Split · \(parts.count) categories", systemImage: "square.split.2x1")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TidePalette.secondaryText)
                 Spacer()
             }
             GeometryReader { proxy in
@@ -231,7 +231,7 @@ struct EntryDetailView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(part.category?.path ?? "No category")
                         if let note = part.note, !note.isEmpty {
-                            Text(note).font(.caption).foregroundStyle(.secondary)
+                            Text(note).font(.caption).foregroundStyle(TidePalette.secondaryText)
                         }
                     }
                     Spacer()
@@ -263,7 +263,7 @@ struct EntryDetailView: View {
                         .font(.subheadline.weight(.semibold))
                     Text(visits)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TidePalette.secondaryText)
                 }
                 Spacer()
                 Image(systemName: "chevron.right")
@@ -284,7 +284,7 @@ struct EntryDetailView: View {
                         .font(.subheadline.weight(.semibold))
                     Text("Change the amount with Edit if it differs this time.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TidePalette.secondaryText)
                 }
                 Spacer()
                 Button("Confirm") { RecurringStore.confirm(entry, context: context) }
@@ -302,7 +302,7 @@ struct EntryDetailView: View {
                 HStack(spacing: 12) {
                     Image(systemName: "repeat")
                         .font(.headline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TidePalette.secondaryText)
                         .frame(width: 36)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Repeats · \(rule.displayName)")
@@ -310,7 +310,7 @@ struct EntryDetailView: View {
                         Text([rule.scheduleTitle, rule.nextDate.map { "next \($0.formatted(.dateTime.day().month(.abbreviated)))" }]
                             .compactMap { $0 }.joined(separator: " · "))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TidePalette.secondaryText)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -350,9 +350,9 @@ struct EntryDetailView: View {
     private func row(_ title: String, value: String, icon: String) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(TidePalette.secondaryText)
                 .frame(width: 28)
-            Text(title).foregroundStyle(.secondary)
+            Text(title).foregroundStyle(TidePalette.secondaryText)
             Spacer()
             Text(value).multilineTextAlignment(.trailing)
         }

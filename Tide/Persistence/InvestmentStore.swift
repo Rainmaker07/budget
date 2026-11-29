@@ -48,6 +48,74 @@ enum InvestmentStore {
         var growth: Decimal { value - netInvested }
     }
 
+    /// The account's money: holdings, cash, what you put in and every part of
+    /// the return. Deposits and withdrawals are what you put in; dividends and
+    /// interest are earnings (reinvested or not, they count once).
+    static func portfolio(_ account: Account, until date: Date = .now) -> PortfolioSummary {
+        let account = account.balanceAccount
+        var result = PortfolioSummary()
+        result.putIn = account.opening
+        for entry in AccountStore.entries(for: account) {
+            guard let when = entry.date, when <= date else { continue }
+            let flow = AccountStore.flow(of: entry, for: account)
+            switch entry.kind {
+            case .transfer: result.putIn += flow
+            case .income where entry.holding != nil: result.dividends += flow
+            case .income: result.interest += flow
+            case .expense: result.other += flow
+            }
+        }
+        result.netTraded = -InvestmentStore.tradeCashFlow(account, until: date)
+        let isNow = abs(date.timeIntervalSinceNow) < 60
+        for holding in account.holdingList {
+            let position = Position.from(holding.records.filter { $0.date <= date })
+            result.holdingsValue += value(of: holding, at: isNow ? nil : date)
+            result.costBasis += position.costBasis
+            result.realized += position.realizedGain
+        }
+        return result
+    }
+
+    /// Cash movements in an investment account, newest first: deposits,
+    /// withdrawals, dividends, interest, buys and sells.
+    struct CashMovement: Identifiable {
+        var id: NSManagedObjectID
+        var date: Date
+        var title: String
+        var detail: String
+        var amount: Decimal
+        var symbol: String
+    }
+
+    static func cashMovements(_ account: Account) -> [CashMovement] {
+        let account = account.balanceAccount
+        var items: [CashMovement] = []
+        for entry in AccountStore.entries(for: account) {
+            guard let date = entry.date else { continue }
+            let flow = AccountStore.flow(of: entry, for: account)
+            guard flow != 0 else { continue }
+            let (title, symbol): (String, String) = switch entry.kind {
+            case .transfer: flow > 0 ? ("Deposit", "arrow.down.to.line") : ("Withdrawal", "arrow.up.to.line")
+            case .income where entry.holding != nil: ("Dividend", "leaf")
+            case .income: ("Interest", "percent")
+            case .expense: ("Fee", "minus.circle")
+            }
+            let detail = entry.holding.map { $0.ticker.isEmpty ? $0.displayName : $0.ticker } ?? entry.payee ?? ""
+            items.append(CashMovement(id: entry.objectID, date: date, title: title, detail: detail, amount: flow, symbol: symbol))
+        }
+        for holding in account.holdingList {
+            for trade in holding.tradeList {
+                guard let date = trade.date else { continue }
+                let amount = trade.amount?.decimalValue ?? 0
+                let isBuy = trade.side == .buy
+                items.append(CashMovement(id: trade.objectID, date: date, title: isBuy ? "Buy" : "Sell",
+                                          detail: holding.ticker.isEmpty ? holding.displayName : holding.ticker,
+                                          amount: isBuy ? -amount : amount, symbol: isBuy ? "cart" : "banknote"))
+            }
+        }
+        return items.sorted { $0.date > $1.date }
+    }
+
     static func summary(_ holdings: [Holding]) -> Summary {
         var summary = Summary()
         for holding in holdings {

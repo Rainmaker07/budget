@@ -1,5 +1,6 @@
 import SwiftUI
 import TideKit
+import UIKit
 
 /// Named colors stored on categories, members, accounts and goals.
 enum TidePalette {
@@ -24,13 +25,34 @@ enum TidePalette {
         }
     }
 
-    /// Accent for each budget mood.
+    /// Accent for each budget mood. Light mode uses deeper shades so text in
+    /// the accent color keeps WCAG AA contrast on Tide's pale background;
+    /// dark mode keeps the bright ones.
     static func accent(for health: BudgetHealth) -> Color {
         switch health {
-        case .calm: Color(red: 0.36, green: 0.86, blue: 0.86)
-        case .watch: Color(red: 1.0, green: 0.72, blue: 0.30)
-        case .over: Color(red: 1.0, green: 0.45, blue: 0.42)
+        case .calm: calm
+        case .watch: watch
+        case .over: over
         }
+    }
+
+    static let calm = adaptive(light: (0.04, 0.48, 0.52), dark: (0.36, 0.86, 0.86))
+    static let watch = adaptive(light: (0.66, 0.38, 0.00), dark: (1.0, 0.72, 0.30))
+    static let over = adaptive(light: (0.78, 0.22, 0.20), dark: (1.0, 0.45, 0.42))
+
+    /// Captions and secondary labels: a little darker than the system gray in
+    /// light mode, where it sits on frosted glass over a pastel background.
+    static let secondaryText = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor.secondaryLabel.resolvedColor(with: traits)
+            : UIColor(white: 0.28, alpha: 1)
+    })
+
+    static func adaptive(light: (Double, Double, Double), dark: (Double, Double, Double)) -> Color {
+        Color(UIColor { traits in
+            let rgb = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1)
+        })
     }
 
     /// Ring color for a single category line.
@@ -42,7 +64,7 @@ enum TidePalette {
         }
     }
 
-    static let income = Color(red: 0.35, green: 0.85, blue: 0.55)
+    static let income = adaptive(light: (0.08, 0.50, 0.25), dark: (0.35, 0.85, 0.55))
 }
 
 extension Font {

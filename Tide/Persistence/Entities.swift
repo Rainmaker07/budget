@@ -420,6 +420,14 @@ final class Place: TideObject {
     @NSManaged var autoLogoData: Data?
     @NSManaged var autoLogoChecked: Date?
     @NSManaged var autoLogoDisabled: Bool
+    /// The automatic logo with its plain background removed (nil if it had none).
+    @NSManaged var autoLogoClearData: Data?
+    /// The automatic logo has been checked for a removable background.
+    @NSManaged var autoLogoProcessed: Bool
+    /// Show the automatic logo with its original background.
+    @NSManaged var autoLogoUseOriginal: Bool
+    /// The automatic logo is mostly dark.
+    @NSManaged var autoLogoDark: Bool
     @NSManaged var household: Household?
     @NSManaged var entries: NSSet?
 
@@ -430,6 +438,28 @@ final class Place: TideObject {
 
     var entryList: [LedgerEntry] {
         (entries as? Set<LedgerEntry> ?? []).sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+    }
+
+    /// Entries shown outside investment accounts (no dividends or interest
+    /// booked inside an investment account).
+    var visibleEntryList: [LedgerEntry] { entryList.filter { !$0.isInvestmentInternal } }
+}
+
+extension LedgerEntry {
+    /// Dividends, interest and fees booked inside an investment account. They
+    /// only show on that account; everywhere else only money moving between
+    /// accounts counts.
+    var isInvestmentInternal: Bool {
+        kind != .transfer && (holding != nil || account?.balanceAccount.kind == .investment)
+    }
+
+    static let notInvestmentInternal = NSPredicate(
+        format: "NOT (kindRaw != %@ AND (holding != nil OR account.kindRaw == %@ OR account.parentAccount.kindRaw == %@))",
+        EntryKind.transfer.rawValue, AccountKind.investment.rawValue, AccountKind.investment.rawValue)
+
+    /// `predicate` limited to entries that show outside investment accounts.
+    static func visible(_ predicate: NSPredicate) -> NSPredicate {
+        NSCompoundPredicate(andPredicateWithSubpredicates: [predicate, notInvestmentInternal])
     }
 }
 

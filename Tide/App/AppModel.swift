@@ -61,6 +61,7 @@ final class AppModel {
         Task {
             await ExchangeRateService.shared.refreshIfNeeded()
             await MarketData.shared.refresh(household, context: context)
+            LogoService.processExisting(household, context: context)
             await LogoService.fillMissing(household, context: context)
         }
     }

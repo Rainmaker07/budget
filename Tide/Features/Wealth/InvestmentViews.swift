@@ -13,24 +13,41 @@ struct PortfolioSection: View {
         let holdings = account.holdingList
         let open = holdings.filter { !$0.position.isClosed }
         let closed = holdings.filter { $0.position.isClosed }
-        let summary = InvestmentStore.summary(holdings)
+        let summary = InvestmentStore.portfolio(account)
         let currency = account.currency
+        let over = TidePalette.accent(for: .over)
 
         VStack(alignment: .leading, spacing: 16) {
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .top) {
-                        stat("Invested now", Money(summary.value, currency).formatted(cents: false))
-                        stat("Total return", Money(summary.totalReturn, currency).formatted(cents: false, signed: true),
-                             color: summary.totalReturn >= 0 ? TidePalette.income : TidePalette.accent(for: .over))
+                        stat("Holdings", Money(summary.holdingsValue, currency).formatted(cents: false))
+                        stat("Cash", Money(summary.cash, currency).formatted(cents: false))
                     }
                     HStack(alignment: .top) {
-                        stat("You put in", Money(summary.netInvested, currency).formatted(cents: false))
-                        stat("Market growth", Money(summary.growth, currency).formatted(cents: false, signed: true))
+                        stat("You put in", Money(summary.putIn, currency).formatted(cents: false))
+                        VStack(alignment: .leading, spacing: 2) {
+                            stat("Total return", Money(summary.totalReturn, currency).formatted(cents: false, signed: true),
+                                 color: summary.totalReturn >= 0 ? TidePalette.income : over)
+                            if let rate = summary.totalReturnRate {
+                                Text(rate.formatted(.percent.precision(.fractionLength(1)).sign(strategy: .always())))
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(rate >= 0 ? TidePalette.income : over)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Divider()
+                    HStack(alignment: .top) {
+                        stat("Unrealized", Money(summary.unrealized, currency).formatted(cents: false, signed: true), size: 16)
+                        stat("Realized", Money(summary.realized, currency).formatted(cents: false, signed: true), size: 16)
                     }
                     HStack(alignment: .top) {
-                        stat("Dividends", Money(summary.dividends, currency).formatted(cents: false))
-                        stat("Realized", Money(summary.realized, currency).formatted(cents: false, signed: true))
+                        stat("Dividends", Money(summary.dividends, currency).formatted(cents: false, signed: true), size: 16)
+                        stat("Interest", Money(summary.interest, currency).formatted(cents: false, signed: true), size: 16)
+                    }
+                    if summary.other != 0 {
+                        stat("Fees & other", Money(summary.other, currency).formatted(cents: false, signed: true), size: 16)
                     }
                     if let error = market.lastError {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -40,14 +57,15 @@ struct PortfolioSection: View {
                 }
             }
 
-            if open.count > 1 {
+            if open.count + (summary.cash > 0 ? 1 : 0) > 1 {
                 GlassCard {
-                    Chart(open, id: \.objectID) { holding in
-                        SectorMark(angle: .value("Value", InvestmentStore.value(of: holding).doubleValue),
-                                   innerRadius: .ratio(0.62), angularInset: 1.5)
-                            .foregroundStyle(by: .value("Holding", holding.ticker.isEmpty ? holding.displayName : holding.ticker))
+                    Chart(allocation(open, cash: summary.cash)) { slice in
+                        SectorMark(angle: .value("Value", slice.value), innerRadius: .ratio(0.62), angularInset: 1.5)
+                            .foregroundStyle(by: .value("Holding", slice.label))
                             .cornerRadius(4)
                     }
+                    .chartForegroundStyleScale(domain: allocation(open, cash: summary.cash).map(\.label),
+                                               range: allocation(open, cash: summary.cash).map(\.color))
                     .chartLegend(position: .trailing, alignment: .center)
                     .frame(height: 150)
                 }
@@ -56,10 +74,18 @@ struct PortfolioSection: View {
             SectionHeader(title: "Holdings", detail: "\(open.count)")
             GlassCard(padding: 4) {
                 VStack(spacing: 0) {
+                    NavigationLink {
+                        CashHistoryView(account: account)
+                    } label: {
+                        CashRow(amount: summary.cash, currency: currency)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                    }
+                    .buttonStyle(.plain)
                     if open.isEmpty {
                         Text("No holdings yet. Add one, or import your Trading 212 history from the ⋯ menu.")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TidePalette.secondaryText)
                             .padding(14)
                     }
                     ForEach(open, id: \.objectID) { holding in
@@ -76,37 +102,248 @@ struct PortfolioSection: View {
             }
 
             if !closed.isEmpty {
-                SectionHeader(title: "Sold", detail: "\(closed.count)")
+                SoldPerformanceChart(holdings: closed, currency: currency)
+            }
+        }
+    }
+
+    private struct Slice: Identifiable {
+        var label: String
+        var value: Double
+        var color: Color
+        var id: String { label }
+    }
+
+    private func allocation(_ open: [Holding], cash: Decimal) -> [Slice] {
+        let palette: [Color] = [.blue, .green, .orange, .purple, .pink, .teal, .indigo, .yellow, .red, .mint, .cyan, .brown]
+        var slices = open.enumerated().map { index, holding in
+            Slice(label: holding.ticker.isEmpty ? holding.displayName : holding.ticker,
+                  value: InvestmentStore.value(of: holding).doubleValue, color: palette[index % palette.count])
+        }
+        if cash > 0 { slices.append(Slice(label: "Cash", value: cash.doubleValue, color: .gray)) }
+        return slices
+    }
+
+    private func stat(_ title: String, _ value: String, color: Color = .primary, size: CGFloat = 20) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(TidePalette.secondaryText)
+            Text(value).font(.tideNumber(size, weight: .bold)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Uninvested money in an investment account.
+struct CashRow: View {
+    var amount: Decimal
+    var currency: CurrencyCode
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "eurosign")
+                .font(.headline.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(Color.gray.gradient, in: .circle)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Cash").font(.subheadline.weight(.semibold))
+                Text("Uninvested").font(.caption).foregroundStyle(TidePalette.secondaryText)
+            }
+            Spacer(minLength: 6)
+            Text(Money(amount, currency).formatted())
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Every cash movement in an investment account with the running balance.
+struct CashHistoryView: View {
+    @ObservedObject var account: Account
+    @Environment(AppModel.self) private var model
+    @Environment(\.managedObjectContext) private var context
+
+    var body: some View {
+        let movements = InvestmentStore.cashMovements(account)
+        let summary = InvestmentStore.portfolio(account)
+        let currency = account.currency
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(spacing: 4) {
+                    Text("Cash").font(.headline).foregroundStyle(TidePalette.secondaryText)
+                    Text(Money(summary.cash, currency).formatted())
+                        .font(.tideNumber(40, weight: .bold))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 8)
+
                 GlassCard(padding: 4) {
                     VStack(spacing: 0) {
-                        ForEach(closed, id: \.objectID) { holding in
-                            NavigationLink {
-                                HoldingDetailView(holding: holding)
-                            } label: {
-                                HStack {
-                                    Text(holding.displayName).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                    Spacer()
-                                    let gain = holding.position.realizedGain
-                                    Text(Money(gain, currency).formatted(signed: true))
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(gain >= 0 ? TidePalette.income : TidePalette.accent(for: .over))
+                        if movements.isEmpty {
+                            Text("No deposits, trades or dividends yet.")
+                                .font(.subheadline)
+                                .foregroundStyle(TidePalette.secondaryText)
+                                .padding(14)
+                        }
+                        ForEach(movements) { item in
+                            if let entry = try? context.existingObject(with: item.id) as? LedgerEntry {
+                                NavigationLink {
+                                    EntryDetailView(entry: entry)
+                                } label: {
+                                    movementRow(item, currency: currency)
                                 }
-                                .padding(12)
+                                .buttonStyle(.plain)
+                            } else {
+                                movementRow(item, currency: currency)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 32)
+        }
+        .tideBackground(model.snapshot.summary.health)
+        .navigationTitle("Cash")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func movementRow(_ item: InvestmentStore.CashMovement, currency: CurrencyCode) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: item.symbol)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(TidePalette.accent(for: .calm))
+                .frame(width: 32, height: 32)
+                .background(TidePalette.accent(for: .calm).opacity(0.14), in: .circle)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.detail.isEmpty ? item.title : "\(item.title) · \(item.detail)")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Text(item.date.formatted(date: .abbreviated, time: .omitted))
+                    .font(.caption)
+                    .foregroundStyle(TidePalette.secondaryText)
+            }
+            Spacer()
+            Text(Money(item.amount, currency).formatted(signed: true))
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(item.amount >= 0 ? TidePalette.income : Color.primary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .contentShape(.rect)
+    }
+}
+
+/// Sold positions as horizontal bars: total return in money or percent,
+/// best first. Losses grow left from zero, gains right.
+struct SoldPerformanceChart: View {
+    var holdings: [Holding]
+    var currency: CurrencyCode
+    @AppStorage("investments.soldByPercent") private var byPercent = false
+
+    struct Item: Identifiable {
+        var holding: Holding
+        var label: String
+        var total: Decimal
+        var rate: Double?
+        var id: NSManagedObjectID { holding.objectID }
+    }
+
+    static func items(_ holdings: [Holding]) -> [Item] {
+        holdings.map { holding in
+            let position = holding.position
+            let dividends = holding.dividends
+            return Item(holding: holding,
+                        label: holding.ticker.isEmpty ? String(holding.displayName.prefix(6)) : holding.ticker,
+                        total: position.realizedGain + dividends,
+                        rate: position.realizedReturn(income: dividends))
+        }
+    }
+
+    var body: some View {
+        let items = Self.items(holdings).sorted { lhs, rhs in
+            byPercent ? (lhs.rate ?? -.infinity) > (rhs.rate ?? -.infinity) : lhs.total > rhs.total
+        }
+        let values = items.map(metric)
+        let maxGain = max(values.max() ?? 0, 0)
+        let maxLoss = max(-(values.min() ?? 0), 0)
+        let span = max(maxGain + maxLoss, 0.000_001)
+        let zero = maxLoss / span
+
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Sold", detail: "\(items.count)")
+            GlassCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    Picker("Show", selection: $byPercent) {
+                        Text("€ Total").tag(false)
+                        Text("% Return").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+
+                    VStack(spacing: 6) {
+                        ForEach(items) { item in
+                            NavigationLink {
+                                HoldingDetailView(holding: item.holding)
+                            } label: {
+                                row(item, value: metric(item), zero: zero, span: span)
                             }
                             .buttonStyle(.plain)
                         }
                     }
+                    Text(byPercent ? "Gain on what you sold, plus dividends, as a share of what those shares cost."
+                                   : "Gain on what you sold, plus dividends received.")
+                        .font(.caption)
+                        .foregroundStyle(TidePalette.secondaryText)
                 }
             }
         }
     }
 
-    private func stat(_ title: String, _ value: String, color: Color = .primary) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            Text(value).font(.tideNumber(20, weight: .bold)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.6)
+    private func metric(_ item: Item) -> Double {
+        byPercent ? (item.rate ?? 0) : item.total.doubleValue
+    }
+
+    private func row(_ item: Item, value: Double, zero: Double, span: Double) -> some View {
+        let color = value >= 0 ? TidePalette.income : TidePalette.accent(for: .over)
+        return HStack(spacing: 8) {
+            Text(item.label)
+                .font(.caption.weight(.bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: 58, alignment: .trailing)
+            GeometryReader { proxy in
+                let width = proxy.size.width
+                let length = max(abs(value) / span * width, 3)
+                let origin = zero * width
+                ZStack(alignment: .leading) {
+                    Rectangle()
+                        .fill(TidePalette.secondaryText.opacity(0.35))
+                        .frame(width: 1)
+                        .offset(x: origin)
+                    Capsule()
+                        .fill(color.gradient)
+                        .frame(width: length, height: 12)
+                        .offset(x: value >= 0 ? origin : origin - length)
+                }
+                .frame(maxHeight: .infinity)
+            }
+            .frame(height: 20)
+            Text(byPercent ? (item.rate.map { $0.formatted(.percent.precision(.fractionLength(1)).sign(strategy: .always())) } ?? "–")
+                           : Money(item.total, currency).formatted(signed: true))
+                .font(.caption.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: 78, alignment: .trailing)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -135,7 +372,7 @@ struct PriceLabel: View {
             }
         }
         .font(.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(TidePalette.secondaryText)
         .lineLimit(1)
     }
 }
@@ -193,7 +430,7 @@ struct HoldingDetailView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(holding.displayName).font(.title2.weight(.semibold))
                     Text([holding.symbol, holding.isin].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(TidePalette.secondaryText)
                     if let price = InvestmentStore.price(of: holding) {
                         Text(Money(price, holding.currency).formatted())
                             .font(.tideNumber(40, weight: .bold))
@@ -245,7 +482,7 @@ struct HoldingDetailView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(trade.side == .buy ? "Buy" : "Sell").font(.subheadline.weight(.semibold))
                                     Text("\(trade.date?.formatted(date: .abbreviated, time: .omitted) ?? "") · \((trade.quantity?.decimalValue ?? 0).formatted(.number.precision(.fractionLength(0...6)))) × \(Money(trade.price?.decimalValue ?? 0, CurrencyCode(trade.priceCurrency ?? "EUR")).formatted())")
-                                        .font(.caption).foregroundStyle(.secondary)
+                                        .font(.caption).foregroundStyle(TidePalette.secondaryText)
                                 }
                                 Spacer()
                                 Text(Money(trade.amount?.decimalValue ?? 0, currency).formatted())
@@ -299,7 +536,7 @@ struct HoldingDetailView: View {
 
     private func row(_ title: String, _ value: String) -> some View {
         HStack {
-            Text(title).foregroundStyle(.secondary)
+            Text(title).foregroundStyle(TidePalette.secondaryText)
             Spacer()
             Text(value).monospacedDigit()
         }
@@ -481,7 +718,7 @@ struct Trading212ImportView: View {
                         ForEach(plan.skipped, id: \.row) { row in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Row \(row.row): \(row.action.isEmpty ? "—" : row.action)")
-                                Text(row.reason).font(.caption).foregroundStyle(.secondary)
+                                Text(row.reason).font(.caption).foregroundStyle(TidePalette.secondaryText)
                             }
                         }
                     }

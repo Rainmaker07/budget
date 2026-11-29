@@ -583,3 +583,196 @@ import Testing
         #expect(Trading212.symbol(ticker: "AAPL", isin: "US0378331005", priceCurrency: .usd) == "AAPL.US")
     }
 }
+
+@Suite struct ReturnsTests {
+    @Test func realizedReturnOnPartialSales() {
+        let start = Date(timeIntervalSince1970: 1_767_225_600)
+        let position = Position.from([
+            TradeRecord(date: start, side: .buy, quantity: 10, amount: 100),
+            TradeRecord(date: start.addingTimeInterval(86_400), side: .sell, quantity: 4, amount: 48),
+            TradeRecord(date: start.addingTimeInterval(172_800), side: .sell, quantity: 6, amount: 66),
+        ])
+        #expect(position.isClosed)
+        #expect(position.costOfSold == 100)
+        #expect(position.realizedGain == 14)
+        #expect(abs((position.realizedReturn() ?? 0) - 0.14) < 1e-9)
+        // Dividends received while holding count too: (14 + 2) / 100.
+        #expect(abs((position.realizedReturn(income: 2) ?? 0) - 0.16) < 1e-9)
+        #expect(Position().realizedReturn() == nil)
+    }
+
+    @Test func reinvestedDividendCountsOnce() {
+        // Deposit 1000, buy 1000, dividend 20 reinvested (buy 20), shares now worth 1050.
+        var summary = PortfolioSummary()
+        summary.putIn = 1000
+        summary.dividends = 20
+        summary.netTraded = 1020
+        summary.costBasis = 1020
+        summary.holdingsValue = 1050
+        #expect(summary.cash == 0)
+        #expect(summary.total == 1050)
+        #expect(summary.totalReturn == 50)
+        #expect(summary.unrealized + summary.realized + summary.dividends + summary.interest + summary.other == summary.totalReturn)
+        #expect(abs((summary.totalReturnRate ?? 0) - 0.05) < 1e-9)
+    }
+
+    @Test func paidOutDividendStaysInCash() {
+        var summary = PortfolioSummary()
+        summary.putIn = 1000
+        summary.dividends = 20
+        summary.interest = 1
+        summary.netTraded = 1000
+        summary.costBasis = 1000
+        summary.holdingsValue = 1030
+        #expect(summary.cash == 21)
+        #expect(summary.totalReturn == 51)
+        #expect(summary.unrealized + summary.realized + summary.dividends + summary.interest + summary.other == summary.totalReturn)
+    }
+}
+
+@Suite struct LogoCutoutTests {
+    /// A 10×10 white square with a red 4×4 block in the middle and a white dot inside it.
+    func logo(background: (UInt8, UInt8, UInt8) = (255, 255, 255)) -> [UInt8] {
+        var pixels: [UInt8] = []
+        for y in 0..<10 {
+            for x in 0..<10 {
+                let inBlock = (3...6).contains(x) && (3...6).contains(y)
+                let isDot = x == 4 && y == 4
+                if inBlock && !isDot {
+                    pixels += [255, 160, 0, 255]
+                } else if isDot {
+                    pixels += [255, 255, 255, 255]
+                } else {
+                    pixels += [background.0, background.1, background.2, 255]
+                }
+            }
+        }
+        return pixels
+    }
+
+    @Test func removesPlainBackgroundButKeepsInnerWhite() {
+        let result = LogoCutout.process(pixels: logo(), width: 10, height: 10)
+        #expect(result.outcome == .removed)
+        #expect(result.pixels[3] == 0) // corner is transparent
+        #expect(result.pixels[(4 * 10 + 4) * 4 + 3] == 255) // white dot inside stays
+        #expect(result.pixels[(5 * 10 + 5) * 4 + 3] == 255) // red block stays
+        #expect(result.isDark == false)
+    }
+
+    @Test func keepsLogosWithBusyEdges() {
+        var pixels = logo()
+        for x in 0..<10 where x % 2 == 0 { pixels[x * 4] = 0; pixels[x * 4 + 1] = 0; pixels[x * 4 + 2] = 0 }
+        for y in 0..<10 where y % 2 == 0 { pixels[(y * 10) * 4] = 0; pixels[(y * 10) * 4 + 1] = 0; pixels[(y * 10) * 4 + 2] = 0 }
+        let result = LogoCutout.process(pixels: pixels, width: 10, height: 10)
+        #expect(result.outcome == .notApplicable)
+        #expect(result.pixels == pixels)
+    }
+
+    @Test func detectsDarkAndTransparentLogos() {
+        var pixels = [UInt8](repeating: 0, count: 10 * 10 * 4)
+        for y in 3...6 { for x in 3...6 { pixels[(y * 10 + x) * 4 + 3] = 255 } } // black block, clear edges
+        let result = LogoCutout.process(pixels: pixels, width: 10, height: 10)
+        #expect(result.outcome == .alreadyTransparent)
+        #expect(result.isDark)
+    }
+}
+
+@Suite struct ReportMathTests {
+    @Test func heatLevels() {
+        #expect(ReportMath.heatLevels([0, 1, 4, 16, 100]) == [0, 1, 1, 2, 4])
+        #expect(ReportMath.heatLevels([0, 0]) == [0, 0])
+    }
+
+    @Test func dailyTotals() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let month = MonthKey(year: 2026, month: 2)
+        let d3 = calendar.date(from: DateComponents(year: 2026, month: 2, day: 3, hour: 10))!
+        let march = calendar.date(from: DateComponents(year: 2026, month: 3, day: 1, hour: 10))!
+        let days = ReportMath.daily([(d3, 10), (d3, 5), (march, 99)], month: month, calendar: calendar)
+        #expect(days.count == 28)
+        #expect(days[2] == 15)
+        #expect(days.reduce(0, +) == 15)
+    }
+
+    @Test func movers() {
+        let result = ReportMath.movers(current: ["Food": 300, "Fun": 50, "New": 40],
+                                       previous: ["Food": 200, "Fun": 120, "Gone": 30], limit: 2)
+        #expect(result.up.map(\.key) == ["Food", "New"])
+        #expect(result.down.map(\.key) == ["Fun", "Gone"])
+        #expect(result.up.first?.rate == 0.5)
+        #expect(result.up.last?.rate == nil)
+    }
+
+    @Test func forecastAddsScheduledToAverageOfTheRest() {
+        let jan = MonthKey(year: 2026, month: 1)
+        let history = [
+            ReportMath.FlowMonth(month: jan, income: 3000, spending: 2000),
+            ReportMath.FlowMonth(month: jan.next, income: 3000, spending: 2300),
+            ReportMath.FlowMonth(month: jan.next.next, income: 3300, spending: 2600),
+        ]
+        let recurring: [MonthKey: (income: Decimal, spending: Decimal)] = [
+            jan: (3000, 1000), jan.next: (3000, 1000), jan.next.next: (3000, 1000),
+        ]
+        let scheduled: [MonthKey: (income: Decimal, spending: Decimal)] = [jan.adding(months: 3): (3000, 1100)]
+        let forecast = ReportMath.forecast(history: history, historyRecurring: recurring, scheduled: scheduled,
+                                           after: jan.next.next, months: 2)
+        #expect(forecast.count == 2)
+        #expect(forecast[0].income == 3100) // 3000 scheduled + 100 average other income
+        #expect(forecast[0].spending == 2400) // 1100 + 1300 average other spending
+        #expect(forecast[1].income == 100)
+        let allForecast = forecast.allSatisfy(\.isForecast)
+        #expect(allForecast)
+    }
+
+    @Test func yearSummary() {
+        let jan = MonthKey(year: 2026, month: 1)
+        let summary = ReportMath.year([
+            ReportMath.FlowMonth(month: jan, income: 3000, spending: 2000),
+            ReportMath.FlowMonth(month: jan.next, income: 3000, spending: 3500),
+            ReportMath.FlowMonth(month: jan.next.next, income: 0, spending: 0),
+        ])
+        #expect(summary.income == 6000)
+        #expect(summary.saved == 500)
+        #expect(summary.bestMonth == jan)
+        #expect(summary.worstMonth == jan.next)
+        #expect(summary.averageSpending == 2750)
+        let within = ReportMath.withinBudget([.init(budgeted: 100, actual: 90), .init(budgeted: 100, actual: 120),
+                                              .init(budgeted: 0, actual: 50)])
+        #expect(within.budgeted == 2)
+        #expect(within.within == 1)
+    }
+
+    @Test func flowLayoutIsProportional() {
+        let layout = ReportMath.flow(sources: [("Salary", 3000), ("Side", 1000)],
+                                     targets: [("Home", 2000), ("Food", 1000)], height: 400, gap: 0)
+        #expect(layout.sources.count == 2)
+        #expect(layout.links.count == 4)
+        let total = layout.links.reduce(Decimal(0)) { $0 + $1.amount }
+        #expect(total == 3000) // only what was spent flows; 1000 is left over
+        let salaryToHome = layout.links.first { $0.from == "Salary" && $0.to == "Home" }
+        #expect(salaryToHome?.amount == 1500)
+        #expect(abs(layout.sources[0].height - 300) < 1e-6)
+    }
+
+    @Test func insights() {
+        let tips = Insights.generate(Insights.Input(
+            categories: [
+                Insights.CategoryTrend(name: "Restaurants", last: 300, average: 200),
+                Insights.CategoryTrend(name: "Groceries", last: 400, average: 380, budget: 350, monthsBudgeted: 4, monthsOver: 3),
+                Insights.CategoryTrend(name: "Car", last: 150, average: 150),
+            ],
+            subscriptions: [("Netflix", 13), ("Gym", 30), ("Phone", 20)],
+            savingsRate: 0.05,
+            places: [("Bakery", 12, 60)]
+        ), format: { "€\($0)" })
+        let kinds = Set(tips.map(\.kind))
+        #expect(kinds.contains(.spendingUp))
+        #expect(kinds.contains(.overBudget))
+        #expect(kinds.contains(.subscriptions))
+        #expect(kinds.contains(.savingsRate))
+        #expect(kinds.contains(.frequentPlace))
+        #expect(kinds.contains(.unbudgeted)) // Car: 150 a month, no budget
+        #expect(tips.first?.amount == tips.compactMap(\.amount).max()) // biggest first
+    }
+}

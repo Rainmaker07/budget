@@ -77,7 +77,7 @@ struct WealthView: View {
                                 IconBadge(systemName: "calendar.badge.checkmark", color: TidePalette.accent(for: .over), size: 40)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("Debt payoff planner").font(.headline)
-                                    Text(debtSummary).font(.caption).foregroundStyle(.secondary)
+                                    Text(debtSummary).font(.caption).foregroundStyle(TidePalette.secondaryText)
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.right").foregroundStyle(.tertiary)
@@ -155,7 +155,7 @@ struct WealthView: View {
                     .font(.headline)
                 Text("Confirm \(count == 1 ? "1 balance" : "\(count) balances") for \(month.firstDay().formatted(.dateTime.month(.wide))). Takes a minute and keeps your net worth accurate.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TidePalette.secondaryText)
                 Button("Check in") { checkingIn = true }
                     .buttonStyle(.glassProminent)
             }
@@ -175,7 +175,7 @@ private struct NetWorthCard: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("NET WORTH")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(TidePalette.secondaryText)
                 .tracking(0.6)
             AmountText(money: Money(worth.total, currency), cents: false)
                 .font(.tideNumber(52, weight: .bold))
@@ -242,7 +242,7 @@ struct AccountRow: View {
                     .lineLimit(1)
                 Text(detail)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TidePalette.secondaryText)
                     .lineLimit(1)
             }
             Spacer()
@@ -303,7 +303,7 @@ private struct SavingsRateCard: View {
                     .frame(height: 140)
                     Text("Share of income you didn't spend each month.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TidePalette.secondaryText)
                 }
             }
         }

@@ -1,5 +1,6 @@
 import CoreData
 import TideKit
+import UIKit
 
 /// A realistic month for Alex & Sam, used by previews, screenshots and the
 /// `-demo YES` launch argument. Never written to the real store.
@@ -119,7 +120,50 @@ enum DemoData {
             dividend.payer = sam
             dividend.household = household
         }
-        etf.openingBalance = invested.number
+        // Positions that were sold: a gain with a dividend, a loss, and gold.
+        let soldFunds: [(name: String, isin: String, symbol: String, shares: Decimal, buy: Decimal, sell: Decimal, dividend: Decimal?)] = [
+            ("Apple", "US0378331005", "AAPL.US", 3, 420, Decimal(string: "512.40")!, Decimal(string: "4.10")),
+            ("Tesla", "US88160R1014", "TSLA.US", 2, 600, Decimal(string: "455.20")!, nil),
+            ("iShares Physical Gold", "IE00B4ND3602", "IGLN.LSE", 7, 300, Decimal(string: "342.75")!, nil),
+            ("Microsoft", "US5949181045", "MSFT.US", 1, 380, Decimal(string: "401.77")!, Decimal(string: "1.95")),
+        ]
+        for (index, fund) in soldFunds.enumerated() {
+            let holding = Holding(context: context)
+            holding.name = fund.name
+            holding.isin = fund.isin
+            holding.symbol = fund.symbol
+            holding.currencyCode = "EUR"
+            holding.sortOrder = Int16(funds.count + index)
+            holding.account = etf
+            for (side, daysAgo, amount) in [(TradeRecord.Side.buy, 280 - index * 20, fund.buy), (TradeRecord.Side.sell, 70 - index * 9, fund.sell)] {
+                let trade = Trade(context: context)
+                trade.side = side
+                trade.date = calendar.date(byAdding: .day, value: -daysAgo, to: now)
+                trade.quantity = fund.shares.number
+                trade.price = (amount / fund.shares).rounded(scale: 4).number
+                trade.amount = amount.number
+                trade.priceCurrency = "EUR"
+                trade.externalID = "demo-sold-\(index)-\(side.rawValue)"
+                trade.holding = holding
+            }
+            if let amount = fund.dividend {
+                let dividend = LedgerEntry(context: context)
+                dividend.kind = .income
+                dividend.date = calendar.date(byAdding: .day, value: -120 - index * 5, to: now)
+                dividend.baseAmount = amount.number
+                dividend.originalAmount = amount.number
+                dividend.originalCurrency = "EUR"
+                dividend.category = categories["Interest & dividends"]
+                dividend.account = etf
+                dividend.holding = holding
+                dividend.payee = fund.name
+                dividend.payer = sam
+                dividend.household = household
+            }
+            invested += fund.buy - fund.sell
+        }
+        // What came in before the months below (each of which adds a 400 € plan).
+        etf.openingBalance = (invested - 2000).number
         etf.owner = sam
 
         // Month-end balances for the last 6 months, so net worth has a history.
@@ -243,6 +287,94 @@ enum DemoData {
             }
         }
 
+        // Five earlier months so reports have history: the usual salaries and
+        // bills, groceries and eating out that vary a little, and two trips.
+        func addEntry(_ row: Row, on date: Date, country: String? = nil) {
+            guard let category = categories[row.category] else { return }
+            let entry = LedgerEntry(context: context)
+            entry.kind = row.kind
+            entry.date = date
+            entry.payee = row.payee
+            entry.category = category
+            entry.account = row.payer == sam ? samCard : joint
+            entry.payer = row.payer
+            entry.household = household
+            let base = Decimal(string: row.amount)!
+            entry.baseAmount = base.number
+            if let foreign = row.foreign {
+                entry.originalAmount = Decimal(string: foreign.amount)!.number
+                entry.originalCurrency = foreign.currency
+            } else {
+                entry.originalAmount = base.number
+                entry.originalCurrency = "EUR"
+            }
+            entry.countryCode = country
+            if row.kind == .transfer {
+                entry.toAccount = ((category.accounts as? Set<Account>) ?? []).first
+                entry.account = joint
+            }
+        }
+        for offset in 1...5 {
+            let past = month.adding(months: -offset)
+            let history: [Row] = [
+                r(1, .income, "Salary", "Studio Nord GmbH", "3420.00", alex),
+                r(1, .income, "Salary", "City Hospital", "2980.00", sam),
+                r(1, .expense, "Rent", "Rent – Lindenstraße", "1250.00", alex),
+                r(1, .transfer, "Emergency fund", "Savings", "300.00", alex),
+                r(1, .transfer, "ETF portfolio", "Monthly ETF plan", "400.00", sam),
+                r(2, .expense, "Subscriptions", "Music streaming", "16.99", sam),
+                r(4, .expense, "Groceries", "Rewe", "\(78 + offset * 6).40", sam),
+                r(5, .expense, "Utilities", "Stadtwerke", "138.00", alex),
+                r(7, .expense, "Coffee & snacks", "Blue Door Coffee", "6.50", alex),
+                r(9, .expense, "Internet & phone", "Telekom", "59.95", sam),
+                r(11, .expense, "Groceries", "Edeka", "\(96 + offset * 4).10", alex),
+                r(13, .expense, "Restaurants", "Trattoria Roma", "\(38 + offset * 9).50", sam),
+                r(14, .expense, "Coffee & snacks", "Bakery", "5.90", sam),
+                r(16, .expense, "Fuel & charging", "Aral", "\(52 + offset * 3).80", alex),
+                r(18, .expense, "Groceries", "Rewe", "\(88 + offset * 5).30", sam),
+                r(20, .expense, "Coffee & snacks", "Bakery", "6.20", sam),
+                r(21, .expense, "Public transport", "Monthly pass", "58.00", sam),
+                r(22, .expense, "Clothes", "COS", "\(offset * 23).00", sam),
+                r(23, .expense, "Going out", "Cinema", "\(20 + offset * 4).00", alex),
+                r(25, .expense, "Groceries", "Edeka", "\(70 + offset * 7).90", alex),
+                r(27, .expense, "Restaurants", "Ramen", "\(30 + offset * 6).00", sam),
+            ]
+            for (index, row) in history.enumerated() {
+                guard let date = calendar.date(from: DateComponents(year: past.year, month: past.month, day: row.day,
+                                                                    hour: 9 + index % 10, minute: (index * 7) % 60)) else { continue }
+                addEntry(row, on: date)
+            }
+            let trip: [(day: Int, row: Row, country: String)] = switch offset {
+            case 2: [
+                (8, r(8, .expense, "Holiday spending", "Mercato Centrale", "42.30", sam), "IT"),
+                (8, r(8, .expense, "Restaurants", "Osteria del Ponte", "86.00", alex), "IT"),
+                (9, r(9, .expense, "Holiday spending", "Uffizi tickets", "50.00", sam), "IT"),
+                (10, r(10, .expense, "Restaurants", "Gelateria", "12.40", alex), "IT"),
+                (11, r(11, .expense, "Holiday spending", "Hotel Arno", "380.00", alex), "IT"),
+            ]
+            case 4: [
+                (17, r(17, .expense, "Holiday spending", "Hostal Sol", "240.00", sam), "ES"),
+                (18, r(18, .expense, "Restaurants", "Tapas bar", "54.20", alex), "ES"),
+                (20, r(20, .expense, "Holiday spending", "Pastelaria", "9.80", sam), "PT"),
+                (21, r(21, .expense, "Restaurants", "Time Out Market", "47.60", alex), "PT"),
+            ]
+            default: []
+            }
+            for item in trip {
+                if let date = calendar.date(from: DateComponents(year: past.year, month: past.month, day: item.day, hour: 13)) {
+                    addEntry(item.row, on: date, country: item.country)
+                }
+            }
+            for (name, amount) in budgets {
+                guard let category = categories[name] else { continue }
+                let budget = MonthlyBudget(context: context)
+                budget.monthID = past.id
+                budget.amount = amount.number
+                budget.category = category
+                budget.household = household
+            }
+        }
+
         // A receipt split across two categories.
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         request.predicate = NSPredicate(format: "payee == %@", "IKEA")
@@ -266,6 +398,15 @@ enum DemoData {
         PlaceStore.find(named: "Dishoom London", in: household, context: context)?.countryCode = "GB"
         PlaceStore.find(named: "Borough Market", in: household, context: context)?.countryCode = "GB"
         PlaceStore.find(named: "Edeka", in: household, context: context)?.colorName = "yellow"
+        // Automatic logos (drawn here, as demo mode never downloads): plain
+        // backgrounds get removed like real ones.
+        for (name, text, color) in [("Rewe", "REWE", UIColor.systemRed), ("Aral", "Aral", UIColor.systemBlue),
+                                    ("COS", "COS", UIColor.black)] {
+            guard let place = PlaceStore.find(named: name, in: household, context: context) else { continue }
+            place.autoLogoData = demoLogo(text, color: color, boxed: color != .black)
+            place.autoLogoChecked = now
+            LogoImage.process(place)
+        }
 
         // Recurring items: monthly ones already posted this month start next
         // month; a weekly one waits for confirmation on Home.
@@ -336,5 +477,28 @@ enum DemoData {
         car.household = household
 
         try? context.save()
+    }
+
+    /// A simple logo on a white square, like the ones logo.dev returns.
+    static func demoLogo(_ text: String, color: UIColor, boxed: Bool) -> Data? {
+        let side: CGFloat = 128
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+            if boxed {
+                color.setFill()
+                UIBezierPath(roundedRect: CGRect(x: 12, y: 36, width: side - 24, height: 56), cornerRadius: 14).fill()
+            }
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: boxed ? 28 : 40, weight: .heavy),
+                .foregroundColor: boxed ? UIColor.white : color,
+            ]
+            let size = (text as NSString).size(withAttributes: attributes)
+            (text as NSString).draw(at: CGPoint(x: (side - size.width) / 2, y: (side - size.height) / 2), withAttributes: attributes)
+        }
+        return image.pngData()
     }
 }

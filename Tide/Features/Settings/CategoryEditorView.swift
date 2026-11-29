@@ -161,7 +161,7 @@ struct DeleteCategorySheet: View {
                                 .font(.headline)
                             Text(summary)
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(TidePalette.secondaryText)
                         }
                     }
                 }

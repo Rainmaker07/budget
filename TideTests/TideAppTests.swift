@@ -2,6 +2,7 @@ import CoreData
 import Foundation
 import Testing
 import TideKit
+import UIKit
 @testable import Tide
 
 /// An in-memory household with the starter categories.
@@ -649,5 +650,211 @@ struct LogoAndOwnerTests {
         place.autoLogoDisabled = true
         #expect(LogoAppearance(place: place).autoImageData == nil)
         #expect(LogoService.cleanDomain("https://www.KoRo.de/shop") == "koro.de")
+    }
+}
+
+@Suite("Migration v5 → v6")
+@MainActor
+struct MigrationV5Tests {
+    @Test func upgradesVersion5StoreAndKeepsLogos() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("Tide.sqlite")
+
+        let version5 = try #require(TideModel.history.first {
+            $0.entitiesByName["Holding"] != nil && $0.entitiesByName["Place"]?.attributesByName["autoLogoClearData"] == nil
+        })
+        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: version5)
+        try coordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: url,
+                                           options: StoreMigrator.storeOptions)
+        let oldContext = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+        oldContext.persistentStoreCoordinator = coordinator
+        let household = NSEntityDescription.insertNewObject(forEntityName: "Household", into: oldContext)
+        let place = NSEntityDescription.insertNewObject(forEntityName: "Place", into: oldContext)
+        place.setValue("Rewe", forKey: "name")
+        place.setValue(Data([1, 2, 3]), forKey: "autoLogoData")
+        place.setValue(household, forKey: "household")
+        try oldContext.save()
+        for store in coordinator.persistentStores { try coordinator.remove(store) }
+
+        #expect(try StoreMigrator.migrateIfNeeded(storeAt: url))
+        let controller = PersistenceController(storeURL: url)
+        let places = try controller.viewContext.fetch(NSFetchRequest<Place>(entityName: "Place"))
+        #expect(places.first?.autoLogoData == Data([1, 2, 3]))
+        #expect(places.first?.autoLogoProcessed == false)
+        #expect(places.first?.autoLogoClearData == nil)
+        let storeCoordinator = controller.container.persistentStoreCoordinator
+        for store in storeCoordinator.persistentStores { try storeCoordinator.remove(store) }
+    }
+}
+
+@Suite("Transparent logos")
+@MainActor
+struct TransparentLogoTests {
+    @Test func removesWhiteBackgroundAndRemembersBothVersions() throws {
+        let f = Fixture()
+        let place = try #require(PlaceStore.findOrCreate(named: "Rewe", in: f.household, context: f.context))
+        place.autoLogoData = DemoData.demoLogo("REWE", color: .systemRed, boxed: true)
+        LogoService.processExisting(f.household, context: f.context)
+        #expect(place.autoLogoProcessed)
+        let clear = try #require(place.autoLogoClearData)
+        #expect(LogoAppearance(place: place).autoIsClear)
+        #expect(LogoAppearance(place: place).autoImageData == clear)
+
+        place.autoLogoUseOriginal = true
+        #expect(LogoAppearance(place: place).autoIsClear == false)
+        #expect(LogoAppearance(place: place).autoImageData == place.autoLogoData)
+
+        let dark = try #require(PlaceStore.findOrCreate(named: "COS", in: f.household, context: f.context))
+        dark.autoLogoData = DemoData.demoLogo("COS", color: .black, boxed: false)
+        LogoImage.process(dark)
+        #expect(dark.autoLogoDark)
+        #expect(dark.autoLogoClearData != nil)
+    }
+}
+
+@Suite("Investment accounts")
+@MainActor
+struct InvestmentAccountTests {
+    private func setUp(_ f: Fixture) -> (account: Account, holding: Holding, current: Account) {
+        let current = Account(context: f.context)
+        current.name = "Current"
+        current.kind = .current
+        current.household = f.household
+        let account = Account(context: f.context)
+        account.name = "Broker"
+        account.kind = .investment
+        account.household = f.household
+        let holding = Holding(context: f.context)
+        holding.name = "World"
+        holding.symbol = "WRLD.XETRA"
+        holding.account = account
+        return (account, holding, current)
+    }
+
+    private func transfer(_ f: Fixture, _ amount: Decimal, from: Account, to: Account, daysAgo: Int) {
+        let entry = f.entry(amount, category: "ETF portfolio", kind: .transfer, date: .now.addingTimeInterval(-86_400 * Double(daysAgo)))
+        entry.account = from
+        entry.toAccount = to
+    }
+
+    private func dividend(_ f: Fixture, _ amount: Decimal, account: Account, holding: Holding?, daysAgo: Int) {
+        let entry = f.entry(amount, category: "Interest & dividends", kind: .income, date: .now.addingTimeInterval(-86_400 * Double(daysAgo)))
+        entry.account = account
+        entry.holding = holding
+    }
+
+    @Test func reinvestedDividendIsNotCountedTwice() {
+        let f = Fixture()
+        let (account, holding, current) = setUp(f)
+        transfer(f, 1000, from: current, to: account, daysAgo: 10)
+        InvestmentStore.addTrade(.buy, quantity: 10, price: 100, fees: 0, date: .now.addingTimeInterval(-86_400 * 9), holding: holding, context: f.context)
+        dividend(f, 20, account: account, holding: holding, daysAgo: 5)
+        InvestmentStore.addTrade(.buy, quantity: Decimal(string: "0.2")!, price: 100, fees: 0, date: .now.addingTimeInterval(-86_400 * 4), holding: holding, context: f.context)
+        dividend(f, Decimal(string: "0.5")!, account: account, holding: nil, daysAgo: 2) // interest
+        InvestmentStore.setManualPrice(105, for: holding, context: f.context)
+
+        let summary = InvestmentStore.portfolio(account)
+        #expect(summary.putIn == 1000)
+        #expect(summary.dividends == 20)
+        #expect(summary.interest == Decimal(string: "0.5"))
+        #expect(summary.cash == Decimal(string: "0.5"))
+        #expect(summary.holdingsValue == 1071) // 10.2 × 105
+        #expect(summary.totalReturn == Decimal(string: "71.5"))
+        #expect(summary.unrealized + summary.realized + summary.dividends + summary.interest + summary.other == summary.totalReturn)
+        #expect(AccountStore.balance(of: account) == summary.total)
+
+        let movements = InvestmentStore.cashMovements(account)
+        #expect(movements.count == 5)
+        #expect(movements.reduce(Decimal(0)) { $0 + $1.amount } == summary.cash)
+    }
+
+    @Test func investmentIncomeStaysInsideTheAccount() throws {
+        let f = Fixture()
+        let (account, holding, current) = setUp(f)
+        transfer(f, 500, from: current, to: account, daysAgo: 1)
+        dividend(f, 12, account: account, holding: holding, daysAgo: 1)
+        dividend(f, Decimal(string: "0.01")!, account: account, holding: nil, daysAgo: 1)
+        f.entry(3000, category: "Salary", kind: .income)
+        try f.context.save()
+
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        request.predicate = LedgerEntry.notInvestmentInternal
+        let visible = try f.context.fetch(request)
+        #expect(visible.count == 2) // the transfer and the salary
+        let noneInternal = visible.allSatisfy { !$0.isInvestmentInternal }
+        #expect(noneInternal)
+
+        let snapshot = MonthSnapshot.build(for: MonthKey(date: .now), household: f.household, context: f.context)
+        #expect(snapshot.summary.incomeReceived == 3000)
+        #expect(AccountStore.entries(for: account).count == 3)
+    }
+
+    @Test func soldChartItems() throws {
+        let f = Fixture()
+        let (_, holding, _) = setUp(f)
+        InvestmentStore.addTrade(.buy, quantity: 2, price: 50, fees: 0, date: .now.addingTimeInterval(-86_400 * 9), holding: holding, context: f.context)
+        InvestmentStore.addTrade(.sell, quantity: 2, price: 60, fees: 0, date: .now.addingTimeInterval(-86_400), holding: holding, context: f.context)
+        dividend(f, 5, account: holding.account!, holding: holding, daysAgo: 3)
+        let item = try #require(SoldPerformanceChart.items([holding]).first)
+        #expect(item.label == "WRLD")
+        #expect(item.total == 25)
+        #expect(abs((item.rate ?? 0) - 0.25) < 1e-9)
+    }
+}
+
+@Suite("Reports")
+@MainActor
+struct ReportsTests {
+    @Test func breakdownUpcomingAndTrips() throws {
+        let f = Fixture()
+        let calendar = Calendar.current
+        let month = MonthKey(date: .now)
+        let day = { (d: Int) in calendar.date(from: DateComponents(year: month.year, month: month.month, day: d, hour: 12))! }
+        f.entry(50, place: "Rewe", category: "Groceries", date: day(1))
+        f.entry(30, place: "Rewe", category: "Groceries", date: day(1))
+        f.entry(20, place: "Bistro", category: "Restaurants", date: day(1))
+        let abroad = f.entry(40, place: "Trattoria", category: "Restaurants", date: day(1))
+        abroad.countryCode = "IT"
+        try f.context.save()
+
+        let byPlace = ReportsStore.breakdown(f.household, context: f.context, in: month.interval(), by: .place)
+        #expect(byPlace.first?.label == "Rewe")
+        #expect(byPlace.first?.amount == 80)
+        let byCategory = ReportsStore.breakdown(f.household, context: f.context, in: month.interval(), by: .category)
+        #expect(byCategory.reduce(Decimal(0)) { $0 + $1.amount } == 140)
+        let daily = ReportsStore.dailySpending(f.household, context: f.context, month: month)
+        #expect(daily[0] == 140)
+
+        let trips = ReportsStore.trips(f.household, context: f.context)
+        #expect(trips.count == 1)
+        #expect(trips.first?.countries == ["IT"])
+        #expect(ReportsStore.visitedCountries(f.household, context: f.context) == ["IT", f.household.home])
+
+        let rule = RecurringRule(context: f.context)
+        rule.name = "Gym"
+        rule.kind = .expense
+        rule.amount = Decimal(30).number
+        rule.cadence = .monthly
+        rule.interval = 1
+        rule.startDate = .now.addingTimeInterval(86_400)
+        rule.nextDate = rule.startDate
+        rule.household = f.household
+        try f.context.save()
+        let upcoming = ReportsStore.upcoming(f.household, context: f.context, months: 12)
+        #expect(upcoming.count >= 11)
+        let allGym = upcoming.allSatisfy { $0.name == "Gym" }
+        #expect(allGym)
+    }
+
+    @Test func pdfAndCSVExport() throws {
+        let document = ReportDocument(title: "Test", subtitle: "Now", tables: [
+            .init(title: "Rows", header: ["Name", "Amount"], rows: [["A", "1"], ["B, with comma", "2"]]),
+        ])
+        let csv = try String(contentsOf: document.csvFile(), encoding: .utf8)
+        #expect(csv.contains("\"B, with comma\""))
+        let pdf = try Data(contentsOf: document.pdfFile())
+        #expect(pdf.starts(with: Array("%PDF".utf8)))
     }
 }

@@ -38,8 +38,8 @@ enum ComparisonStore {
                        categoryIDs: Set<NSManagedObjectID>?) -> [Decimal] {
         let range = month.interval()
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
-        request.predicate = NSPredicate(format: "household == %@ AND kindRaw == %@ AND isPending == NO AND date >= %@ AND date < %@",
-                                        household, EntryKind.expense.rawValue, range.start as NSDate, range.end as NSDate)
+        request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND kindRaw == %@ AND isPending == NO AND date >= %@ AND date < %@",
+                                                            household, EntryKind.expense.rawValue, range.start as NSDate, range.end as NSDate))
         var items: [(date: Date, amount: Decimal)] = []
         for entry in (try? context.fetch(request)) ?? [] {
             guard let date = entry.date else { continue }
@@ -137,7 +137,7 @@ struct ComparisonChart: View {
         Chart {
             ForEach(Array(result.baseline.enumerated()), id: \.offset) { index, value in
                 LineMark(x: .value("Day", index + 1), y: .value("Spent", value.doubleValue), series: .value("Series", "baseline"))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TidePalette.secondaryText)
                     .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 4]))
             }
             ForEach(Array(result.current.prefix(result.day).enumerated()), id: \.offset) { index, value in
@@ -149,7 +149,7 @@ struct ComparisonChart: View {
                 .foregroundStyle(accent)
                 .symbolSize(60)
             PointMark(x: .value("Day", result.day), y: .value("Spent", result.baselineTotal.doubleValue))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(TidePalette.secondaryText)
                 .symbolSize(40)
             if let day = selectedDay?.wrappedValue {
                 RuleMark(x: .value("Day", day))
@@ -216,7 +216,7 @@ struct ComparisonDetailView: View {
                             }
                             Text(selectedDay == nil ? "By day \(day) · drag on the chart to compare any day" : "By day \(day)")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(TidePalette.secondaryText)
                             ComparisonChart(result: result, selectedDay: $selectedDay)
                                 .frame(height: 240)
                         }
@@ -224,7 +224,7 @@ struct ComparisonDetailView: View {
 
                     Text("Expenses only. Transfers to savings and recurring items waiting for confirmation don't count.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TidePalette.secondaryText)
                 }
                 .padding(16)
             }

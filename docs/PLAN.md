@@ -14,7 +14,7 @@ built for couples sharing one budget.
 | Budgeting | Both modes: **Limits** (cap per category, "safe to spend") and **Every Euro** (zero-based, "ready to assign") |
 | Sharing | One household budget shared via iCloud; who paid, personal categories, splits |
 | Import | Manual entry now. Bank import later via EU open banking (needs a small backend). |
-| Market data | European ETFs + US stocks, ~15-minute delayed quotes (v0.3) |
+| Market data | EODHD free plan, ~15-minute delayed quotes during Xetra hours (v0.3.1) |
 | Versioning | Every release bumps the version shown in the app, CHANGELOG and README, and gets a git tag |
 
 ## Category tree
@@ -88,7 +88,13 @@ realized gains, dividends as investment income; automatic brand logos via
 logo.dev; Settings → Connections; account owners; floating Add pill; glass
 form screens; on-device encryption.
 
-### v0.4 — Reports
+### ✅ v0.4.0 — Reports, investments fixes & polish
+(Includes what was planned as v0.3.2.) More contrast for accent text in
+light mode, transparent automatic logos, menus anchored to their row, cash
+in investment accounts, returns based on deposits (no double-counted
+dividends), sold positions as a bar chart, investment income kept inside the
+investment account.
+
 **Calendar** with Spent | Upcoming (daily spending heat map; recurring bills
 and income due, 12 months ahead), **spending breakdowns** (bar/donut, drill
 down, group by category/place/person/account/country, compare periods),
@@ -100,7 +106,8 @@ movers, ways to improve, CSV/PDF export.
 ### v0.5 — Apple extras
 Widgets (may need a paid developer account for the shared data container;
 checked before starting), Live Activity, Control Center, Siri / Shortcuts,
-Face ID lock.
+Face ID lock, extra app icons to choose from, possible new app name (to be
+decided).
 
 ### v0.6 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your devices with end-to-end encrypted sensitive fields
@@ -119,4 +126,5 @@ CSV import, printing.
 - Receipt scanning
 - Apple Wallet import if FinanceKit comes to the EU
 - iPad layout
+- Current holdings as a performance bar chart with 1m / 1y / all periods
 - v1.0: polish, onboarding, TestFlight / App Store

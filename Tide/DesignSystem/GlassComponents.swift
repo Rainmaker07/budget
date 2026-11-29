@@ -122,7 +122,7 @@ struct SectionHeader: View {
             if let detail {
                 Text(detail)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TidePalette.secondaryText)
             }
         }
         .padding(.horizontal, 4)

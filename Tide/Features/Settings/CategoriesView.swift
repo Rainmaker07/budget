@@ -106,7 +106,7 @@ struct CategoryRow: View {
                 if let detail {
                     Text(detail)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TidePalette.secondaryText)
                 }
             }
         }
@@ -143,7 +143,7 @@ struct CategoryGroupView: View {
                             .font(.title2.weight(.semibold))
                         Text(category.kind.title)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TidePalette.secondaryText)
                     }
                     Spacer()
                     Button("Edit") { editorTarget = .edit(category) }

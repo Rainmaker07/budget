@@ -61,7 +61,7 @@ struct SettingsView: View {
                             Text("Enter amounts in cents")
                             Text("Typing 8 gives 0,08 €, 850 gives 8,50 €.")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(TidePalette.secondaryText)
                         }
                     }
                     Picker("Remember last date", selection: $rememberMinutes) {

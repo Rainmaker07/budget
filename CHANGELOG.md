@@ -3,6 +3,70 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.4.0 — Reports, investments & polish
+
+### New
+- **Reports tab**:
+  - **Calendar** with **Spent | Upcoming**: a daily spending heat map (tap a
+    day for its transactions) and recurring bills and income due over the
+    next 12 months.
+  - **Spending breakdown** by category, place, person, account or country,
+    as a donut or bars, for any period; tap a category to drill into its
+    subcategories, and compare with the period before.
+  - **Cash flow**: money in vs. out per month (6, 12 or 24 months) with a
+    3-month forecast from recurring items and your usual spending.
+  - **Where money goes**: a flow chart from income to spending, savings,
+    investments and debt payments.
+  - **Trends**: spending per month and the biggest increases and decreases,
+    month over month or year over year.
+  - **Ways to improve**: tips worked out on the phone (categories rising,
+    budgets you go over most months, recurring bills, savings rate, places
+    you visit a lot).
+  - **Budget history**: spent vs. budget per category for 6 or 12 months,
+    and how often you stayed within budget.
+  - **Year overview**: income, spending, what was left, net worth change,
+    best and toughest months, top categories and places.
+  - **Trips**: detected from spending abroad, with a world map of the
+    countries you've spent money in and what share of the world that is.
+  - **Savings & investing**: money moved to savings and investments per
+    month, savings rate over time, growth per investment account.
+  - **Export** any report as PDF or CSV.
+- **Cash in investment accounts**: a Cash row in Holdings (with its full
+  history of deposits, dividends, interest, buys and sells) and a cash slice
+  in the allocation chart.
+- **Sold positions as a bar chart**: tickers with **€ Total | % Return**,
+  best first, losses left of zero; dividends count toward each return.
+
+### Changed
+- **Investment returns are worked out from what you deposited**: You put in
+  = deposits − withdrawals; Total return = account value − what you put in,
+  with a breakdown into unrealized, realized, dividends and interest that
+  adds up exactly. Reinvested dividends are no longer counted twice.
+  "Market growth" is gone.
+- **Dividends and interest stay inside the investment account**: they no
+  longer show in Activity, Home, budgets, Every Euro, Places or the savings
+  rate. Only money moving between accounts shows there. They still count in
+  net worth, and the investment account lists them under Cash.
+- **Automatic logos with a plain background are now transparent** and sit
+  on frosted glass; dark logos get a light backing in dark mode. Logos you
+  already have are converted once (no new downloads). Place → ⋯ →
+  **Logo: original background** brings the original back.
+- **More contrast in light mode**: deeper teal, amber, coral and green for
+  text and buttons, and darker gray captions.
+- **Menus inside cards** (Paid by, Account, split categories) open as a
+  small popover next to the row; the page stays visible behind it.
+
+### Under the hood
+- Database schema v6 (transparent logo, original-background choice, dark
+  logo flag) with automatic upgrade.
+- Demo data has five months of history, two trips, sold positions and
+  automatic logos.
+- New tests: portfolio math (reinvested and paid-out dividends, interest),
+  realized return on partial sales, logo background removal, heat map,
+  movers, forecast, year summary, flow layout, tips, report breakdowns,
+  upcoming items, trips, PDF/CSV export, investment income filtering,
+  v5 → v6 migration.
+
 ## 0.3.1 — Investments, logos & polish
 
 ### New

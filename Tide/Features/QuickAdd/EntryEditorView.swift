@@ -248,7 +248,7 @@ struct EntryEditorView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(currency.symbol())
                             .font(.tideNumber(28, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TidePalette.secondaryText)
                         Text(input.displayText())
                             .font(.tideNumber(54, weight: .bold))
                             .monospacedDigit()
@@ -260,7 +260,7 @@ struct EntryEditorView: View {
                     }
                     Text(showsPad ? "Tap Done when finished" : (input.isEmpty ? "Tap to enter amount" : "Tap to change"))
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TidePalette.secondaryText)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
@@ -308,7 +308,7 @@ struct EntryEditorView: View {
                     Spacer()
                     HStack(spacing: 2) {
                         Text(baseCurrency.symbol())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TidePalette.secondaryText)
                         TextField("0.00", text: $chargedText)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
@@ -319,7 +319,7 @@ struct EntryEditorView: View {
                 }
                 Text(rateHint)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TidePalette.secondaryText)
                 if let suggestion = ExchangeRateService.shared.suggestion(for: Money(input.value, currency), in: baseCurrency, on: date),
                    chargedAmount != suggestion.amount.amount {
                     Button {
@@ -356,7 +356,7 @@ struct EntryEditorView: View {
                     PlaceLogo(appearance: LogoAppearance(name: placeText), size: 28)
                 } else {
                     Image(systemName: kind == .income ? "person.crop.circle" : "storefront")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TidePalette.secondaryText)
                         .frame(width: 28)
                 }
                 TextField(kind == .income ? "From (employer, client…)" : "Place (shop, vendor…)", text: $placeText)
@@ -372,7 +372,7 @@ struct EntryEditorView: View {
                         place = nil
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TidePalette.secondaryText)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear place")
@@ -436,7 +436,7 @@ struct EntryEditorView: View {
                                     if let usual = PlaceStore.usualCategory(for: candidate, kind: kind) {
                                         Text(usual.path)
                                             .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(TidePalette.secondaryText)
                                     }
                                 }
                                 Spacer()
@@ -496,7 +496,7 @@ struct EntryEditorView: View {
             if isRememberedDate {
                 Label("Same date as your last entry", systemImage: "clock.arrow.circlepath")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TidePalette.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
@@ -540,7 +540,7 @@ struct EntryEditorView: View {
                     if kind == .transfer {
                         Image(systemName: "arrow.right")
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TidePalette.secondaryText)
                         Menu {
                             ForEach(household.accountList.filter { $0 != account && $0.kind.hasOwnBalance }, id: \.objectID) { option in
                                 Button(option.shortLabel, systemImage: option.symbol) { toAccount = option }
@@ -575,7 +575,7 @@ struct EntryEditorView: View {
 
             HStack(spacing: 10) {
                 Image(systemName: "text.alignleft")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TidePalette.secondaryText)
                     .frame(width: 28)
                 TextField("Note (optional)", text: $note, axis: .vertical)
                     .lineLimit(1...4)
@@ -616,11 +616,11 @@ struct EntryEditorView: View {
                 ForEach($splits) { $line in
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 8) {
-                            Menu {
-                                ForEach(orderedCategories, id: \.objectID) { option in
-                                    Button(option.path, systemImage: option.symbol) { line.category = option }
-                                }
-                            } label: {
+                            PopoverPicker(options: orderedCategories.map { option in
+                                PickerOption(id: option.objectID.uriRepresentation().absoluteString, title: option.path,
+                                             systemImage: option.symbol, color: option.color,
+                                             isSelected: line.category == option) { line.category = option }
+                            }) {
                                 HStack(spacing: 6) {
                                     Image(systemName: line.category?.symbol ?? "questionmark.circle")
                                         .foregroundStyle(line.category?.color ?? .secondary)
