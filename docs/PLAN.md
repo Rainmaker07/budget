@@ -108,6 +108,9 @@ Select many transactions to edit or delete, Revolut statement import with
 account matching ("names in bank exports"), remove unused places, and a
 reminder before a free-account install expires.
 
+### ✅ v0.4.2 — Fix
+Tapping a transaction in Activity opens it again.
+
 ### v0.5 — Apple extras
 Widgets (may need a paid developer account for the shared data container;
 checked before starting), Live Activity, Control Center, Siri / Shortcuts,

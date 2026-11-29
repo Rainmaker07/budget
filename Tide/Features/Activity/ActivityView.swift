@@ -42,7 +42,7 @@ struct ActivityView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            List(selection: $selection) {
+            List(selection: isSelecting ? $selection : nil) {
                 Section {
                     Picker("View", selection: $mode) {
                         ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }

@@ -3,6 +3,12 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.4.2 — Fix
+
+### Fixed
+- Tapping a transaction in Activity opens it again (since 0.4.1 taps were
+  taken by multi-select even when not selecting).
+
 ## 0.4.1 — Bulk edit, Revolut import & reinstall reminder
 
 ### New
