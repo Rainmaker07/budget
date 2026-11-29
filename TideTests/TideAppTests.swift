@@ -478,7 +478,8 @@ struct BackupTests {
         let restored = try other.context.fetch(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry"))
         #expect(restored.count == 2)
         #expect(Set(restored.compactMap(\.placeName)) == ["Rewe", "Cinema"])
-        #expect(restored.allSatisfy { $0.category != nil && $0.household != nil })
+        let check1 = restored.allSatisfy { $0.category != nil && $0.household != nil }
+        #expect(check1)
 
         // Merging the same backup again adds nothing new.
         #expect(try BackupService.restore(root, mode: .merge, context: other.context) == 0)
@@ -490,7 +491,8 @@ struct BackupTests {
         #expect(third.household.categoryList.count == categoriesBefore)
         let merged = try third.context.fetch(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry"))
         #expect(merged.count == 2)
-        #expect(merged.allSatisfy { $0.household == third.household })
+        let check2 = merged.allSatisfy { $0.household == third.household }
+        #expect(check2)
     }
 
     @Test func rejectsOtherFiles() {
@@ -518,7 +520,8 @@ struct BackupTests {
         #expect(rows.map(\.kind) == [.expense, .income])
         #expect(CSVService.importRows(rows, into: nil, household: f.household, context: f.context) == 2)
         let again = CSVService.rows(table, mapping: mapping, household: f.household, context: f.context)
-        #expect(again.allSatisfy(\.isDuplicate))
+        let check3 = again.allSatisfy(\.isDuplicate)
+        #expect(check3)
     }
 }
 
