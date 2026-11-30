@@ -1566,6 +1566,7 @@ struct TripsPointsSubscriptionsTests {
 
         // A train ticket booked a month before, at home: added by hand.
         let ticket = spend(f, 59, "Deutsche Bahn", country: nil, on: day(5, 2), category: "Flights & trains")
+        plan = TripStore.plan(f.household, context: f.context)
         let candidates = TripStore.candidates(for: try #require(plan.trip(id)), plan: plan)
         #expect(candidates.first == ticket) // travel first
         TripStore.addBookings([ticket], to: try #require(plan.trip(id)), plan: plan, household: f.household, context: f.context)
