@@ -84,6 +84,14 @@ enum PlaceStore {
             .map(\.0)
     }
 
+    /// Removes the logo photo you chose (and its crop); the automatic logo or
+    /// the initial shows again.
+    static func removePhoto(_ place: Place) {
+        place.logoData = nil
+        place.logoOriginalData = nil
+        place.logoCrop = nil
+    }
+
     /// The category last used at this place for this kind of transaction.
     static func usualCategory(for place: Place, kind: EntryKind) -> BudgetCategory? {
         place.visibleEntryList.first { $0.kind == kind && $0.category != nil && !($0.category?.isEffectivelyHidden ?? true) }?.category

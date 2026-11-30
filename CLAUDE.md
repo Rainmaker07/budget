@@ -30,7 +30,8 @@
   relationships, no unique constraints).
 - Xcode uses folder-synced groups: new files under `Tide/`, `TideTests/` or
   `TideControls/` (the Control Center extension) are picked up without editing
-  the project file. Info.plist additions live in `Config/`.
+  the project file. Info.plist additions live in `Config/`; code used by both the app and the
+  extension (the Control Center intents) lives in `Shared/`.
 - CI (`.github/workflows/ios.yml`) runs on GitHub macOS runners: TideKit
   tests, app build + tests, simulator screenshots (published to the
   `ci-screenshots` branch), and release tags. If the runner lacks Xcode 27

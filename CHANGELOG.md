@@ -23,9 +23,17 @@ version is shown in the app (Settings → About, and at the bottom of Home).
   bills still to come (the list), Net worth and Savings rate (Savings &
   investing).
 
+- **Remove photo** in a place's logo editor: back to the automatic logo (or
+  the initial).
+
+### Fixed
+- **Control Center buttons now open Tide**: "Add transaction" opens Quick Add
+  and "Scan receipt" the scanner, whether Tide was closed or open. Remove and
+  add the buttons again in Control Center after updating.
+
 ### Changed
 - The Control Center "Add transaction" button uses a plus in a circle, the
-  same size as "Scan receipt" (re-add the control if it keeps the old one).
+  same size as "Scan receipt".
 
 ## 0.5.1 — Fix
 

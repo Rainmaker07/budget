@@ -2043,3 +2043,39 @@ struct Version052Tests {
         #expect(ActivityRequest.month(MonthKey(date: .now)) != .reimbursements)
     }
 }
+
+@Suite("0.5.2: Control Center actions, removing a logo photo")
+@MainActor
+struct ControlAndLogoTests {
+    @Test func controlButtonsOpenQuickAddAndScanner() async throws {
+        let f = Fixture()
+        let model = AppModel(context: f.context)
+        _ = try await ScanReceiptIntent().perform()
+        model.handleControlAction() // in case the notification is delivered later
+        #expect(model.showsQuickAdd && model.startsWithScan)
+        #expect(PendingControlAction.take() == nil) // taken
+        model.showsQuickAdd = false
+        model.startsWithScan = false
+        _ = try await AddTransactionIntent().perform()
+        model.handleControlAction()
+        #expect(model.showsQuickAdd && !model.startsWithScan)
+        // A request left while Tide was closed is picked up when it becomes active.
+        model.showsQuickAdd = false
+        UserDefaults.standard.set("scan", forKey: PendingControlAction.key)
+        model.handleControlAction()
+        #expect(model.showsQuickAdd && model.startsWithScan)
+        #expect(AddTransactionIntent.openAppWhenRun)
+    }
+
+    @Test func removingAPhotoBringsBackTheAutomaticLogo() throws {
+        let f = Fixture()
+        let place = try #require(PlaceStore.findOrCreate(named: "Amazon", in: f.household, context: f.context))
+        place.autoLogoData = Data([9])
+        place.logoData = Data([1])
+        place.logoOriginalData = Data([2])
+        place.logoCrop = LogoCrop(scale: 2).encoded
+        PlaceStore.removePhoto(place)
+        #expect(place.logoData == nil && place.logoOriginalData == nil && place.logoCrop == nil)
+        #expect(LogoAppearance(place: place).autoImageData == Data([9]))
+    }
+}

@@ -3,8 +3,8 @@ import SwiftUI
 import WidgetKit
 
 /// Tide's Control Center buttons (also for the Lock Screen and the Action
-/// button). Each opens the app at the right screen through a tide:// link,
-/// so the extension never needs the app's data.
+/// button). Each opens the app at the right screen; the extension never
+/// needs the app's data.
 @main
 struct TideControlsBundle: WidgetBundle {
     var body: some Widget {
@@ -38,20 +38,5 @@ struct ScanReceiptControl: ControlWidget {
     }
 }
 
-struct AddTransactionIntent: AppIntent {
-    static let title: LocalizedStringResource = "Add transaction"
-    static let description = IntentDescription("Opens Quick Add in Tide.")
-
-    func perform() async throws -> some IntentResult & OpensIntent {
-        .result(opensIntent: OpenURLIntent(URL(string: "tide://add")!))
-    }
-}
-
-struct ScanReceiptIntent: AppIntent {
-    static let title: LocalizedStringResource = "Scan receipt"
-    static let description = IntentDescription("Opens Tide's receipt scanner.")
-
-    func perform() async throws -> some IntentResult & OpensIntent {
-        .result(opensIntent: OpenURLIntent(URL(string: "tide://scan")!))
-    }
-}
+// The intents (AddTransactionIntent, ScanReceiptIntent) live in Shared/ so the
+// app has them too: they open Tide and run there.

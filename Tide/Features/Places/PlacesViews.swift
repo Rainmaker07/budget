@@ -441,6 +441,7 @@ struct PlaceLogoEditor: View {
     /// The chosen photo before cropping, and how it's cropped.
     @State private var original: Data?
     @State private var crop = LogoCrop()
+    @State private var confirmingRemove = false
 
     var body: some View {
         NavigationStack {
@@ -491,6 +492,9 @@ struct PlaceLogoEditor: View {
                                 crop = LogoCrop(background: place.autoLogoClearData != nil ? .clear : .white)
                             }
                         }
+                        if original != nil {
+                            Button("Remove photo", systemImage: "trash", role: .destructive) { confirmingRemove = true }
+                        }
                     }
                 }
 
@@ -513,6 +517,19 @@ struct PlaceLogoEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", systemImage: "checkmark", action: save)
                 }
+            }
+            .confirmationDialog("Remove the photo for \(place.displayName)?", isPresented: $confirmingRemove, titleVisibility: .visible) {
+                Button("Remove photo", role: .destructive) {
+                    original = nil
+                    photoData = nil
+                    photoItem = nil
+                    crop = LogoCrop()
+                    style = .initial
+                }
+            } message: {
+                Text(place.autoLogoData != nil && !place.autoLogoDisabled
+                     ? "It shows its automatic logo again. Tap ✓ to save."
+                     : "It shows its initial again. Tap ✓ to save.")
             }
             .onAppear(perform: load)
             .onChange(of: photoItem) {
@@ -563,9 +580,8 @@ struct PlaceLogoEditor: View {
             place.logoOriginalData = original
             place.logoCrop = crop.clamped().encoded
         } else {
+            PlaceStore.removePhoto(place)
             place.logoData = logo.imageData
-            place.logoOriginalData = nil
-            place.logoCrop = nil
         }
         try? context.save()
         dismiss()

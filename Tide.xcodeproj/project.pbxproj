@@ -64,6 +64,11 @@
 			path = TideControls;
 			sourceTree = "<group>";
 		};
+		7D1000000000000000000024 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -98,6 +103,7 @@
 				7D1000000000000000000021 /* Tide */,
 				7D1000000000000000000022 /* TideTests */,
 				7D1000000000000000000023 /* TideControls */,
+				7D1000000000000000000024 /* Shared */,
 				7D1000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -131,6 +137,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				7D1000000000000000000021 /* Tide */,
+				7D1000000000000000000024 /* Shared */,
 			);
 			name = Tide;
 			packageProductDependencies = (
@@ -177,6 +184,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				7D1000000000000000000023 /* TideControls */,
+				7D1000000000000000000024 /* Shared */,
 			);
 			name = TideControls;
 			packageProductDependencies = (

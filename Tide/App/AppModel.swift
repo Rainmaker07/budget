@@ -31,6 +31,7 @@ final class AppModel {
     var notice: String?
 
     @ObservationIgnored private var observer: NSObjectProtocol?
+    @ObservationIgnored private var controlObserver: NSObjectProtocol?
     @ObservationIgnored private var refreshPending = false
     @ObservationIgnored private var dataChanged = false
     /// Roll-over and Every Euro history per month, until the data changes.
@@ -66,6 +67,22 @@ final class AppModel {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.scheduleRefresh(dataChanged: true) }
         }
+        controlObserver = NotificationCenter.default.addObserver(forName: .tideControlAction, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.handleControlAction() }
+        }
+    }
+
+    /// A Control Center button asked for Quick Add or the scanner.
+    func handleControlAction() {
+        switch PendingControlAction.take() {
+        case .add?:
+            showsQuickAdd = true
+        case .scan?:
+            startsWithScan = true
+            showsQuickAdd = true
+        case nil:
+            break
+        }
     }
 
     var currency: CurrencyCode { household.currency }
@@ -81,6 +98,7 @@ final class AppModel {
     /// When the app comes to the foreground: post recurring items that came
     /// due, move to the new month if one started, refresh exchange rates.
     func becameActive() {
+        handleControlAction()
         RecurringStore.postDue(in: household, context: context)
         let current = MonthKey(date: .now)
         if month < current, month == current.previous { month = current }
