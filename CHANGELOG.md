@@ -3,6 +3,13 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.5.1 — Fix
+
+### Fixed
+- Editing a RevPoints rate (the account's, a person's on a joint account, or
+  a place's) no longer closes the moment the keyboard appears. The points
+  field is ready to type in when the editor opens.
+
 ## 0.5.0 — Apple extras
 
 ### New

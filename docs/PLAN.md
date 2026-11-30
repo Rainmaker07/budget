@@ -150,6 +150,9 @@ extra app icons, month-by-month investment profit/loss, receipt scanning
 (on-device text recognition, photo kept with the transaction), Tide's own
 category symbols and new starter categories.
 
+### ✅ v0.5.1 — Fix
+RevPoints rate editor stays open while typing.
+
 ### v0.6 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your devices with end-to-end encrypted sensitive fields
 (amounts, places, notes, account names, balances), partner invite (CloudKit

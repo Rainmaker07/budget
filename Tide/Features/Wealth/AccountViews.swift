@@ -41,6 +41,9 @@ struct AccountEditorView: View {
     @State private var collectsPoints = false
     @State private var pointsRate: Decimal = 0
     @State private var pointsRules: [PointsRuleDraft] = []
+    /// The rate being edited. Presented from the whole screen, not from the
+    /// RevPoints section, so the keyboard scrolling it away can't close it.
+    @State private var editingRate: AccountPointsSection.Editing?
     @State private var showsCurrencyPicker = false
     @State private var confirmingArchive = false
     @State private var loaded = false
@@ -141,7 +144,7 @@ struct AccountEditorView: View {
                 }
 
                 if kind == .current || kind == .debitCard || kind == .creditCard {
-                    AccountPointsSection(collects: $collectsPoints, rate: $pointsRate, rules: $pointsRules, owner: owner)
+                    AccountPointsSection(collects: $collectsPoints, rate: $pointsRate, rules: $pointsRules, owner: owner, editing: $editingRate)
                 }
 
                 Section {
@@ -178,6 +181,9 @@ struct AccountEditorView: View {
                 }
             }
             .sheet(isPresented: $showsCurrencyPicker) { CurrencyPicker(selection: $currency) }
+            .sheet(item: $editingRate) { item in
+                AccountPointsSection.sheet(for: item, rate: $pointsRate, rules: $pointsRules)
+            }
             .confirmationDialog("Archive this account?", isPresented: $confirmingArchive, titleVisibility: .visible) {
                 Button("Archive", role: .destructive) {
                     existing?.isArchived = true

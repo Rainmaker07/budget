@@ -18,9 +18,10 @@ struct AccountPointsSection: View {
     @Binding var rules: [PointsRuleDraft]
     /// Whose account it is (nil = joint): per-person rates only show for joint accounts.
     var owner: Member?
+    /// Owned by the screen that presents the sheet (see `sheet(for:)`).
+    @Binding var editing: Editing?
 
     @Environment(AppModel.self) private var model
-    @State private var editing: Editing?
 
     enum Editing: Identifiable {
         case account
@@ -68,9 +69,6 @@ struct AccountPointsSection: View {
                  ? "The most specific rate wins: a person at a place, then the place, then the person, then the account. Points keep their decimals."
                  : "Transactions on this account get a RevPoints field (Settings → RevPoints can fill it in for you).")
         }
-        .sheet(item: $editing) { item in
-            sheet(for: item)
-        }
     }
 
     private func rateButton(_ title: String, value: String, detail: String? = nil, member: Member? = nil,
@@ -90,31 +88,34 @@ struct AccountPointsSection: View {
         .buttonStyle(.plain)
     }
 
+    /// The editor for one rate. Attach it to the whole screen with
+    /// `.sheet(item:)`: inside a Form section it closes when the keyboard
+    /// scrolls the section away.
     @ViewBuilder
-    private func sheet(for item: Editing) -> some View {
+    static func sheet(for item: Editing, rate: Binding<Decimal>, rules: Binding<[PointsRuleDraft]>) -> some View {
         switch item {
         case .account:
-            PointsRateSheet(title: "Account rate", rate: rate, removable: false) { new, _, _ in
-                if let new { rate = new }
+            PointsRateSheet(title: "Account rate", rate: rate.wrappedValue, removable: false) { new, _, _ in
+                if let new { rate.wrappedValue = new }
             }
         case .member(let member):
-            let own = rules.first { $0.member == member && $0.place == nil }
-            PointsRateSheet(title: member.displayName, rate: own?.rate ?? rate, removable: own != nil,
+            let own = rules.wrappedValue.first { $0.member == member && $0.place == nil }
+            PointsRateSheet(title: member.displayName, rate: own?.rate ?? rate.wrappedValue, removable: own != nil,
                             removeTitle: "Same as account") { new, _, _ in
-                rules.removeAll { $0.member == member && $0.place == nil }
-                if let new { rules.append(PointsRuleDraft(member: member, place: nil, rate: new)) }
+                rules.wrappedValue.removeAll { $0.member == member && $0.place == nil }
+                if let new { rules.wrappedValue.append(PointsRuleDraft(member: member, place: nil, rate: new)) }
             }
         case .rule(let rule):
             PointsRateSheet(title: "Place rate", rate: rule.rate, removable: true, choosesPlace: true,
                             member: rule.member, place: rule.place) { new, member, place in
-                rules.removeAll { $0.id == rule.id }
-                if let new, let place { rules.append(PointsRuleDraft(member: member, place: place, rate: new)) }
+                rules.wrappedValue.removeAll { $0.id == rule.id }
+                if let new, let place { rules.wrappedValue.append(PointsRuleDraft(member: member, place: place, rate: new)) }
             }
         case .newPlace:
-            PointsRateSheet(title: "Place rate", rate: rate, removable: false, choosesPlace: true) { new, member, place in
+            PointsRateSheet(title: "Place rate", rate: rate.wrappedValue, removable: false, choosesPlace: true) { new, member, place in
                 guard let new, let place else { return }
-                rules.removeAll { $0.place == place && $0.member == member }
-                rules.append(PointsRuleDraft(member: member, place: place, rate: new))
+                rules.wrappedValue.removeAll { $0.place == place && $0.member == member }
+                rules.wrappedValue.append(PointsRuleDraft(member: member, place: place, rate: new))
             }
         }
     }
@@ -139,6 +140,7 @@ struct PointsRateSheet: View {
     @State private var chosenMember: Member?
     @State private var chosenPlace: Place?
     @State private var loaded = false
+    @FocusState private var focused: Bool
 
     private var newRate: Decimal? {
         guard let points = RevPoints.parse(pointsText), let euros = RevPoints.parse(eurosText) else { return nil }
@@ -165,6 +167,7 @@ struct PointsRateSheet: View {
                     HStack {
                         TextField("1", text: $pointsText)
                             .keyboardType(.decimalPad)
+                            .focused($focused)
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: 70)
                         Text(RevPoints.parse(pointsText) == 1 ? "point per" : "points per")
@@ -214,6 +217,7 @@ struct PointsRateSheet: View {
                 eurosText = RevPoints.format(parts.euros)
                 chosenMember = member
                 chosenPlace = place
+                if !choosesPlace { focused = true }
             }
         }
         .presentationDetents([.medium, .large])
