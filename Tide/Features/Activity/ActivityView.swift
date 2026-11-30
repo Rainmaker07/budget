@@ -47,43 +47,7 @@ struct ActivityView: View {
         // Filtered and grouped once per update (it's the expensive part).
         let groups = mode == .transactions ? days : []
         NavigationStack(path: $path) {
-            List(selection: isSelecting ? $selection : nil) {
-                Section {
-                    Picker("View", selection: $mode) {
-                        ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0))
-
-                    if mode == .transactions {
-                        filterChips
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets())
-                    } else {
-                        Picker("Period", selection: $period) {
-                            ForEach(StatsPeriod.allCases) { Text($0.title).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets())
-                    }
-                }
-                .listSectionSeparator(.hidden)
-
-                switch mode {
-                case .transactions: transactionSections(groups)
-                case .places: placeSection
-                }
-            }
-            .listStyle(.insetGrouped)
-            .environment(\.editMode, $editMode)
-            .defaultScrollAnchor(LaunchOptions.scrollsToBottom ? .bottom : .top)
-            .listSectionSpacing(14)
-            .scrollContentBackground(.hidden)
-            .tideBackground(model.snapshot.summary.health)
-            .searchable(text: $search, prompt: mode == .transactions ? "Search transactions" : "Search places")
-            .overlay { emptyState(groups) }
+            list(groups)
             .navigationTitle(isSelecting ? (selection.isEmpty ? "Select" : "\(selection.count) selected") : "Activity")
             .toolbar { toolbarContent }
             .onAppear(perform: applyRequest)
@@ -224,6 +188,48 @@ struct ActivityView: View {
         model.refresh()
         selection.removeAll()
         withAnimation { editMode = .inactive }
+    }
+
+
+    /// The list itself (split out so the body type-checks quickly).
+    private func list(_ groups: [DayGroup]) -> some View {
+        List(selection: isSelecting ? $selection : nil) {
+            Section {
+                Picker("View", selection: $mode) {
+                    ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0))
+
+                if mode == .transactions {
+                    filterChips
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                } else {
+                    Picker("Period", selection: $period) {
+                        ForEach(StatsPeriod.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                }
+            }
+            .listSectionSeparator(.hidden)
+
+            switch mode {
+            case .transactions: transactionSections(groups)
+            case .places: placeSection
+            }
+        }
+        .listStyle(.insetGrouped)
+        .environment(\.editMode, $editMode)
+        .defaultScrollAnchor(LaunchOptions.scrollsToBottom ? .bottom : .top)
+        .listSectionSpacing(14)
+        .scrollContentBackground(.hidden)
+        .tideBackground(model.snapshot.summary.health)
+        .searchable(text: $search, prompt: mode == .transactions ? "Search transactions" : "Search places")
+        .overlay { emptyState(groups) }
     }
 
     // MARK: - Transactions
