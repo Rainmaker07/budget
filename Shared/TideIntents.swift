@@ -14,7 +14,7 @@ enum PendingControlAction {
 
     static func set(_ action: ControlAction) {
         UserDefaults.standard.set(action.rawValue, forKey: key)
-        NotificationCenter.default.post(name: .tideControlAction, object: nil)
+        NotificationCenter.default.post(name: .tideControlAction, object: nil, userInfo: ["action": action.rawValue])
     }
 
     /// The waiting request, removed once taken.

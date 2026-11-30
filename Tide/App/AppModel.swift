@@ -67,14 +67,16 @@ final class AppModel {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.scheduleRefresh(dataChanged: true) }
         }
-        controlObserver = NotificationCenter.default.addObserver(forName: .tideControlAction, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.handleControlAction() }
+        controlObserver = NotificationCenter.default.addObserver(forName: .tideControlAction, object: nil, queue: .main) { [weak self] note in
+            let action = (note.userInfo?["action"] as? String).flatMap(ControlAction.init(rawValue:))
+            MainActor.assumeIsolated { self?.handleControlAction(action) }
         }
     }
 
     /// A Control Center button asked for Quick Add or the scanner.
-    func handleControlAction() {
-        switch PendingControlAction.take() {
+    func handleControlAction(_ requested: ControlAction? = nil) {
+        let pending = PendingControlAction.take()
+        switch requested ?? pending {
         case .add?:
             showsQuickAdd = true
         case .scan?:

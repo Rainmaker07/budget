@@ -2048,23 +2048,31 @@ struct Version052Tests {
 @MainActor
 struct ControlAndLogoTests {
     @Test func controlButtonsOpenQuickAddAndScanner() async throws {
+        // The intents announce what they want (any running Tide picks it up)…
+        var heard: [String] = []
+        let observer = NotificationCenter.default.addObserver(forName: .tideControlAction, object: nil, queue: nil) { note in
+            if let action = note.userInfo?["action"] as? String { heard.append(action) }
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        _ = try await ScanReceiptIntent().perform()
+        _ = try await AddTransactionIntent().perform()
+        #expect(heard == ["scan", "add"])
+        #expect(AddTransactionIntent.openAppWhenRun && ScanReceiptIntent.openAppWhenRun)
+
+        // …and the app opens the right screen.
         let f = Fixture()
         let model = AppModel(context: f.context)
-        _ = try await ScanReceiptIntent().perform()
-        model.handleControlAction() // in case the notification is delivered later
+        model.handleControlAction(.scan)
         #expect(model.showsQuickAdd && model.startsWithScan)
-        #expect(PendingControlAction.take() == nil) // taken
         model.showsQuickAdd = false
         model.startsWithScan = false
-        _ = try await AddTransactionIntent().perform()
-        model.handleControlAction()
+        model.handleControlAction(.add)
         #expect(model.showsQuickAdd && !model.startsWithScan)
         // A request left while Tide was closed is picked up when it becomes active.
         model.showsQuickAdd = false
         UserDefaults.standard.set("scan", forKey: PendingControlAction.key)
         model.handleControlAction()
         #expect(model.showsQuickAdd && model.startsWithScan)
-        #expect(AddTransactionIntent.openAppWhenRun)
     }
 
     @Test func removingAPhotoBringsBackTheAutomaticLogo() throws {
