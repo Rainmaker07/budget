@@ -29,7 +29,8 @@ enum StarterCategories {
                 ("Insurance", "shield.fill"), ("Maintenance", "wrench.and.screwdriver.fill"),
             ]),
             Group(name: "Food", icon: "fork.knife", color: "orange", children: [
-                ("Groceries", "cart.fill"), ("Restaurants", "fork.knife"), ("Coffee & snacks", "cup.and.saucer.fill"),
+                ("Groceries", "cart.fill"), ("Restaurants", "fork.knife"), ("Food delivery", "tide.delivery"),
+                ("Coffee & snacks", "cup.and.saucer.fill"),
             ]),
             Group(name: "Transport", icon: "car.fill", color: "blue", children: [
                 ("Fuel & charging", "fuelpump.fill"), ("Public transport", "tram.fill"),
@@ -127,6 +128,7 @@ extension StarterCategories {
             subscriptions.icon = "tide.subscriptions"
         }
         let additions: [(group: String, name: String, icon: String)] = [
+            ("Food", "Food delivery", "tide.delivery"),
             ("Transport", "Taxi & Uber", "tide.taxi"), ("Shopping", "Stationery", "tide.stationery"),
             ("Shopping", "Pet supplies", "tide.pets"), ("Personal", "Toiletries", "tide.toiletries"),
             ("Personal", "Donations", "tide.donations"), ("Other", "Official fees", "tide.official"),

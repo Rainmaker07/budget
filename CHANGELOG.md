@@ -24,10 +24,11 @@ version is shown in the app (Settings → About, and at the bottom of Home).
   The total, date, shop and currency are filled in, the shop is matched to your
   places (so the category comes along), and the photo is kept with the
   transaction (view or delete it from the transaction page).
-- **Tide's own category symbols**: taxi, toiletries, stationery, pet supplies,
+- **Tide's own category symbols**: food delivery, taxi, toiletries, stationery, pet supplies,
   donations, official fees, subscriptions, cloud storage, video player, AI
   assistant, video and puzzles, at the top of the icon picker.
-- **New categories** (added to your list once, nothing renamed): Toiletries and
+- **New categories** (added to your list once, nothing renamed): Food delivery
+  (Food), Toiletries and
   Donations (Personal), Stationery and Pet supplies (Shopping), Official fees
   (Other: passports, residence permits…), Taxi & Uber (Transport; an existing
   "Uber" or "Taxi" category gets the taxi symbol instead).

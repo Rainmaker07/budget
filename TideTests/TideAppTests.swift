@@ -1809,21 +1809,23 @@ struct Version050Tests {
         let f = Fixture()
         // New households get the new categories with Tide's symbols.
         let names = Set(f.household.categoryList.map(\.displayName))
-        for name in ["Taxi & Uber", "Toiletries", "Stationery", "Pet supplies", "Donations", "Official fees"] {
+        for name in ["Food delivery", "Taxi & Uber", "Toiletries", "Stationery", "Pet supplies", "Donations", "Official fees"] {
             #expect(names.contains(name))
         }
+        #expect(f.category("Food delivery").icon == "tide.delivery")
         #expect(f.category("Subscriptions").icon == "tide.subscriptions")
         #expect(f.category("Toiletries").parent?.displayName == "Personal")
         #expect(CategoryStore.iconChoices.prefix(CategorySymbols.all.count).allSatisfy(CategorySymbols.isCustom))
         #expect(CategorySymbols.assetName("tide.taxi") == "Symbol-taxi")
         #expect(UIImage(named: "Symbol-taxi") != nil)
         #expect(UIImage(named: "Symbol-puzzles") != nil)
+        #expect(UIImage(named: "Symbol-delivery") != nil)
     }
 
     @Test func existingHouseholdsGetNewCategoriesOnce() throws {
         let f = Fixture()
         // Like a household from before 0.5.0: no new categories, a custom "Uber".
-        for name in ["Taxi & Uber", "Toiletries", "Stationery", "Pet supplies", "Donations", "Official fees"] {
+        for name in ["Food delivery", "Taxi & Uber", "Toiletries", "Stationery", "Pet supplies", "Donations", "Official fees"] {
             f.context.delete(f.category(name))
         }
         let transport = f.category("Public transport").parent!
@@ -1838,6 +1840,7 @@ struct Version050Tests {
         #expect(!names.contains("Taxi & Uber")) // Uber already covers it
         #expect(names.filter { $0 == "Toiletries" }.count == 1)
         #expect(names.contains("Official fees"))
+        #expect(names.contains("Food delivery"))
         #expect(f.category("Subscriptions").icon == "tide.subscriptions")
         let count = f.household.categoryList.count
         StarterCategories.addNew050(f.household, context: f.context)
