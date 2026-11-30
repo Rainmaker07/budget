@@ -1213,3 +1213,92 @@ import Testing
         #expect(SubscriptionDetector.suggestions(music, now: day(6), calendar: calendar).count == 1)
     }
 }
+
+@Suite struct AppLockTimingTests {
+    @Test func locksAfterTheChosenTime() {
+        let left = Date(timeIntervalSince1970: 1_000_000)
+        #expect(!AppLockTiming.shouldLock(enabled: false, leftAt: nil, after: 60))
+        #expect(AppLockTiming.shouldLock(enabled: true, leftAt: nil, after: 60))
+        #expect(!AppLockTiming.shouldLock(enabled: true, leftAt: left, now: left.addingTimeInterval(30), after: 60))
+        #expect(AppLockTiming.shouldLock(enabled: true, leftAt: left, now: left.addingTimeInterval(61), after: 60))
+        #expect(AppLockTiming.shouldLock(enabled: true, leftAt: left, now: left.addingTimeInterval(1), after: 0))
+        #expect(AppLockTiming.title(60) == "After 1 minute")
+        #expect(AppLockTiming.title(300) == "After 5 minutes")
+    }
+}
+
+@Suite struct MonthlyResultsTests {
+    var calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }()
+    func day(_ m: Int, _ d: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: m, day: d, hour: 12))! }
+
+    @Test func depositsAreNotProfitDividendsAre() throws {
+        // Jan: deposit 1000, buy 10 at 100. Feb: price 110. Mar: dividend 5, price 105, deposit 200 kept as cash.
+        let holding = PortfolioTimeline.Holding(trades: [(day(1, 10), 10, 100)],
+                                                closes: [(day(1, 31), 100), (day(2, 28), 110), (day(3, 31), 105)])
+        let timeline = PortfolioTimeline(holdings: [holding], events: [
+            .init(date: day(1, 5), cash: 1000, putIn: 1000), .init(date: day(1, 10), cash: -1000),
+            .init(date: day(3, 15), cash: 5), .init(date: day(3, 20), cash: 200, putIn: 200),
+        ], startingCash: 0, startingPutIn: 0)
+        let first = MonthKey(year: 2026, month: 1)
+        let dates = MonthlyResults.boundaries(first: first, last: MonthKey(year: 2026, month: 3), now: day(12, 1), calendar: calendar)
+        #expect(dates.count == 4)
+        let months = MonthlyResults.months(timeline.points(at: dates), first: first)
+        #expect(months.map(\.profit) == [0, 100, -45])
+        #expect(months[1].rate == 0.1)
+        #expect(months[2].putIn == 200)
+        let years = MonthlyResults.years(months)
+        #expect(years.first?.profit == 55)
+        #expect(years.first?.months.first?.month == MonthKey(year: 2026, month: 3))
+
+        let combined = MonthlyResults.combine([months, months])
+        #expect(combined.map(\.profit) == [0, 200, -90])
+
+        let perHolding = timeline.holdingProfits(from: dates[1], to: dates[2])
+        #expect(perHolding == [100])
+        #expect(timeline.holdingProfits(from: dates[0], to: dates[1]) == [0]) // bought at the close price
+    }
+}
+
+@Suite struct ReceiptParserTests {
+    var calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Berlin")!
+        return calendar
+    }()
+
+    @Test func germanSupermarketReceipt() {
+        let lines = ["REWE", "Rewe Markt GmbH", "Hauptstr. 12, 10115 Berlin", "Tel. 030 1234567",
+                     "BANANEN 1,49 B", "MILCH 3,5% 1,19 B", "BROT 2,99 B", "Zwischensumme 5,67",
+                     "SUMME EUR 5,67", "Geg. EC-Karte EUR 5,67", "MwSt 7% 0,37", "28.11.2026 18:42 Bon-Nr. 4711"]
+        let details = ReceiptParser.parse(lines, calendar: calendar)
+        #expect(details.total == Decimal(string: "5.67"))
+        #expect(details.currency == .eur)
+        #expect(details.merchant == "REWE")
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: details.date!)
+        #expect(parts.year == 2026 && parts.month == 11 && parts.day == 28 && parts.hour == 18 && parts.minute == 42)
+    }
+
+    @Test func englishReceiptWithTotalOnNextLine() {
+        let lines = ["Welcome!", "Blue Bottle Coffee", "Receipt #1234", "Latte 4.50", "Croissant 3.25", "Subtotal 7.75",
+                     "Tax 0.62", "Total", "$8.37", "2026-03-14"]
+        let details = ReceiptParser.parse(lines, calendar: calendar)
+        #expect(details.total == Decimal(string: "8.37"))
+        #expect(details.currency == .usd)
+        #expect(details.merchant == "Blue Bottle Coffee")
+        #expect(calendar.component(.day, from: details.date!) == 14)
+    }
+
+    @Test func amountsAndFallbacks() {
+        #expect(ReceiptParser.amounts(in: "Gesamt 1.234,56 EUR") == [Decimal(string: "1234.56")!])
+        #expect(ReceiptParser.amounts(in: "TOTAL 1,234.56") == [Decimal(string: "1234.56")!])
+        #expect(ReceiptParser.amounts(in: "2 x 0,99 1,98") == [Decimal(string: "0.99")!, Decimal(string: "1.98")!])
+        #expect(ReceiptParser.amounts(in: "Kasse 3 Bon 4711").isEmpty)
+        // No total keyword: the largest amount.
+        #expect(ReceiptParser.parse(["Kiosk", "Zeitung 3,50", "Kaffee 2,20"], calendar: calendar).total == Decimal(string: "3.5"))
+        #expect(ReceiptParser.parse(["12.03.26 Kiosk"], calendar: calendar).date.map { calendar.component(.year, from: $0) } == 2026)
+    }
+}

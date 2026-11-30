@@ -23,6 +23,8 @@ final class AppModel {
     var selectedTab: AppTab = LaunchOptions.initialTab
     /// The Quick Add sheet is open.
     var showsQuickAdd = false
+    /// Quick Add opens with the receipt scanner (Control Center → Scan receipt).
+    var startsWithScan = false
     /// A one-time message after an update (e.g. dates corrected).
     var notice: String?
 
@@ -40,6 +42,7 @@ final class AppModel {
         PlaceStore.backfill(household, context: context)
         RecurringStore.postDue(in: household, context: context)
         PointsStore.upgrade(household, context: context)
+        StarterCategories.addNew050(household, context: context)
         var notice: String?
         if !LaunchOptions.isDemo, !UserDefaults.standard.bool(forKey: "fix.revolutStartedDates") {
             UserDefaults.standard.set(true, forKey: "fix.revolutStartedDates")
@@ -125,6 +128,21 @@ final class AppModel {
                 guard let self, self.refreshPending else { return }
                 self.refresh()
             }
+        }
+    }
+
+    /// tide://add opens Quick Add, tide://scan the receipt scanner
+    /// (Control Center buttons).
+    func open(_ url: URL) {
+        guard url.scheme == "tide" else { return }
+        switch url.host() {
+        case "add":
+            showsQuickAdd = true
+        case "scan":
+            startsWithScan = true
+            showsQuickAdd = true
+        default:
+            break
         }
     }
 

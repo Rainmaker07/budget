@@ -7,7 +7,7 @@
   changing code only after they say **run**.
 - **Every release bumps the version** in all of these, together:
   - `MARKETING_VERSION` (and `CURRENT_PROJECT_VERSION`, the build number) in
-    `Tide.xcodeproj/project.pbxproj` — app and test targets
+    `Tide.xcodeproj/project.pbxproj` — app, test and TideControls targets
   - `CHANGELOG.md` (new section at the top)
   - the version line in `README.md`
   - `docs/PLAN.md` roadmap status
@@ -28,13 +28,15 @@
   one so `StoreMigrator` can upgrade existing stores. Follow the CloudKit
   rules noted there (optional attributes or defaults, optional inverse
   relationships, no unique constraints).
-- Xcode uses folder-synced groups: new files under `Tide/` or `TideTests/`
-  are picked up without editing the project file.
+- Xcode uses folder-synced groups: new files under `Tide/`, `TideTests/` or
+  `TideControls/` (the Control Center extension) are picked up without editing
+  the project file. Info.plist additions live in `Config/`.
 - CI (`.github/workflows/ios.yml`) runs on GitHub macOS runners: TideKit
   tests, app build + tests, simulator screenshots (published to the
   `ci-screenshots` branch), and release tags. If the runner lacks Xcode 27
   it tests against the newest SDK it has.
 - Launch arguments for demos/screenshots: `-demo YES`, `-tab`, `-quickadd YES`,
   `-mode everyDollar`, `-activity places`, `-detail YES`, `-sheet settings|categories`,
-  `-scrollBottom YES`, `-portfolio YES`; tabs: `home|activity|plan|wealth|reports`
+  `-scrollBottom YES`, `-portfolio YES`, `-subscriptions YES`, `-monthly YES`,
+  `-icons YES` (with `-sheet settings`); tabs: `home|activity|plan|wealth|reports`
   (`-tab plan` for the Plan tab).

@@ -144,12 +144,11 @@ Merge, add, edit, split and hide trips, earlier bookings (flights, hotels),
 account, person and place, Recalculate; Subscriptions in Plan (found in
 charges, places like Apple separated, renewal and end dates, reminders).
 
-### v0.5 — Apple extras
-Widgets (may need a paid developer account for the shared data container;
-checked before starting), Live Activity, Control Center, Siri / Shortcuts,
-Face ID lock, extra app icons to choose from, possible new app name (to be
-decided), month-by-month breakdown of investment profit/loss (all
-investments together).
+### ✅ v0.5 — Apple extras
+Control Center buttons (Add transaction, Scan receipt), Face ID lock, seven
+extra app icons, month-by-month investment profit/loss, receipt scanning
+(on-device text recognition, photo kept with the transaction), Tide's own
+category symbols and new starter categories.
 
 ### v0.6 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your devices with end-to-end encrypted sensitive fields
@@ -163,6 +162,10 @@ windows, sortable tables, big charts, keyboard shortcuts, menu bar quick add,
 CSV import, printing.
 
 ### Later
+- Widgets, Live Activity, Siri / Shortcuts (moved from v0.5; widgets may need
+  a paid developer account for the shared data container)
+- Possible new app name (to be decided)
+- Receipt line items suggesting a split by category
 - Nearby place suggestions from your location (Apple Maps)
 - Bank import via an EU open banking provider (small backend)
 - Receipt scanning

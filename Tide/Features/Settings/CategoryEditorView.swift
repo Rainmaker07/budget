@@ -61,7 +61,7 @@ struct CategoryEditorView: View {
                     Section {
                         Picker("Belongs to", selection: $parent) {
                             ForEach(model.household.topCategories(kind, includeHidden: true), id: \.objectID) { top in
-                                Label(top.displayName, systemImage: top.symbol).tag(Optional(top))
+                                Label(top.displayName, symbol: top.symbol).tag(Optional(top))
                             }
                         }
                     } footer: {

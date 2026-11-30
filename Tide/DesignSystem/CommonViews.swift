@@ -255,7 +255,7 @@ struct PopoverPicker<Label: View>: View {
                             } label: {
                                 HStack(spacing: 12) {
                                     if let symbol = option.systemImage {
-                                        Image(systemName: symbol)
+                                        Image(symbol: symbol)
                                             .foregroundStyle(option.color ?? TidePalette.accent(for: .calm))
                                             .frame(width: 24)
                                     }

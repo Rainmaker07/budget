@@ -33,25 +33,27 @@ enum StarterCategories {
             ]),
             Group(name: "Transport", icon: "car.fill", color: "blue", children: [
                 ("Fuel & charging", "fuelpump.fill"), ("Public transport", "tram.fill"),
-                ("Car costs", "car.fill"), ("Parking", "parkingsign"),
+                ("Car costs", "car.fill"), ("Parking", "parkingsign"), ("Taxi & Uber", "tide.taxi"),
             ]),
             Group(name: "Health", icon: "heart.fill", color: "red", children: [
                 ("Pharmacy", "pills.fill"), ("Doctor", "stethoscope"), ("Fitness", "figure.run"),
             ]),
             Group(name: "Shopping", icon: "bag.fill", color: "pink", children: [
                 ("Clothes", "tshirt.fill"), ("Electronics", "iphone"), ("Household", "sofa.fill"),
+                ("Stationery", "tide.stationery"), ("Pet supplies", "tide.pets"),
             ]),
             Group(name: "Fun", icon: "party.popper.fill", color: "purple", children: [
-                ("Going out", "music.note"), ("Hobbies", "paintpalette.fill"), ("Subscriptions", "play.rectangle.fill"),
+                ("Going out", "music.note"), ("Hobbies", "paintpalette.fill"), ("Subscriptions", "tide.subscriptions"),
             ]),
             Group(name: "Travel", icon: "airplane", color: "cyan", children: [
                 ("Flights & trains", "airplane"), ("Stays", "bed.double.fill"), ("Holiday spending", "sun.max.fill"),
             ]),
             Group(name: "Personal", icon: "person.fill", color: "yellow", children: [
-                ("Personal care", "scissors"), ("Gifts given", "gift.fill"), ("Education", "book.fill"),
+                ("Personal care", "scissors"), ("Toiletries", "tide.toiletries"), ("Gifts given", "gift.fill"),
+                ("Donations", "tide.donations"), ("Education", "book.fill"),
             ]),
             Group(name: "Other", icon: "ellipsis.circle.fill", color: "gray", children: [
-                ("Fees & charges", "doc.text.fill"), ("Miscellaneous", "questionmark.circle.fill"),
+                ("Fees & charges", "doc.text.fill"), ("Official fees", "tide.official"), ("Miscellaneous", "questionmark.circle.fill"),
             ]),
         ],
         .savings: [
@@ -103,6 +105,43 @@ enum StarterCategories {
             }
         }
         return byName
+    }
+}
+
+extension StarterCategories {
+    /// 0.5.0: adds the new starter categories to existing households (only
+    /// ones that don't exist yet; nothing is renamed), gives "Uber"/"Taxi"
+    /// the taxi symbol and Subscriptions its new symbol. Runs once.
+    @MainActor
+    static func addNew050(_ household: Household, context: NSManagedObjectContext) {
+        let key = "fix.categories050"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        let all = household.categoryList
+        func existing(_ name: String) -> BudgetCategory? {
+            all.first { PlaceName.key($0.displayName) == PlaceName.key(name) }
+        }
+        let taxi = all.first { ["uber", "taxi", "taxis", "taxi & uber", "taxis & ubers"].contains(PlaceName.key($0.displayName)) }
+        if let taxi, taxi.icon == nil || taxi.icon == "car.fill" || taxi.icon == "car.side.fill" { taxi.icon = "tide.taxi" }
+        if let subscriptions = existing("Subscriptions"), subscriptions.icon == "play.rectangle.fill" {
+            subscriptions.icon = "tide.subscriptions"
+        }
+        let additions: [(group: String, name: String, icon: String)] = [
+            ("Transport", "Taxi & Uber", "tide.taxi"), ("Shopping", "Stationery", "tide.stationery"),
+            ("Shopping", "Pet supplies", "tide.pets"), ("Personal", "Toiletries", "tide.toiletries"),
+            ("Personal", "Donations", "tide.donations"), ("Other", "Official fees", "tide.official"),
+        ]
+        let tops = household.topCategories(.expense, includeHidden: true)
+        for item in additions {
+            if item.name == "Taxi & Uber", taxi != nil { continue }
+            guard existing(item.name) == nil else { continue }
+            let parent = tops.first { PlaceName.key($0.displayName) == PlaceName.key(item.group) }
+                ?? tops.first { PlaceName.key($0.displayName) == "other" }
+            guard let parent else { continue }
+            CategoryStore.create(name: item.name, kind: .expense, icon: item.icon, colorName: parent.colorName ?? "gray",
+                                 parent: parent, household: household, context: context)
+        }
+        if context.hasChanges { try? context.save() }
     }
 }
 

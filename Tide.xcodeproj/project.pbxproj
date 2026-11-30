@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		7D10000000000000000000A1 /* TideKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7D10000000000000000000C1 /* TideKit */; };
+		7D10000000000000000000A2 /* TideControls.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7D1000000000000000000013 /* TideControls.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -18,11 +19,33 @@
 			remoteGlobalIDString = 7D1000000000000000000041;
 			remoteInfo = Tide;
 		};
+		7D1000000000000000000084 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7D1000000000000000000002 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7D1000000000000000000043;
+			remoteInfo = TideControls;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		7D1000000000000000000037 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				7D10000000000000000000A2 /* TideControls.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		7D1000000000000000000012 /* TideTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TideTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		7D1000000000000000000011 /* Tide.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Tide.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7D1000000000000000000013 /* TideControls.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TideControls.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -34,6 +57,11 @@
 		7D1000000000000000000022 /* TideTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = TideTests;
+			sourceTree = "<group>";
+		};
+		7D1000000000000000000023 /* TideControls */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = TideControls;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -54,6 +82,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7D1000000000000000000039 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -62,6 +97,7 @@
 			children = (
 				7D1000000000000000000021 /* Tide */,
 				7D1000000000000000000022 /* TideTests */,
+				7D1000000000000000000023 /* TideControls */,
 				7D1000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -71,6 +107,7 @@
 			children = (
 				7D1000000000000000000011 /* Tide.app */,
 				7D1000000000000000000012 /* TideTests.xctest */,
+				7D1000000000000000000013 /* TideControls.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -85,10 +122,12 @@
 				7D1000000000000000000032 /* Sources */,
 				7D1000000000000000000031 /* Frameworks */,
 				7D1000000000000000000033 /* Resources */,
+				7D1000000000000000000037 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				7D1000000000000000000083 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				7D1000000000000000000021 /* Tide */,
@@ -124,6 +163,28 @@
 			productReference = 7D1000000000000000000012 /* TideTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		7D1000000000000000000043 /* TideControls */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7D1000000000000000000063 /* Build configuration list for PBXNativeTarget "TideControls" */;
+			buildPhases = (
+				7D1000000000000000000038 /* Sources */,
+				7D1000000000000000000039 /* Frameworks */,
+				7D100000000000000000003A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				7D1000000000000000000023 /* TideControls */,
+			);
+			name = TideControls;
+			packageProductDependencies = (
+			);
+			productName = TideControls;
+			productReference = 7D1000000000000000000013 /* TideControls.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -140,6 +201,9 @@
 					7D1000000000000000000042 = {
 						CreatedOnToolsVersion = 27.0;
 						TestTargetID = 7D1000000000000000000041;
+					};
+					7D1000000000000000000043 = {
+						CreatedOnToolsVersion = 27.0;
 					};
 				};
 			};
@@ -162,6 +226,7 @@
 			targets = (
 				7D1000000000000000000041 /* Tide */,
 				7D1000000000000000000042 /* TideTests */,
+				7D1000000000000000000043 /* TideControls */,
 			);
 		};
 /* End PBXProject section */
@@ -175,6 +240,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		7D1000000000000000000036 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7D100000000000000000003A /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -198,6 +270,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7D1000000000000000000038 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -205,6 +284,11 @@
 			isa = PBXTargetDependency;
 			target = 7D1000000000000000000041 /* Tide */;
 			targetProxy = 7D1000000000000000000081 /* PBXContainerItemProxy */;
+		};
+		7D1000000000000000000083 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 7D1000000000000000000043 /* TideControls */;
+			targetProxy = 7D1000000000000000000084 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -261,13 +345,17 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Tide-Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Tide;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Tide uses the camera to scan receipts. The photo stays on your iPhone.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Tide uses Face ID to unlock your budget.";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.finance";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -279,7 +367,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.4.9;
+				MARKETING_VERSION = 0.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.tide.Tide;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -292,13 +380,17 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Tide-Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Tide;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Tide uses the camera to scan receipts. The photo stays on your iPhone.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Tide uses Face ID to unlock your budget.";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.finance";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -310,7 +402,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.4.9;
+				MARKETING_VERSION = 0.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.tide.Tide;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -324,10 +416,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 0.4.9;
+				MARKETING_VERSION = 0.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.tide.TideTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -342,16 +434,66 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 0.4.9;
+				MARKETING_VERSION = 0.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.tide.TideTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Tide.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Tide";
+			};
+			name = Release;
+		};
+		7D1000000000000000000056 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 16;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/TideControls-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Tide;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.5.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.tide.Tide.Controls;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		7D1000000000000000000057 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 16;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/TideControls-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Tide;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.5.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.tide.Tide.Controls;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -381,6 +523,15 @@
 			buildConfigurations = (
 				7D1000000000000000000054 /* Debug */,
 				7D1000000000000000000055 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7D1000000000000000000063 /* Build configuration list for PBXNativeTarget "TideControls" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7D1000000000000000000056 /* Debug */,
+				7D1000000000000000000057 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

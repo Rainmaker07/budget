@@ -20,6 +20,15 @@ struct PortfolioSection: View {
         VStack(alignment: .leading, spacing: 16) {
             InvestmentChartCard(account: account)
 
+            NavigationLink {
+                MonthlyResultsView()
+            } label: {
+                Label("Month by month (all investments)", systemImage: "chart.bar.xaxis")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glass)
+
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .top) {

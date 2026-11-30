@@ -287,10 +287,10 @@ struct ComparisonDetailView: View {
                     Menu {
                         Button("All spending") { category = nil }
                         ForEach(model.household.topCategories(.expense), id: \.objectID) { top in
-                            Button(top.displayName, systemImage: top.symbol) { category = top }
+                            Button { category = top } label: { Label(top.displayName, symbol: top.symbol) }
                         }
                     } label: {
-                        Label(category?.displayName ?? "All spending", systemImage: category?.symbol ?? "cart.fill")
+                        Label(category?.displayName ?? "All spending", symbol: category?.symbol ?? "cart.fill")
                             .font(.subheadline.weight(.semibold))
                     }
                     .buttonStyle(.glass)

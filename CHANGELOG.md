@@ -3,6 +3,41 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.5.0 — Apple extras
+
+### New
+- **Control Center buttons**: "Add transaction" opens Quick Add and "Scan
+  receipt" opens the scanner. Add them in Control Center, on the Lock Screen or
+  on the Action button.
+- **Face ID lock** (Settings → Privacy): Tide asks for Face ID (or your
+  passcode) when it opens and after being away, by default for more than
+  1 minute. Balances are hidden in the app switcher.
+- **Seven extra app icons** (Settings → App icon): Midnight, Sunset, Mint, Mono
+  and Gold with the glass sun and waves, plus Drop and Ripple. Each has a dark
+  and a tinted version.
+- **Investments month by month** (Wealth): profit and loss per month for all
+  investments together, as a bar chart in € or %, by year, with the best and
+  worst month, and per month which holdings gained or lost most. Money put in
+  or taken out doesn't count; dividends and interest do.
+- **Receipt scanning** (Quick Add → scan button, or Control Center): the
+  document camera or a photo, text read on the iPhone (nothing is uploaded).
+  The total, date, shop and currency are filled in, the shop is matched to your
+  places (so the category comes along), and the photo is kept with the
+  transaction (view or delete it from the transaction page).
+- **Tide's own category symbols**: taxi, toiletries, stationery, pet supplies,
+  donations, official fees, subscriptions, cloud storage, video player, AI
+  assistant, video and puzzles, at the top of the icon picker.
+- **New categories** (added to your list once, nothing renamed): Toiletries and
+  Donations (Personal), Stationery and Pet supplies (Shopping), Official fees
+  (Other: passports, residence permits…), Taxi & Uber (Transport; an existing
+  "Uber" or "Taxi" category gets the taxi symbol instead).
+
+### Under the hood
+- Database v12 (receipt photos), upgraded automatically.
+- A Control Center extension (opens Tide with tide://add and tide://scan).
+- New tests: receipt reading (German and English), lock timing, monthly
+  results, new categories, icons, links, migration v11 → v12.
+
 ## 0.4.9 — Trips, RevPoints rates & subscriptions
 
 ### New

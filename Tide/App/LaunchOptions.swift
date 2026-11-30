@@ -34,6 +34,12 @@ enum LaunchOptions {
     /// `-trip YES` opens the most recent trip in Reports → Trips.
     static var opensTrip: Bool { defaults.bool(forKey: "trip") }
 
+    /// `-monthly YES` opens Wealth → investments month by month.
+    static var opensMonthly: Bool { defaults.bool(forKey: "monthly") }
+
+    /// `-icons YES` opens Settings → App icon (with `-sheet settings`).
+    static var opensIcons: Bool { defaults.bool(forKey: "icons") }
+
     /// `-subscriptions YES` opens Plan → Subscriptions.
     static var opensSubscriptions: Bool { defaults.bool(forKey: "subscriptions") }
 

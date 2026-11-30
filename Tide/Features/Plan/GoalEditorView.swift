@@ -100,7 +100,7 @@ struct GoalEditorView: View {
                     Picker(kind == .payOff ? "Payments to" : "Money moved to", selection: $category) {
                         Text("Not linked").tag(BudgetCategory?.none)
                         ForEach(model.household.pickableCategories(kind.categoryKinds), id: \.objectID) { option in
-                            Label(option.path, systemImage: option.symbol).tag(Optional(option))
+                            Label(option.path, symbol: option.symbol).tag(Optional(option))
                         }
                     }
                 } footer: {

@@ -135,7 +135,7 @@ struct PlaceDetailView: View {
                         .font(.title.weight(.bold))
                         .multilineTextAlignment(.center)
                     if let category = PlaceStore.mostUsedCategory(for: place) {
-                        Label(category.path, systemImage: category.symbol)
+                        Label(category.path, symbol: category.symbol)
                             .font(.subheadline)
                             .foregroundStyle(TidePalette.secondaryText)
                     }

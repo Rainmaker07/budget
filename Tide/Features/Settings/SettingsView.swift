@@ -16,7 +16,10 @@ struct SettingsView: View {
     @AppStorage("settings.points.suggest") private var suggestsPoints = false
     @AppStorage("settings.points.eurosPerPoint") private var eurosPerPointText = "10"
     @AppStorage("settings.subscriptions.remind") private var remindsSubscriptions = true
+    @AppStorage("settings.lock.enabled") private var lockEnabled = false
+    @AppStorage("settings.lock.after") private var lockAfter = 60
     @State private var recalculation: PointsStore.Recalculation?
+    @State private var opensIcons = LaunchOptions.opensIcons
 
     var body: some View {
         @Bindable var model = model
@@ -135,8 +138,35 @@ struct SettingsView: View {
                     } label: {
                         Label("Storage", systemImage: "internaldrive")
                     }
+                    NavigationLink {
+                        AppIconView()
+                    } label: {
+                        Label("App icon", systemImage: "app.badge")
+                    }
                 } footer: {
                     Text("Your data is encrypted on this iPhone whenever it's locked.")
+                }
+
+                Section {
+                    Toggle("Lock with \(AppLock.biometryName)", isOn: Binding(get: { lockEnabled }, set: { on in
+                        if on {
+                            Task { if await AppLock.enable() { lockEnabled = true } }
+                        } else {
+                            lockEnabled = false
+                        }
+                    }))
+                    .disabled(!AppLock.isAvailable && !lockEnabled)
+                    if lockEnabled {
+                        Picker("Lock again", selection: $lockAfter) {
+                            ForEach(AppLockTiming.choices, id: \.self) { Text(AppLockTiming.title($0)).tag($0) }
+                        }
+                    }
+                } header: {
+                    Text("Privacy")
+                } footer: {
+                    Text(lockEnabled
+                         ? "Tide asks for \(AppLock.biometryName) when it opens and after being away. Your passcode works too. Balances are hidden in the app switcher."
+                         : "Ask for \(AppLock.biometryName) when Tide opens.")
                 }
 
                 Section("About") {
@@ -167,6 +197,7 @@ struct SettingsView: View {
                          : "Total: \(RevPoints.format(recalculation.before)) → \(RevPoints.format(recalculation.after)) points. Points you typed in stay as they are.")
                 }
             }
+            .navigationDestination(isPresented: $opensIcons) { AppIconView() }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

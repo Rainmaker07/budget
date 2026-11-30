@@ -329,6 +329,8 @@ final class LedgerEntry: TideObject {
     /// A trip it was added to by hand (e.g. a flight booked earlier).
     @NSManaged var trip: Trip?
     @NSManaged var subscription: Subscription?
+    /// A scanned receipt (JPEG), kept with the transaction.
+    @NSManaged var receiptData: Data?
 
     var points: Decimal {
         get { pointsEarned?.decimalValue ?? 0 }

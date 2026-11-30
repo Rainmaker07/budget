@@ -22,6 +22,7 @@ struct EntryDetailView: View {
     @State private var offeringPoints = false
     @State private var tripName: String?
     @State private var assigningTrip = false
+    @State private var showsReceipt = false
 
     var body: some View {
         let currency = model.currency
@@ -65,6 +66,14 @@ struct EntryDetailView: View {
         }
         .sheet(isPresented: $assigningTrip) {
             TripAssignSheet(entry: entry)
+        }
+        .fullScreenCover(isPresented: $showsReceipt) {
+            if let data = entry.receiptData {
+                ReceiptPhotoView(data: data) {
+                    entry.receiptData = nil
+                    try? context.save()
+                }
+            }
         }
         .task(id: model.dataVersion) {
             guard entry.kind == .expense else { return }
@@ -327,6 +336,21 @@ struct EntryDetailView: View {
                             Spacer()
                             Text(entry.points == 0 ? "Add" : RevPoints.format(entry.points))
                                 .foregroundStyle(entry.points == 0 ? TidePalette.accent(for: .calm) : Color.primary)
+                            changeIndicator
+                        }
+                        .padding(12)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+                if entry.receiptData != nil {
+                    divider
+                    Button { showsReceipt = true } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "doc.text.fill").foregroundStyle(TidePalette.secondaryText).frame(width: 28)
+                            Text("Receipt").foregroundStyle(TidePalette.secondaryText)
+                            Spacer()
+                            Text("View")
                             changeIndicator
                         }
                         .padding(12)

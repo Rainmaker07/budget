@@ -30,8 +30,9 @@ import CoreData
 /// - v11 (0.4.9): saved trips (merged, added, edited, hidden) with bookings,
 ///   RevPoints with decimals and rates per account, person and place,
 ///   subscriptions with the charges that belong to them
+/// - v12 (0.5.0): receipt photos on transactions
 enum TideModel {
-    static let currentVersion = 11
+    static let currentVersion = 12
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -373,6 +374,10 @@ enum TideModel {
                 relate(place, "subscriptions", .toMany, .nullifyDeleteRule, subscription, "place", .toOne, .nullifyDeleteRule)
             }
             entities += [trip, rate, subscription]
+        }
+
+        if version >= 12 {
+            entry.properties += [AttributeSpec.binary("receiptData")].map(makeAttribute)
         }
 
         let model = NSManagedObjectModel()

@@ -137,8 +137,7 @@ struct PlaceLogo: View {
                     .background(logo.color.gradient)
             }
         } else {
-            Image(systemName: fallbackSymbol)
-                .font(.system(size: size * 0.42, weight: .semibold))
+            SymbolImage(name: fallbackSymbol, size: size * 0.42)
                 .foregroundStyle(fallbackColor)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(fallbackColor.opacity(0.18))

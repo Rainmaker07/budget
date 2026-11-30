@@ -89,7 +89,7 @@ enum CategoryStore {
     }
 
     /// A curated set of SF Symbols for category and place icons.
-    static let iconChoices: [String] = [
+    static let iconChoices: [String] = CategorySymbols.all.map(\.id) + [
         "cart.fill", "basket.fill", "fork.knife", "cup.and.saucer.fill", "wineglass.fill", "birthday.cake.fill",
         "house.fill", "key.fill", "bolt.fill", "drop.fill", "flame.fill", "wifi",
         "phone.fill", "tv.fill", "shield.fill", "wrench.and.screwdriver.fill", "sofa.fill", "lightbulb.fill",

@@ -69,6 +69,9 @@ struct EntryEditorView: View {
     @State private var editingPoints = false
     @State private var pointsText = ""
     @State private var showsPad = false
+    @State private var scanning = false
+    /// A scanned receipt photo to keep with the transaction.
+    @State private var receiptData: Data?
     @State private var showsCategoryManager = false
     @State private var rankedPlaces: [Place] = []
     @State private var recentPlaces: [Place] = []
@@ -200,6 +203,12 @@ struct EntryEditorView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Scan receipt", systemImage: receiptData == nil ? "doc.text.viewfinder" : "doc.text.fill") { scanning = true }
+                }
+            }
+            .sheet(isPresented: $scanning) {
+                ReceiptScanSheet { scan in apply(scan) }
             }
         }
         .presentationDetents([.large])
@@ -477,6 +486,28 @@ struct EntryEditorView: View {
         }
     }
 
+    /// Fills in what was read from a receipt; everything stays editable.
+    private func apply(_ scan: ScannedReceipt) {
+        receiptData = scan.imageData ?? receiptData
+        let details = scan.details
+        if !mode.isEditing { kind = .expense }
+        if let scanned = details.currency, scanned != currency { currency = scanned }
+        if let total = details.total, total > 0 {
+            input = AmountInput(value: total, currency: currency, centsFirst: AppSettings.centsFirst)
+        }
+        if let scannedDate = details.date { date = scannedDate }
+        if let name = details.merchant {
+            let key = PlaceName.key(name)
+            let match = rankedPlaces.first { PlaceName.key($0.displayName) == key }
+                ?? rankedPlaces.first { let placeKey = PlaceName.key($0.displayName); return placeKey.count >= 3 && key.hasPrefix(placeKey) }
+            if let match {
+                select(match)
+            } else {
+                placeText = PlaceName.clean(name.capitalized)
+            }
+        }
+    }
+
     private func select(_ candidate: Place) {
         place = candidate
         placeText = candidate.displayName
@@ -661,7 +692,7 @@ struct EntryEditorView: View {
                                              isSelected: line.category == option) { line.category = option }
                             }) {
                                 HStack(spacing: 6) {
-                                    Image(systemName: line.category?.symbol ?? "questionmark.circle")
+                                    SymbolImage(name: line.category?.symbol ?? "questionmark.circle", size: 15)
                                         .foregroundStyle(line.category?.color ?? .secondary)
                                     Text(line.category?.displayName ?? "Category")
                                         .lineLimit(1)
@@ -831,6 +862,10 @@ struct EntryEditorView: View {
     private func prepare() {
         guard !prepared else { return }
         prepared = true
+        if model.startsWithScan {
+            model.startsWithScan = false
+            scanning = true
+        }
         if case .edit(let existing) = mode, existing.points != 0 { points = existing.points }
 
         rankedPlaces = PlaceStore.ranked(in: household, context: context)
@@ -923,6 +958,7 @@ struct EntryEditorView: View {
         entry.payee = resolvedPlace?.name
         let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
         entry.note = trimmedNote.isEmpty ? nil : trimmedNote
+        if let receiptData { entry.receiptData = receiptData }
         entry.toAccount = kind == .transfer ? (toAccount ?? linkedAccount(for: category)) : nil
         entry.countryCode = country
         if let points {
@@ -1014,7 +1050,7 @@ private struct CategoryChips: View {
             withAnimation(.snappy) { selection = category }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: category.symbol)
+                SymbolImage(name: category.symbol, size: 15)
                     .foregroundStyle(isSelected ? .white : category.color)
                 Text(category.displayName)
                     .foregroundStyle(isSelected ? .white : .primary)

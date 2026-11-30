@@ -31,6 +31,7 @@ struct WealthView: View {
     }
 
     @State private var editing: AccountEditorView.Target?
+    @State private var opensMonthly = LaunchOptions.opensMonthly
     @State private var checkingIn = false
     @State private var path = NavigationPath()
 
@@ -85,6 +86,26 @@ struct WealthView: View {
 
                     SavingsRateCard(rates: data.rates)
 
+                    if !MonthlyResultsStore.accounts(model.household).isEmpty {
+                        NavigationLink {
+                            MonthlyResultsView()
+                        } label: {
+                            HStack(spacing: 12) {
+                                IconBadge(systemName: "chart.bar.xaxis", color: TidePalette.income, size: 40)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Investments month by month").font(.headline)
+                                    Text("Profit and loss per month, all investments together").font(.caption).foregroundStyle(TidePalette.secondaryText)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                            }
+                            .padding(14)
+                            .contentShape(.rect(cornerRadius: 24))
+                            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
                     if !AccountStore.debts(model.household).isEmpty {
                         NavigationLink {
                             DebtPlannerView()
@@ -138,6 +159,7 @@ struct WealthView: View {
                     path.append(investments.objectID)
                 }
             }
+            .navigationDestination(isPresented: $opensMonthly) { MonthlyResultsView() }
             .sheet(isPresented: $checkingIn) {
                 CheckInView(month: AccountStore.checkInMonth() ?? MonthKey(date: .now).previous)
             }

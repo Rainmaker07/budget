@@ -392,6 +392,12 @@ public struct PortfolioTimeline: Sendable {
         public var value: Decimal
         public var putIn: Decimal
         public var profit: Decimal { value - putIn }
+
+        public init(date: Date, value: Decimal, putIn: Decimal) {
+            self.date = date
+            self.value = value
+            self.putIn = putIn
+        }
     }
 
     public var holdings: [Holding]

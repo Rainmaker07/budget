@@ -1801,3 +1801,148 @@ struct MigrationV10Tests {
         for store in storeCoordinator.persistentStores { try storeCoordinator.remove(store) }
     }
 }
+
+@Suite("0.5.0: symbols, icons, monthly results, receipts, links")
+@MainActor
+struct Version050Tests {
+    @Test func newCategoriesAndSymbols() throws {
+        let f = Fixture()
+        // New households get the new categories with Tide's symbols.
+        let names = Set(f.household.categoryList.map(\.displayName))
+        for name in ["Taxi & Uber", "Toiletries", "Stationery", "Pet supplies", "Donations", "Official fees"] {
+            #expect(names.contains(name))
+        }
+        #expect(f.category("Subscriptions").icon == "tide.subscriptions")
+        #expect(f.category("Toiletries").parent?.displayName == "Personal")
+        #expect(CategoryStore.iconChoices.prefix(CategorySymbols.all.count).allSatisfy(CategorySymbols.isCustom))
+        #expect(CategorySymbols.assetName("tide.taxi") == "Symbol-taxi")
+        #expect(UIImage(named: "Symbol-taxi") != nil)
+        #expect(UIImage(named: "Symbol-puzzles") != nil)
+    }
+
+    @Test func existingHouseholdsGetNewCategoriesOnce() throws {
+        let f = Fixture()
+        // Like a household from before 0.5.0: no new categories, a custom "Uber".
+        for name in ["Taxi & Uber", "Toiletries", "Stationery", "Pet supplies", "Donations", "Official fees"] {
+            f.context.delete(f.category(name))
+        }
+        let transport = f.category("Public transport").parent!
+        let uber = CategoryStore.create(name: "Uber", kind: .expense, icon: "car.fill", colorName: "blue", parent: transport,
+                                        household: f.household, context: f.context)
+        f.category("Subscriptions").icon = "play.rectangle.fill"
+        try f.context.save()
+        UserDefaults.standard.removeObject(forKey: "fix.categories050")
+        StarterCategories.addNew050(f.household, context: f.context)
+        let names = f.household.categoryList.map(\.displayName)
+        #expect(uber.icon == "tide.taxi")
+        #expect(!names.contains("Taxi & Uber")) // Uber already covers it
+        #expect(names.filter { $0 == "Toiletries" }.count == 1)
+        #expect(names.contains("Official fees"))
+        #expect(f.category("Subscriptions").icon == "tide.subscriptions")
+        let count = f.household.categoryList.count
+        StarterCategories.addNew050(f.household, context: f.context)
+        #expect(f.household.categoryList.count == count) // only once
+    }
+
+    @Test func appIconsExist() {
+        #expect(AppIconChoice.allCases.count == 8)
+        for choice in AppIconChoice.allCases {
+            #expect(UIImage(named: choice.preview) != nil)
+        }
+        #expect(AppIconChoice.standard.iconName == nil)
+        #expect(AppIconChoice.ripple.iconName == "AppIcon-Ripple")
+    }
+
+    @Test func monthlyResultsLeaveOutDeposits() throws {
+        let f = Fixture()
+        let calendar = Calendar.current
+        let thisMonth = MonthKey(date: .now)
+        let start = thisMonth.adding(months: -2).firstDay()
+        func day(_ monthOffset: Int, _ d: Int) -> Date {
+            calendar.date(byAdding: DateComponents(month: monthOffset, day: d - 1, hour: 12), to: start)!
+        }
+        let current = Account(context: f.context)
+        current.name = "Current"
+        current.household = f.household
+        let broker = Account(context: f.context)
+        broker.name = "Broker"
+        broker.kind = .investment
+        broker.household = f.household
+        let deposit = f.entry(1000, category: "ETF portfolio", kind: .transfer, date: day(0, 2))
+        deposit.account = current
+        deposit.toAccount = broker
+        let holding = Holding(context: f.context)
+        holding.name = "World ETF"
+        holding.account = broker
+        InvestmentStore.addTrade(.buy, quantity: 10, price: 100, fees: 0, date: day(0, 3), holding: holding, context: f.context)
+        for (offset, close) in [(0, 100), (1, 110)] {
+            let point = PricePoint(context: f.context)
+            point.dayID = day(offset, 20).formatted(.iso8601.year().month().day())
+            point.close = Decimal(close).number
+            point.holding = holding
+        }
+        try f.context.save()
+        let result = MonthlyResultsStore.result(f.household)
+        #expect(result.months.count == 3)
+        #expect(result.months[0].profit == 0) // the deposit isn't profit
+        #expect(result.months[1].profit == 100)
+        #expect(result.holdings[result.months[1].id]?.first?.name == "World ETF")
+        #expect(result.total == 100)
+    }
+
+    @Test func receiptPhotoIsKeptAndLinksOpenQuickAdd() throws {
+        let f = Fixture()
+        let entry = f.entry(12, category: "Groceries")
+        entry.receiptData = Data([1, 2, 3])
+        try f.context.save()
+        f.context.refresh(entry, mergeChanges: false)
+        #expect(entry.receiptData == Data([1, 2, 3]))
+
+        let model = AppModel(context: f.context)
+        model.open(URL(string: "tide://scan")!)
+        #expect(model.showsQuickAdd && model.startsWithScan)
+        model.showsQuickAdd = false
+        model.startsWithScan = false
+        model.open(URL(string: "tide://add")!)
+        #expect(model.showsQuickAdd && !model.startsWithScan)
+        model.showsQuickAdd = false
+        model.open(URL(string: "https://example.com")!)
+        #expect(!model.showsQuickAdd)
+    }
+}
+
+@Suite("Migration v11 → v12")
+@MainActor
+struct MigrationV11Tests {
+    @Test func upgradesVersion11Store() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("Tide.sqlite")
+        let version11 = try #require(TideModel.history.first {
+            $0.entitiesByName["Trip"] != nil && $0.entitiesByName["LedgerEntry"]?.attributesByName["receiptData"] == nil
+        })
+        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: version11)
+        try coordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: url, options: StoreMigrator.storeOptions)
+        let old = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+        old.persistentStoreCoordinator = coordinator
+        let household = NSEntityDescription.insertNewObject(forEntityName: "Household", into: old)
+        let entry = NSEntityDescription.insertNewObject(forEntityName: "LedgerEntry", into: old)
+        entry.setValue(household, forKey: "household")
+        entry.setValue(NSDecimalNumber(string: "7"), forKey: "baseAmount")
+        let trip = NSEntityDescription.insertNewObject(forEntityName: "Trip", into: old)
+        trip.setValue(household, forKey: "household")
+        trip.setValue("Rome", forKey: "name")
+        entry.setValue(trip, forKey: "trip")
+        try old.save()
+        for store in coordinator.persistentStores { try coordinator.remove(store) }
+
+        #expect(try StoreMigrator.migrateIfNeeded(storeAt: url))
+        let controller = PersistenceController(storeURL: url)
+        let entries = try controller.viewContext.fetch(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry"))
+        #expect(entries.first?.receiptData == nil)
+        #expect(entries.first?.trip?.name == "Rome")
+        let storeCoordinator = controller.container.persistentStoreCoordinator
+        for store in storeCoordinator.persistentStores { try storeCoordinator.remove(store) }
+    }
+}

@@ -62,7 +62,7 @@ struct RecurringEditorView: View {
                     Picker("Category", selection: $category) {
                         Text("Choose").tag(BudgetCategory?.none)
                         ForEach(model.household.pickableCategories(kind.categoryKinds), id: \.objectID) { option in
-                            Label(option.path, systemImage: option.symbol).tag(Optional(option))
+                            Label(option.path, symbol: option.symbol).tag(Optional(option))
                         }
                     }
                     TextField(kind == .income ? "From (optional)" : "Place (optional)", text: $placeName)

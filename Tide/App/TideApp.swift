@@ -4,6 +4,7 @@ import TideKit
 @main
 struct TideApp: App {
     @State private var model: AppModel
+    @State private var lock = AppLock()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -19,9 +20,25 @@ struct TideApp: App {
             RootView()
                 .environment(model)
                 .environment(\.managedObjectContext, model.context)
+                .overlay {
+                    if lock.isLocked {
+                        LockScreen(lock: lock)
+                    } else if scenePhase != .active, AppLock.isEnabled {
+                        PrivacyCover()
+                    }
+                }
+                .onOpenURL { url in model.open(url) }
         }
         .onChange(of: scenePhase) {
-            if scenePhase == .active { model.becameActive() }
+            switch scenePhase {
+            case .active:
+                lock.willBecomeActive()
+                model.becameActive()
+            case .background:
+                lock.didEnterBackground()
+            default:
+                break
+            }
         }
     }
 }

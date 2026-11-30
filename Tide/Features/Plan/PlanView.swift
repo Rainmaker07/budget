@@ -405,8 +405,7 @@ private struct BudgetRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 if showsName {
-                    Image(systemName: category.symbol)
-                        .font(.footnote)
+                    SymbolImage(name: category.symbol, size: 12, weight: .regular)
                         .foregroundStyle(category.color)
                         .frame(width: 20)
                     Text(category.displayName)

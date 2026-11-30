@@ -14,14 +14,13 @@ struct IconPicker: View {
                 Button {
                     selection = symbol
                 } label: {
-                    Image(systemName: symbol)
-                        .font(.system(size: 18, weight: .semibold))
+                    SymbolImage(name: symbol, size: 18)
                         .foregroundStyle(isSelected ? .white : color)
                         .frame(width: 44, height: 44)
                         .background(isSelected ? AnyShapeStyle(color.gradient) : AnyShapeStyle(color.opacity(0.14)), in: .circle)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(symbol.replacingOccurrences(of: ".", with: " "))
+                .accessibilityLabel(CategorySymbols.title(symbol))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
