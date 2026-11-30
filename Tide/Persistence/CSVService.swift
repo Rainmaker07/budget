@@ -25,7 +25,8 @@ enum CSVService {
 
         var rows: [[String]] = []
         for entry in (try? context.fetch(request)) ?? [] {
-            let parts = entry.allocations
+            // The real amounts, whether or not they count in budgets.
+            let parts = entry.splitList.isEmpty ? [(category: entry.category, amount: entry.base)] : entry.splitList.map { (category: $0.category, amount: $0.value) }
             for (index, part) in parts.enumerated() {
                 let share = entry.base == 0 ? 1 : (part.amount / entry.base)
                 let original = parts.count > 1 ? (entry.original.amount * share).rounded(scale: entry.original.currency.fractionDigits) : entry.original.amount

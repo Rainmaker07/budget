@@ -3,6 +3,39 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.4.7 — Counting, reimbursements & investment charts
+
+### New
+- **Counts in budgets** on every transaction: fully, partly (an amount or
+  a percentage, e.g. your share of a shared bill), not at all, or **to be
+  reimbursed**. Parts that don't count are left out of budgets, Plan, Home,
+  Reports, the savings rate and place totals; the transaction stays in
+  Activity with a label, and account balances are unchanged. Works for
+  income too. Bulk Edit can set it for many at once.
+- **Reimbursements**: Home shows what's **owed to you**; **Settle** links a
+  refund to one or more expenses (neither counts; if the refund is smaller,
+  the difference counts as spending). Tide suggests a settlement when a
+  matching payment arrives. Activity has a Reimbursements filter.
+- **Change category for all** transactions at a place (place → ⋯); new ones
+  follow.
+- **Investment chart**: 1D, 1W, 1M, 3M, YTD, 1Y and 3Y; switch between
+  **value** and **profit/loss**; the **return** and **money-weighted rate of
+  return** (IRR) for the chosen period (per year for 3Y); drag to read a
+  day. 1D uses the prices Tide fetched today.
+- **Dividend calendar**: expected dividends for the next 12 months from each
+  holding's past payments (rhythm and last amount per share × shares held),
+  as a card on the investment account and a month-by-month calendar.
+- **Correct cash** (investment account → ⋯): enter the cash your broker
+  shows; the difference is kept out of your returns.
+
+### Under the hood
+- Database schema v10 (counted amount, reimbursement status and refund
+  link, cash correction) with automatic upgrade.
+- New tests: IRR and period gain, dividend rhythm, partly/not counted and
+  balances, split scaling, settling (partial, several, undo) and
+  suggestions, category for all, period return and cash correction,
+  upcoming dividends, v9 → v10 migration.
+
 ## 0.4.6 — Category pages, RevPoints, trips & precious metals
 
 ### New

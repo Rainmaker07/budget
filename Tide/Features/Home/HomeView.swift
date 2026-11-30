@@ -29,6 +29,8 @@ struct HomeView: View {
 
                     ComparisonCard()
 
+                    OwedCard()
+
                     if snapshot.summary.mode == .limits, !snapshot.summary.hasExpenseBudget {
                         BudgetSetupCard { model.selectedTab = .plan }
                     }

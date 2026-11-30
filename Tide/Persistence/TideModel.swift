@@ -25,8 +25,10 @@ import CoreData
 ///   original logo photo and its crop
 /// - v9 (0.4.6): RevPoints on transactions and redemptions, accounts that
 ///   collect points, precious metals (metal, weight and fineness on holdings)
+/// - v10 (0.4.7): how much of a transaction counts in budgets, reimbursements
+///   (status and the refund that settled them), cash corrections on accounts
 enum TideModel {
-    static let currentVersion = 9
+    static let currentVersion = 10
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -305,6 +307,16 @@ enum TideModel {
             ])
             relate(household, "pointsRedemptions", .toMany, .cascadeDeleteRule, redemption, "household", .toOne, .nullifyDeleteRule)
             entities.append(redemption)
+        }
+
+        if version >= 10 {
+            entry.properties += [
+                AttributeSpec.decimal("countedAmount", optionalNoDefault: true),
+                AttributeSpec.string("reimbursementRaw"),
+            ].map(makeAttribute)
+            account.properties += [AttributeSpec.decimal("cashAdjustment")].map(makeAttribute)
+            // A refund settles one or more expenses.
+            relate(entry, "settles", .toMany, .nullifyDeleteRule, entry, "settledBy", .toOne, .nullifyDeleteRule)
         }
 
         let model = NSManagedObjectModel()

@@ -65,7 +65,7 @@ enum AccountStore {
         // Investment accounts with holdings: cash (deposits, income, trades)
         // plus the market value of what's held. No check-ins needed.
         if !account.holdingList.isEmpty {
-            let cash = entries(for: account).reduce(account.opening) { total, entry in
+            let cash = entries(for: account).reduce(account.opening + (account.cashAdjustment?.decimalValue ?? 0)) { total, entry in
                 guard let when = entry.date, when <= date else { return total }
                 return total + flow(of: entry, for: account)
             } + InvestmentStore.tradeCashFlow(account, until: date)
@@ -187,8 +187,8 @@ enum AccountStore {
             guard let date = entry.date else { continue }
             let month = MonthKey(date: date)
             switch entry.kind {
-            case .income: income[month, default: 0] += entry.base
-            case .expense: expenses[month, default: 0] += entry.base
+            case .income: income[month, default: 0] += entry.counted
+            case .expense: expenses[month, default: 0] += entry.counted
             case .transfer: break
             }
         }

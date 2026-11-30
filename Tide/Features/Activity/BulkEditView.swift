@@ -15,6 +15,7 @@ struct BulkEditView: View {
     @State private var type: BulkEdit.TypeChange?
     @State private var category: BudgetCategory?
     @State private var pointsText = ""
+    @State private var counting: BulkEdit.CountingChange?
     @State private var account: Account?
     @State private var payer: Member?
     @State private var country: String?
@@ -58,6 +59,10 @@ struct BulkEditView: View {
                             Text(member.displayName).tag(Optional(member))
                         }
                     }
+                    Picker("Counts in budgets", selection: $counting) {
+                        Text("Keep").tag(BulkEdit.CountingChange?.none)
+                        ForEach(BulkEdit.CountingChange.allCases) { Text($0.title).tag(Optional($0)) }
+                    }
                     HStack {
                         Text("RevPoints")
                         Spacer()
@@ -90,6 +95,16 @@ struct BulkEditView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", systemImage: "checkmark") {
                         BulkEdit.apply(to: entries, type: type, category: category, account: account, payer: payer, country: country)
+                        if let counting {
+                            for entry in entries where entry.kind != .transfer && entry.reimbursement != .settled {
+                                switch counting {
+                                case .fully: ReimbursementStore.set(.fully, for: entry)
+                                case .notAtAll: ReimbursementStore.set(.notAtAll, for: entry)
+                                case .reimbursed where entry.kind == .expense: ReimbursementStore.set(.reimbursed, for: entry)
+                                case .reimbursed: break
+                                }
+                            }
+                        }
                         if let points = Int32(pointsText.filter(\.isNumber)) {
                             for entry in entries { entry.rewardPoints = points }
                         }
@@ -98,7 +113,7 @@ struct BulkEditView: View {
                         onDone()
                         dismiss()
                     }
-                    .disabled(type == nil && category == nil && account == nil && payer == nil && country == nil && pointsText.isEmpty)
+                    .disabled(type == nil && category == nil && account == nil && payer == nil && country == nil && pointsText.isEmpty && counting == nil)
                 }
             }
             .sheet(isPresented: $choosingCountry) {
@@ -111,6 +126,18 @@ struct BulkEditView: View {
 
 @MainActor
 enum BulkEdit {
+    enum CountingChange: String, CaseIterable, Identifiable {
+        case fully, notAtAll, reimbursed
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .fully: "Fully"
+            case .notAtAll: "Not at all"
+            case .reimbursed: "To be reimbursed"
+            }
+        }
+    }
+
     enum TypeChange: String, CaseIterable, Identifiable {
         case expense, income, exchange
         var id: String { rawValue }

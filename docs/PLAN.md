@@ -128,11 +128,17 @@ before by category with transactions, round + button.
 Budget tiles open a category page, RevPoints with suggestions and
 redemptions, trip pages with original prices, precious metals in Wealth.
 
+### ✅ v0.4.7 — Counting, reimbursements & investment charts
+Counts in budgets (fully, partly, not at all, to be reimbursed), settling
+refunds with suggestions, category for all at a place, investment chart with
+time frames, value/profit and IRR, dividend calendar, cash correction.
+
 ### v0.5 — Apple extras
 Widgets (may need a paid developer account for the shared data container;
 checked before starting), Live Activity, Control Center, Siri / Shortcuts,
 Face ID lock, extra app icons to choose from, possible new app name (to be
-decided).
+decided), month-by-month breakdown of investment profit/loss (all
+investments together).
 
 ### v0.6 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your devices with end-to-end encrypted sensitive fields

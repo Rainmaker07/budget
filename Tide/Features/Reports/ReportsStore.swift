@@ -121,7 +121,7 @@ enum ReportsStore {
 
     static func dailySpending(_ household: Household, context: NSManagedObjectContext, month: MonthKey) -> [Decimal] {
         let items = entries(household, context: context, in: month.interval(), kinds: [.expense])
-            .compactMap { entry in entry.date.map { (date: $0, amount: entry.base) } }
+            .compactMap { entry in entry.date.map { (date: $0, amount: entry.counted) } }
         return ReportMath.daily(items, month: month)
     }
 
@@ -211,8 +211,8 @@ enum ReportsStore {
         var spending: [MonthKey: Decimal] = [:]
         for entry in entries(household, context: context, in: interval, kinds: [.income, .expense]) {
             guard let date = entry.date else { continue }
-            if entry.kind == .income { income[MonthKey(date: date), default: 0] += entry.base }
-            else { spending[MonthKey(date: date), default: 0] += entry.base }
+            if entry.kind == .income { income[MonthKey(date: date), default: 0] += entry.counted }
+            else { spending[MonthKey(date: date), default: 0] += entry.counted }
         }
         return (0..<count).map { offset in
             let month = first.adding(months: offset)
@@ -230,7 +230,7 @@ enum ReportsStore {
             guard let date = entry.date else { continue }
             let month = MonthKey(date: date)
             var value = result[month] ?? (0, 0)
-            if entry.kind == .income { value.income += entry.base } else { value.spending += entry.base }
+            if entry.kind == .income { value.income += entry.counted } else { value.spending += entry.counted }
             result[month] = value
         }
         return result
@@ -341,7 +341,7 @@ enum ReportsStore {
 
     static func trips(_ household: Household, context: NSManagedObjectContext) -> [DetectedTrip] {
         let all = entries(household, context: context, in: ReportPeriod.allTime.interval(), kinds: [.expense])
-        let spending = all.compactMap { entry in entry.date.map { (date: $0, country: entry.country, amount: entry.base) } }
+        let spending = all.compactMap { entry in entry.date.map { (date: $0, country: entry.country, amount: entry.counted) } }
         return DetectedTrip.detect(spending, home: household.home).reversed()
     }
 

@@ -107,18 +107,21 @@ enum DemoData {
             holding.lastPrice = decimal(fund.now).number
             holding.lastPriceAt = MarketHours.lastClose(before: now)
 
-            let dividend = LedgerEntry(context: context)
-            dividend.kind = .income
-            dividend.date = calendar.date(byAdding: .day, value: -40 - index * 3, to: now)
-            dividend.baseAmount = decimal(fund.shares.doubleValue * 0.42).number
-            dividend.originalAmount = dividend.baseAmount
-            dividend.originalCurrency = "EUR"
-            dividend.category = categories["Interest & dividends"]
-            dividend.account = etf
-            dividend.holding = holding
-            dividend.payee = fund.name
-            dividend.payer = sam
-            dividend.household = household
+            // Quarterly dividends, so the dividend calendar has a rhythm.
+            for daysAgo in [40 + index * 3, 131 + index * 3] {
+                let dividend = LedgerEntry(context: context)
+                dividend.kind = .income
+                dividend.date = calendar.date(byAdding: .day, value: -daysAgo, to: now)
+                dividend.baseAmount = decimal(fund.shares.doubleValue * 0.42).number
+                dividend.originalAmount = dividend.baseAmount
+                dividend.originalCurrency = "EUR"
+                dividend.category = categories["Interest & dividends"]
+                dividend.account = etf
+                dividend.holding = holding
+                dividend.payee = fund.name
+                dividend.payer = sam
+                dividend.household = household
+            }
         }
         // Positions that were sold: a gain with a dividend, a loss, and gold.
         let soldFunds: [(name: String, isin: String, symbol: String, shares: Decimal, buy: Decimal, sell: Decimal, dividend: Decimal?)] = [
@@ -374,6 +377,11 @@ enum DemoData {
                 budget.household = household
             }
         }
+
+        // A work dinner waiting to be reimbursed.
+        let sushi = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        sushi.predicate = NSPredicate(format: "payee == %@", "Sushi bar")
+        if let dinner = try? context.fetch(sushi).first { dinner.reimbursement = .open }
 
         // A receipt split across two categories.
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")

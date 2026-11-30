@@ -211,7 +211,7 @@ struct MonthHistorySheet: View {
         var totals: [MonthKey: Decimal] = [MonthKey(date: .now): 0]
         for entry in (try? context.fetch(request)) ?? [] {
             guard let date = entry.date else { continue }
-            totals[MonthKey(date: date), default: 0] += entry.kind == .expense && !entry.isPending ? entry.base : 0
+            totals[MonthKey(date: date), default: 0] += entry.kind == .expense && !entry.isPending ? entry.counted : 0
         }
         return totals
     }

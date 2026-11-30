@@ -252,3 +252,102 @@ public enum Metal: String, CaseIterable, Sendable, Identifiable {
         return nil
     }
 }
+
+/// Returns over a period, for the investment chart.
+public enum PeriodReturn {
+    public struct Flow: Hashable, Sendable {
+        public var date: Date
+        /// Money you put in (positive) or took out (negative).
+        public var amount: Decimal
+        public init(date: Date, amount: Decimal) {
+            self.date = date
+            self.amount = amount
+        }
+    }
+
+    /// Gain over the period with deposits and withdrawals taken out.
+    public static func gain(startValue: Decimal, endValue: Decimal, flows: [Flow]) -> Decimal {
+        endValue - startValue - flows.reduce(Decimal(0)) { $0 + $1.amount }
+    }
+
+    /// Money-weighted annual rate (XIRR) for a period that starts with
+    /// `startValue` invested at `start`, has `flows` in between and is worth
+    /// `endValue` at `end`. Nil when there's nothing to measure.
+    public static func annualRate(start: Date, startValue: Decimal, flows: [Flow], end: Date, endValue: Decimal) -> Double? {
+        // Cash flows from your side: putting money in is negative, the final value positive.
+        var cash: [(years: Double, amount: Double)] = []
+        if startValue > 0 { cash.append((0, -startValue.doubleValue)) }
+        for flow in flows where flow.date >= start && flow.date <= end {
+            cash.append((flow.date.timeIntervalSince(start) / (365.25 * 86_400), -flow.amount.doubleValue))
+        }
+        cash.append((end.timeIntervalSince(start) / (365.25 * 86_400), endValue.doubleValue))
+        guard cash.contains(where: { $0.amount < 0 }), cash.contains(where: { $0.amount > 0 }),
+              end.timeIntervalSince(start) > 86_400 / 2 else { return nil }
+
+        func npv(_ rate: Double) -> Double {
+            cash.reduce(0) { $0 + $1.amount / pow(1 + rate, $1.years) }
+        }
+        // Bisection on a wide bracket: robust for any sign pattern that has a root.
+        var low = -0.9999, high = 100.0
+        var fLow = npv(low), fHigh = npv(high)
+        guard fLow.isFinite, fHigh.isFinite, fLow * fHigh < 0 else { return nil }
+        for _ in 0..<200 {
+            let mid = (low + high) / 2
+            let fMid = npv(mid)
+            if abs(fMid) < 1e-9 { return mid }
+            if fLow * fMid < 0 { high = mid; fHigh = fMid } else { low = mid; fLow = fMid }
+        }
+        return (low + high) / 2
+    }
+
+    /// The money-weighted return for the period itself (not per year).
+    public static func periodRate(start: Date, startValue: Decimal, flows: [Flow], end: Date, endValue: Decimal) -> Double? {
+        guard let annual = annualRate(start: start, startValue: startValue, flows: flows, end: end, endValue: endValue) else { return nil }
+        let years = end.timeIntervalSince(start) / (365.25 * 86_400)
+        return pow(1 + annual, years) - 1
+    }
+}
+
+/// Expected dividends, from how a holding has paid before.
+public enum DividendForecast {
+    public struct Payment: Hashable, Sendable {
+        public var date: Date
+        public var amount: Decimal
+        public var perShare: Decimal
+        public init(date: Date, amount: Decimal, perShare: Decimal) {
+            self.date = date
+            self.amount = amount
+            self.perShare = perShare
+        }
+    }
+
+    /// Days between payments: monthly, quarterly, twice a year or yearly,
+    /// from the typical gap in the history. Nil with fewer than 2 payments.
+    public static func interval(of dates: [Date]) -> Int? {
+        let sorted = dates.sorted()
+        guard sorted.count >= 2 else { return nil }
+        let gaps = zip(sorted.dropFirst(), sorted).map { $0.timeIntervalSince($1) / 86_400 }.sorted()
+        let median = gaps[gaps.count / 2]
+        return [30, 91, 182, 365].min { abs(Double($0) - median) < abs(Double($1) - median) }
+    }
+
+    /// Payments expected after `now` for `months` months: the last amount per
+    /// share × the shares held now, on the usual rhythm.
+    public static func upcoming(history: [Payment], shares: Decimal, now: Date, months: Int = 12,
+                                calendar: Calendar = .current) -> [Payment] {
+        guard shares > 0, let last = history.max(by: { $0.date < $1.date }),
+              let days = interval(of: history.map(\.date)) else { return [] }
+        let end = calendar.date(byAdding: .month, value: months, to: now) ?? now
+        var result: [Payment] = []
+        var date = last.date
+        for _ in 0..<60 {
+            guard let next = calendar.date(byAdding: .day, value: days, to: date) else { break }
+            date = next
+            if date > end { break }
+            if date > now {
+                result.append(Payment(date: date, amount: (last.perShare * shares).rounded(scale: 2), perShare: last.perShare))
+            }
+        }
+        return result
+    }
+}

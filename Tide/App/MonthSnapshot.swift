@@ -62,7 +62,7 @@ struct MonthSnapshot {
         var actual: [NSManagedObjectID: Decimal] = [:]
         var income: Decimal = 0
         for entry in entries where !entry.isPending {
-            if entry.kind == .income { income += entry.base }
+            if entry.kind == .income { income += entry.counted }
             // Split transactions count part by part in each category.
             for part in entry.allocations {
                 guard let category = part.category else { continue }
@@ -179,7 +179,7 @@ struct MonthSnapshot {
         let incomeRequest = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         incomeRequest.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND kindRaw == %@ AND isPending == NO AND date < %@",
                                                                   household, EntryKind.income.rawValue, month.firstDay() as NSDate))
-        let incomeBefore = ((try? context.fetch(incomeRequest)) ?? []).reduce(Decimal(0)) { $0 + $1.base }
+        let incomeBefore = ((try? context.fetch(incomeRequest)) ?? []).reduce(Decimal(0)) { $0 + $1.counted }
 
         let budgetRequest = NSFetchRequest<MonthlyBudget>(entityName: "MonthlyBudget")
         budgetRequest.predicate = NSPredicate(format: "household == %@ AND monthID < %@", household, month.id)

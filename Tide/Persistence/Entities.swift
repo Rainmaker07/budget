@@ -227,6 +227,8 @@ final class Account: TideObject {
 
     /// Transactions on this account can collect RevPoints.
     @NSManaged var collectsPoints: Bool
+    /// Investment accounts: correction so cash matches the broker.
+    @NSManaged var cashAdjustment: NSDecimalNumber?
 
     /// Names this account goes by in bank exports, one per line or comma
     /// (e.g. "F" for transfers to yourself, "Instant Access Savings").
@@ -308,6 +310,13 @@ final class LedgerEntry: TideObject {
     /// what went out; `baseAmount` is its value in the household currency.
     /// RevPoints (or other reward points) collected with this payment.
     @NSManaged var rewardPoints: Int32
+    /// How much counts in budgets and reports (nil = all of it).
+    @NSManaged var countedAmount: NSDecimalNumber?
+    /// "open" or "settled" for expenses you'll get back (e.g. paid for work).
+    @NSManaged var reimbursementRaw: String?
+    /// The refund that settled this expense, and the expenses a refund settles.
+    @NSManaged var settledBy: LedgerEntry?
+    @NSManaged var settles: NSSet?
     @NSManaged var exchangeAmount: NSDecimalNumber?
     @NSManaged var exchangeCurrency: String?
 
@@ -357,12 +366,36 @@ final class LedgerEntry: TideObject {
 
     var isSplit: Bool { !(splits as? Set<EntrySplit> ?? []).isEmpty }
 
-    /// How the amount is divided among categories (one part if not split).
+    /// How the counted amount is divided among categories (one part if not
+    /// split). Parts that don't count (reimbursed, excluded) are scaled away.
     var allocations: [(category: BudgetCategory?, amount: Decimal)] {
         let lines = splitList
-        if lines.isEmpty { return [(category, base)] }
-        return lines.map { ($0.category, $0.value) }
+        let factor = countFactor
+        if lines.isEmpty { return [(category, counted)] }
+        return lines.map { ($0.category, factor == 1 ? $0.value : ($0.value * factor).rounded(scale: 2)) }
     }
+
+    // MARK: Counting in budgets (0.4.7)
+
+    enum Reimbursement: String { case open, settled }
+
+    var reimbursement: Reimbursement? {
+        get { reimbursementRaw.flatMap(Reimbursement.init(rawValue:)) }
+        set { reimbursementRaw = newValue?.rawValue }
+    }
+
+    /// What counts in budgets, reports and the savings rate: all of it,
+    /// a part, or nothing (excluded, or waiting to be reimbursed).
+    var counted: Decimal {
+        if let part = countedAmount?.decimalValue { return min(max(part, 0), base) }
+        if reimbursement != nil { return 0 }
+        return base
+    }
+
+    var countFactor: Decimal { base > 0 ? counted / base : 1 }
+
+    /// Counted fully, the usual case.
+    var countsFully: Bool { countedAmount == nil && reimbursement == nil }
 
     /// Whether any part of this transaction is in `category` or its subcategories.
     func touches(_ categoryIDs: Set<NSManagedObjectID>) -> Bool {
@@ -375,8 +408,8 @@ final class LedgerEntry: TideObject {
     /// Signed amount for totals: spending positive, income negative.
     var spendingAmount: Decimal {
         switch kind {
-        case .expense: base
-        case .income: -base
+        case .expense: counted
+        case .income: -counted
         case .transfer: 0
         }
     }

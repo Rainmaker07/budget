@@ -18,6 +18,8 @@ struct PortfolioSection: View {
         let over = TidePalette.accent(for: .over)
 
         VStack(alignment: .leading, spacing: 16) {
+            InvestmentChartCard(account: account)
+
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .top) {
@@ -70,6 +72,8 @@ struct PortfolioSection: View {
                     .frame(height: 150)
                 }
             }
+
+            DividendPreviewCard(account: account)
 
             SectionHeader(title: "Holdings", detail: "\(open.count)")
             GlassCard(padding: 4) {
@@ -741,5 +745,254 @@ struct Trading212ImportView: View {
                 Button("OK", role: .cancel) {}
             }
         }
+    }
+}
+
+/// Value or profit/loss over 1D … 3Y, with the return and money-weighted
+/// rate of return for the chosen time frame.
+struct InvestmentChartCard: View {
+    @ObservedObject var account: Account
+    @Environment(AppModel.self) private var model
+    @AppStorage("investments.chartRange") private var rangeRaw = InvestmentHistory.Range.year.rawValue
+    @AppStorage("investments.chartProfit") private var showsProfit = false
+    @State private var summary: InvestmentHistory.Summary?
+    @State private var selected: Date?
+
+    private var range: InvestmentHistory.Range { InvestmentHistory.Range(rawValue: rangeRaw) ?? .year }
+
+    var body: some View {
+        let data = summary ?? InvestmentHistory.Summary(points: [], gain: 0, rate: nil)
+        let currency = account.currency
+        let over = TidePalette.accent(for: .over)
+        let lineColor = data.gain >= 0 ? TidePalette.income : over
+        let shown = selected.flatMap { day in data.points.min { abs($0.date.timeIntervalSince(day)) < abs($1.date.timeIntervalSince(day)) } }
+
+        GlassCard {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(returnTitle).font(.caption.weight(.semibold)).foregroundStyle(TidePalette.secondaryText)
+                        Text(Money(data.gain, currency).formatted(signed: true))
+                            .font(.tideNumber(20, weight: .bold))
+                            .foregroundStyle(data.gain >= 0 ? TidePalette.income : over)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(range.isAnnual ? "Rate of return p.a." : "Rate of return")
+                            .font(.caption.weight(.semibold)).foregroundStyle(TidePalette.secondaryText)
+                        Text(data.rate.map { $0.formatted(.percent.precision(.fractionLength(1)).sign(strategy: .always())) } ?? "–")
+                            .font(.tideNumber(20, weight: .bold))
+                            .foregroundStyle((data.rate ?? 0) >= 0 ? TidePalette.income : over)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                Picker("Show", selection: $showsProfit) {
+                    Text("Value").tag(false)
+                    Text("Profit/Loss").tag(true)
+                }
+                .pickerStyle(.segmented)
+
+                if let shown {
+                    Text("\(shown.date.formatted(range == .day ? .dateTime.hour().minute() : .dateTime.day().month(.abbreviated).year())) · \(Money(showsProfit ? shown.profit : shown.value, currency).formatted(signed: showsProfit))")
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                }
+
+                Chart(data.points) { point in
+                    LineMark(x: .value("Date", point.date), y: .value(showsProfit ? "Profit" : "Value", (showsProfit ? point.profit : point.value).doubleValue))
+                        .foregroundStyle(lineColor)
+                        .interpolationMethod(.monotone)
+                    AreaMark(x: .value("Date", point.date), y: .value(showsProfit ? "Profit" : "Value", (showsProfit ? point.profit : point.value).doubleValue))
+                        .foregroundStyle(LinearGradient(colors: [lineColor.opacity(0.25), .clear], startPoint: .top, endPoint: .bottom))
+                        .interpolationMethod(.monotone)
+                    if let shown, shown.date == point.date {
+                        RuleMark(x: .value("Date", point.date)).foregroundStyle(Color.primary.opacity(0.3))
+                    }
+                }
+                .chartYScale(domain: .automatic(includesZero: showsProfit))
+                .chartXSelection(value: $selected)
+                .frame(height: 190)
+                .overlay {
+                    if data.points.count < 2 {
+                        Text(range == .day ? "Prices from today appear as Tide updates them." : "Not enough history yet.")
+                            .font(.caption)
+                            .foregroundStyle(TidePalette.secondaryText)
+                    }
+                }
+
+                HStack(spacing: 4) {
+                    ForEach(InvestmentHistory.Range.allCases) { option in
+                        Button {
+                            rangeRaw = option.rawValue
+                        } label: {
+                            Text(option.rawValue)
+                                .font(.caption.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 7)
+                                .background(option == range ? Color.primary.opacity(0.1) : .clear, in: .capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(option == range ? .isSelected : [])
+                    }
+                }
+            }
+        }
+        .task(id: "\(rangeRaw)|\(model.dataVersion)") {
+            summary = InvestmentHistory.summary(for: account, range: range)
+        }
+    }
+
+    private var returnTitle: String {
+        switch range {
+        case .day: "Return today"
+        case .week: "Return 1 week"
+        case .month: "Return 1 month"
+        case .threeMonths: "Return 3 months"
+        case .ytd: "Return this year"
+        case .year: "Return 1 year"
+        case .threeYears: "Return 3 years"
+        }
+    }
+}
+
+/// Expected dividends, from each holding's past payments.
+@MainActor
+enum DividendStore {
+    struct Upcoming: Identifiable {
+        var holding: Holding
+        var payment: DividendForecast.Payment
+        var id: String { "\(holding.objectID.uriRepresentation().absoluteString)|\(payment.date.timeIntervalSince1970)" }
+    }
+
+    static func history(of holding: Holding) -> [DividendForecast.Payment] {
+        ((holding.incomeEntries as? Set<LedgerEntry>) ?? []).compactMap { entry in
+            guard let date = entry.date else { return nil }
+            let shares = Position.quantity(of: holding.records, at: date)
+            guard shares > 0 else { return nil }
+            return DividendForecast.Payment(date: date, amount: entry.base, perShare: (entry.base / shares).rounded(scale: 6))
+        }
+        .sorted { $0.date < $1.date }
+    }
+
+    static func upcoming(_ account: Account, months: Int = 12, now: Date = .now) -> [Upcoming] {
+        account.holdingList.filter { !$0.position.isClosed }.flatMap { holding in
+            DividendForecast.upcoming(history: history(of: holding), shares: holding.position.quantity, now: now, months: months)
+                .map { Upcoming(holding: holding, payment: $0) }
+        }
+        .sorted { $0.payment.date < $1.payment.date }
+    }
+}
+
+/// Upcoming dividends: a preview card for the portfolio page.
+struct DividendPreviewCard: View {
+    @ObservedObject var account: Account
+
+    var body: some View {
+        let upcoming = DividendStore.upcoming(account)
+        if !upcoming.isEmpty {
+            let year = upcoming.reduce(Decimal(0)) { $0 + $1.payment.amount }
+            NavigationLink {
+                DividendCalendarView(account: account)
+            } label: {
+                GlassCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Label("Upcoming dividends", systemImage: "calendar.badge.clock").font(.headline)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        ForEach(upcoming.prefix(3)) { item in
+                            DividendRow(item: item, currency: account.currency)
+                        }
+                        Text("About \(Money(year, account.currency).formatted(cents: false)) in the next 12 months (expected from past payments).")
+                            .font(.caption)
+                            .foregroundStyle(TidePalette.secondaryText)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+struct DividendRow: View {
+    let item: DividendStore.Upcoming
+    var currency: CurrencyCode
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(spacing: 0) {
+                Text(item.payment.date.formatted(.dateTime.day())).font(.headline).monospacedDigit()
+                Text(item.payment.date.formatted(.dateTime.month(.abbreviated))).font(.caption2)
+            }
+            .frame(width: 40)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.holding.ticker.isEmpty ? item.holding.displayName : item.holding.ticker).font(.subheadline.weight(.semibold))
+                Text("≈ \(Money(item.payment.perShare, currency).formatted()) per share")
+                    .font(.caption).foregroundStyle(TidePalette.secondaryText)
+            }
+            Spacer()
+            Text("≈ \(Money(item.payment.amount, currency).formatted())")
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(TidePalette.income)
+        }
+    }
+}
+
+/// Twelve months of expected dividends, by month.
+struct DividendCalendarView: View {
+    @ObservedObject var account: Account
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let upcoming = DividendStore.upcoming(account)
+        let byMonth = Dictionary(grouping: upcoming) { MonthKey(date: $0.payment.date) }.sorted { $0.key < $1.key }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                GlassCard {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Expected per month").font(.headline)
+                        Chart(byMonth, id: \.key) { month in
+                            BarMark(x: .value("Month", month.key.firstDay(), unit: .month),
+                                    y: .value("Dividends", month.value.reduce(Decimal(0)) { $0 + $1.payment.amount }.doubleValue))
+                                .foregroundStyle(TidePalette.income)
+                                .cornerRadius(3)
+                        }
+                        .chartXAxis {
+                            AxisMarks(values: .stride(by: .month, count: 2)) { _ in
+                                AxisValueLabel(format: .dateTime.month(.abbreviated))
+                            }
+                        }
+                        .frame(height: 150)
+                        Text("Expected from each fund's past payments: the same rhythm (monthly, quarterly…) and the last amount per share × the shares you hold now. Actual dates and amounts can differ.")
+                            .font(.caption)
+                            .foregroundStyle(TidePalette.secondaryText)
+                    }
+                }
+                ForEach(byMonth, id: \.key) { month in
+                    VStack(alignment: .leading, spacing: 8) {
+                        SectionHeader(title: month.key.firstDay().formatted(.dateTime.month(.wide).year()),
+                                      detail: "≈ \(Money(month.value.reduce(Decimal(0)) { $0 + $1.payment.amount }, account.currency).formatted())")
+                        GlassCard(padding: 12) {
+                            VStack(spacing: 10) {
+                                ForEach(month.value) { item in DividendRow(item: item, currency: account.currency) }
+                            }
+                        }
+                    }
+                }
+                if upcoming.isEmpty {
+                    Text("Dividends appear here once a holding has paid at least twice.")
+                        .font(.subheadline)
+                        .foregroundStyle(TidePalette.secondaryText)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 32)
+        }
+        .tideBackground(model.snapshot.summary.health)
+        .navigationTitle("Dividend calendar")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

@@ -106,7 +106,7 @@ enum PlaceStore {
     static func visits(for place: Place, kind: EntryKind) -> [PlaceStats.Visit] {
         place.visibleEntryList.compactMap { entry in
             guard let date = entry.date, entry.kind == kind, !entry.isPending else { return nil }
-            return PlaceStats.Visit(date: date, amount: entry.base)
+            return PlaceStats.Visit(date: date, amount: entry.counted)
         }
     }
 
@@ -153,6 +153,23 @@ enum PlaceStore {
         }
         context.delete(source)
         try? context.save()
+    }
+
+    /// Puts every transaction at `place` of the matching type (expense or
+    /// income) into `category`. Split transactions keep their split. New
+    /// transactions follow, since a place suggests its latest category.
+    @discardableResult
+    static func setCategory(_ category: BudgetCategory, forAllAt place: Place) -> Int {
+        var count = 0
+        for entry in place.entryList where !entry.isSplit && entry.kind.categoryKinds.contains(category.kind) {
+            entry.category = category
+            count += 1
+        }
+        for rule in (place.value(forKey: "recurringRules") as? Set<RecurringRule>) ?? [] where rule.kind.categoryKinds.contains(category.kind) {
+            rule.category = category
+        }
+        try? place.managedObjectContext?.save()
+        return count
     }
 
     /// Places with no transactions and no recurring items (e.g. after deleting test data).

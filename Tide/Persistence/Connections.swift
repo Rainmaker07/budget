@@ -171,6 +171,7 @@ final class MarketData {
                     let quote = try await quote(symbol)
                     holding.lastPrice = quote.price.number
                     holding.lastPriceAt = quote.time
+                    IntradayLog.record(holding, price: quote.price, at: quote.time)
                 }
             } catch {
                 lastError = error.localizedDescription

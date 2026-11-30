@@ -1254,3 +1254,163 @@ struct MigrationV8Tests {
         for store in storeCoordinator.persistentStores { try storeCoordinator.remove(store) }
     }
 }
+
+@Suite("0.4.7: counting, reimbursements, investments")
+@MainActor
+struct CountingAndInvestmentTests {
+    @Test func partlyAndNotCountedLeaveBudgetsButNotBalances() {
+        let f = Fixture()
+        let account = Account(context: f.context)
+        account.name = "Current"
+        account.kind = .current
+        account.household = f.household
+        let shared = f.entry(120, category: "Restaurants")
+        shared.account = account
+        ReimbursementStore.set(.partly(ReimbursementStore.parsePart("30 %", of: 120)!), for: shared)
+        let excluded = f.entry(50, category: "Groceries")
+        excluded.account = account
+        ReimbursementStore.set(.notAtAll, for: excluded)
+        try? f.context.save()
+        #expect(shared.counted == 36)
+        let snapshot = MonthSnapshot.build(for: MonthKey(date: .now), household: f.household, context: f.context)
+        #expect(snapshot.summary.expenseSpent == 36)
+        #expect(AccountStore.balance(of: account) == -170) // the money still left the account
+        ReimbursementStore.set(.fully, for: excluded)
+        #expect(excluded.counted == 50)
+    }
+
+    @Test func settlingReimbursements() {
+        let f = Fixture()
+        let lunch = f.entry(85, category: "Restaurants", date: .now.addingTimeInterval(-86_400 * 10))
+        let taxi = f.entry(40, category: "Restaurants", date: .now.addingTimeInterval(-86_400 * 9))
+        ReimbursementStore.set(.reimbursed, for: lunch)
+        ReimbursementStore.set(.reimbursed, for: taxi)
+        #expect(ReimbursementStore.owed(f.household, context: f.context) == 125)
+        let refund = f.entry(85, category: "Refunds", kind: .income)
+        try? f.context.save()
+        let suggestions = ReimbursementStore.suggestions(f.household, context: f.context)
+        #expect(suggestions.first?.expenses == [lunch])
+        ReimbursementStore.settle([lunch], with: refund)
+        #expect(lunch.counted == 0 && refund.counted == 0)
+        #expect(lunch.reimbursement == .settled && refund.settles?.count == 1)
+
+        // Only 30 € back for the 40 € taxi: 10 € counts as spending.
+        let partial = f.entry(30, category: "Refunds", kind: .income)
+        ReimbursementStore.settle([taxi], with: partial)
+        #expect(taxi.counted == 10)
+        #expect(ReimbursementStore.owed(f.household, context: f.context) == 0)
+
+        ReimbursementStore.unsettle(partial)
+        #expect(taxi.reimbursement == .open && partial.counted == 30)
+    }
+
+    @Test func splitPartsScaleWhenPartlyCounted() {
+        let f = Fixture()
+        let entry = f.entry(100, category: "Groceries")
+        let a = EntrySplit(context: f.context)
+        a.amount = Decimal(60).number
+        a.category = f.category("Groceries")
+        a.entry = entry
+        let b = EntrySplit(context: f.context)
+        b.amount = Decimal(40).number
+        b.category = f.category("Restaurants")
+        b.sortOrder = 1
+        b.entry = entry
+        ReimbursementStore.set(.partly(50), for: entry)
+        #expect(entry.allocations.map(\.amount) == [30, 20])
+    }
+
+    @Test func changeCategoryForAllAtAPlace() {
+        let f = Fixture()
+        f.entry(10, place: "Kiosk", category: "Groceries")
+        f.entry(12, place: "Kiosk", category: "Restaurants")
+        let place = PlaceStore.find(named: "Kiosk", in: f.household, context: f.context)!
+        #expect(PlaceStore.setCategory(f.category("Coffee & snacks"), forAllAt: place) == 2)
+        let allCoffee = place.entryList.allSatisfy { $0.category == f.category("Coffee & snacks") }
+        #expect(allCoffee)
+        #expect(PlaceStore.usualCategory(for: place, kind: .expense) == f.category("Coffee & snacks"))
+    }
+
+    @Test func periodReturnAndCashCorrection() {
+        let f = Fixture()
+        let current = Account(context: f.context)
+        current.name = "Current"
+        current.household = f.household
+        let broker = Account(context: f.context)
+        broker.name = "Broker"
+        broker.kind = .investment
+        broker.household = f.household
+        let holding = Holding(context: f.context)
+        holding.name = "World"
+        holding.account = broker
+        let deposit = f.entry(1000, category: "ETF portfolio", kind: .transfer, date: .now.addingTimeInterval(-86_400 * 20))
+        deposit.account = current
+        deposit.toAccount = broker
+        InvestmentStore.addTrade(.buy, quantity: 10, price: 100, fees: 0, date: .now.addingTimeInterval(-86_400 * 19), holding: holding, context: f.context)
+        InvestmentStore.setManualPrice(110, for: holding, context: f.context)
+
+        let summary = InvestmentHistory.summary(for: broker, range: .month)
+        #expect(summary.gain == 100) // the deposit isn't a gain
+        #expect((summary.rate ?? 0) > 0.09)
+
+        let before = InvestmentStore.portfolio(broker)
+        broker.cashAdjustment = Decimal(-20).number
+        let after = InvestmentStore.portfolio(broker)
+        #expect(after.cash == before.cash - 20)
+        #expect(after.totalReturn == before.totalReturn)
+        #expect(AccountStore.balance(of: broker) == after.total)
+    }
+
+    @Test func upcomingDividendsFromHistory() {
+        let f = Fixture()
+        let broker = Account(context: f.context)
+        broker.name = "Broker"
+        broker.kind = .investment
+        broker.household = f.household
+        let holding = Holding(context: f.context)
+        holding.name = "World"
+        holding.symbol = "WRLD.XETRA"
+        holding.account = broker
+        InvestmentStore.addTrade(.buy, quantity: 20, price: 100, fees: 0, date: .now.addingTimeInterval(-86_400 * 300), holding: holding, context: f.context)
+        for daysAgo in [190, 100] {
+            let dividend = f.entry(10, category: "Interest & dividends", kind: .income, date: .now.addingTimeInterval(-86_400 * Double(daysAgo)))
+            dividend.account = broker
+            dividend.holding = holding
+        }
+        let upcoming = DividendStore.upcoming(broker)
+        #expect(!upcoming.isEmpty)
+        #expect(upcoming.first?.payment.amount == 10)
+    }
+}
+
+@Suite("Migration v9 → v10")
+@MainActor
+struct MigrationV9Tests {
+    @Test func upgradesVersion9Store() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("Tide.sqlite")
+        let version9 = try #require(TideModel.history.first {
+            $0.entitiesByName["PointsRedemption"] != nil && $0.entitiesByName["LedgerEntry"]?.attributesByName["countedAmount"] == nil
+        })
+        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: version9)
+        try coordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: url, options: StoreMigrator.storeOptions)
+        let old = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+        old.persistentStoreCoordinator = coordinator
+        let household = NSEntityDescription.insertNewObject(forEntityName: "Household", into: old)
+        let entry = NSEntityDescription.insertNewObject(forEntityName: "LedgerEntry", into: old)
+        entry.setValue(household, forKey: "household")
+        entry.setValue(NSDecimalNumber(string: "42"), forKey: "baseAmount")
+        try old.save()
+        for store in coordinator.persistentStores { try coordinator.remove(store) }
+
+        #expect(try StoreMigrator.migrateIfNeeded(storeAt: url))
+        let controller = PersistenceController(storeURL: url)
+        let entries = try controller.viewContext.fetch(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry"))
+        #expect(entries.first?.counted == 42)
+        #expect(entries.first?.countsFully == true)
+        let storeCoordinator = controller.container.persistentStoreCoordinator
+        for store in storeCoordinator.persistentStores { try storeCoordinator.remove(store) }
+    }
+}

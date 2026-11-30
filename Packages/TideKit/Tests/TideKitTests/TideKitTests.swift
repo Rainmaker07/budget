@@ -970,3 +970,54 @@ import Testing
         #expect(Metal.needsUpdate(lastUpdate: at(4, 17, 40), now: at(5, 12)) == false)
     }
 }
+
+@Suite struct PeriodReturnTests {
+    let start = Date(timeIntervalSince1970: 1_767_225_600) // 1 Jan 2026
+
+    @Test func gainIgnoresDeposits() {
+        let flows = [PeriodReturn.Flow(date: start.addingTimeInterval(86_400 * 30), amount: 500)]
+        #expect(PeriodReturn.gain(startValue: 1000, endValue: 1600, flows: flows) == 100)
+    }
+
+    @Test func irrForAYearIsTheSimpleReturn() throws {
+        let end = start.addingTimeInterval(365.25 * 86_400)
+        let rate = try #require(PeriodReturn.annualRate(start: start, startValue: 1000, flows: [], end: end, endValue: 1100))
+        #expect(abs(rate - 0.10) < 1e-6)
+        let period = try #require(PeriodReturn.periodRate(start: start, startValue: 1000, flows: [], end: end, endValue: 1100))
+        #expect(abs(period - 0.10) < 1e-6)
+    }
+
+    @Test func irrWeighsWhenMoneyArrived() throws {
+        // 1000 at the start, 1000 more halfway, worth 2100 after a year.
+        let end = start.addingTimeInterval(365.25 * 86_400)
+        let middle = start.addingTimeInterval(365.25 * 86_400 / 2)
+        let rate = try #require(PeriodReturn.annualRate(start: start, startValue: 1000,
+                                                        flows: [.init(date: middle, amount: 1000)], end: end, endValue: 2100))
+        // Money-weighted: more than the 5 % simple gain on 2000.
+        #expect(rate > 0.06 && rate < 0.07)
+        // A withdrawal: 1000 → take out 200 halfway → worth 900.
+        let withdrawal = try #require(PeriodReturn.annualRate(start: start, startValue: 1000,
+                                                              flows: [.init(date: middle, amount: -200)], end: end, endValue: 900))
+        #expect(withdrawal > 0.10 && withdrawal < 0.13)
+        #expect(PeriodReturn.annualRate(start: start, startValue: 0, flows: [], end: end, endValue: 0) == nil)
+    }
+}
+
+@Suite struct DividendForecastTests {
+    @Test func quarterlyPaymentsContinue() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        func day(_ m: Int, _ d: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: m, day: d))! }
+        let history = [
+            DividendForecast.Payment(date: day(3, 25), amount: 10, perShare: Decimal(string: "0.50")!),
+            DividendForecast.Payment(date: day(6, 24), amount: 10, perShare: Decimal(string: "0.50")!),
+            DividendForecast.Payment(date: day(9, 23), amount: 11, perShare: Decimal(string: "0.55")!),
+        ]
+        #expect(DividendForecast.interval(of: history.map(\.date)) == 91)
+        let upcoming = DividendForecast.upcoming(history: history, shares: 30, now: day(11, 30), months: 12, calendar: calendar)
+        #expect(upcoming.count == 4)
+        #expect(upcoming.first?.amount == Decimal(string: "16.50"))
+        #expect(calendar.component(.month, from: upcoming.first!.date) == 12)
+        #expect(DividendForecast.upcoming(history: Array(history.prefix(1)), shares: 30, now: day(11, 30)).isEmpty)
+    }
+}

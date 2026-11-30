@@ -48,7 +48,7 @@ enum ComparisonStore {
                 amount = entry.allocations.filter { $0.category.map { categoryIDs.contains($0.objectID) } ?? false }
                     .reduce(Decimal(0)) { $0 + $1.amount }
             } else {
-                amount = entry.base
+                amount = entry.counted
             }
             if amount != 0 { items.append((date, amount)) }
         }

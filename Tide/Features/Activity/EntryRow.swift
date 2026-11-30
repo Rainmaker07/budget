@@ -70,6 +70,7 @@ struct EntryRow: View {
             parts.append(account.shortLabel)
         }
         if entry.isPending { parts.append("To confirm") }
+        if let counting = EntryCountingLabel.text(for: entry, currency: currency) { parts.insert(counting, at: min(1, parts.count)) }
         if entry.isAbroad { parts.insert(Country.flag(entry.country), at: 0) }
         return parts.joined(separator: " · ")
     }

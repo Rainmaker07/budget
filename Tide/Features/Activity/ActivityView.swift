@@ -15,6 +15,7 @@ struct ActivityView: View {
         case all
         case kind(EntryKind)
         case member(NSManagedObjectID)
+        case reimbursements
     }
 
     @Environment(AppModel.self) private var model
@@ -232,6 +233,7 @@ struct ActivityView: View {
                     chip("Expenses", isOn: filter == .kind(.expense)) { filter = .kind(.expense) }
                     chip("Income", isOn: filter == .kind(.income)) { filter = .kind(.income) }
                     chip("Transfers", isOn: filter == .kind(.transfer)) { filter = .kind(.transfer) }
+                    chip("Reimbursements", isOn: filter == .reimbursements) { filter = .reimbursements }
                     if model.household.memberList.count > 1 {
                         ForEach(model.household.memberList, id: \.objectID) { member in
                             chip(member.displayName, isOn: filter == .member(member.objectID), member: member) {
@@ -346,6 +348,7 @@ struct ActivityView: View {
             case .all: break
             case .kind(let kind): if entry.kind != kind { return false }
             case .member(let id): if entry.payer?.objectID != id { return false }
+            case .reimbursements: if entry.reimbursement == nil { return false }
             }
             if !advanced.matches(entry) { return false }
             guard !query.isEmpty else { return true }

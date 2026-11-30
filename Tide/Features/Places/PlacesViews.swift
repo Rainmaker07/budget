@@ -109,6 +109,8 @@ struct PlaceDetailView: View {
     @State private var choosingCountry = false
     @State private var editingWebsite = false
     @State private var websiteText = ""
+    @State private var choosingCategoryForAll = false
+    @State private var categoryResult: String?
 
     var body: some View {
         let currency = model.currency
@@ -219,6 +221,7 @@ struct PlaceDetailView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Change logo", systemImage: "photo.circle") { editingLogo = true }
+                    Button("Change category for all…", systemImage: "folder") { choosingCategoryForAll = true }
                     Button("Rename", systemImage: "pencil") {
                         newName = place.displayName
                         renaming = true
@@ -254,6 +257,14 @@ struct PlaceDetailView: View {
         }
         .sheet(isPresented: $editingLogo) {
             PlaceLogoEditor(place: place)
+        }
+        .sheet(isPresented: $choosingCategoryForAll) {
+            PlaceCategoryPicker(place: place) { count, category in
+                categoryResult = "\(count) \(count == 1 ? "transaction" : "transactions") at \(place.displayName) moved to \(category.path)."
+            }
+        }
+        .alert(categoryResult ?? "", isPresented: Binding(get: { categoryResult != nil }, set: { if !$0 { categoryResult = nil } })) {
+            Button("OK", role: .cancel) {}
         }
         .alert("Website", isPresented: $editingWebsite) {
             TextField("e.g. koro.de", text: $websiteText)
@@ -526,5 +537,47 @@ struct PlaceLogoEditor: View {
         }
         try? context.save()
         dismiss()
+    }
+}
+
+/// Picks one category for every transaction at a place.
+struct PlaceCategoryPicker: View {
+    @ObservedObject var place: Place
+    var onDone: (Int, BudgetCategory) -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            TideList {
+                Section {
+                    Text("Every transaction at \(place.displayName) moves to the category you pick (split transactions keep their split). New ones there will use it too.")
+                        .font(.subheadline)
+                        .foregroundStyle(TidePalette.secondaryText)
+                }
+                ForEach([CategoryKind.expense, .income], id: \.self) { kind in
+                    Section(kind.title) {
+                        ForEach(model.household.pickableCategories([kind]), id: \.objectID) { category in
+                            Button {
+                                let count = PlaceStore.setCategory(category, forAllAt: place)
+                                dismiss()
+                                onDone(count, category)
+                            } label: {
+                                CategoryRow(category: category, detail: category.parent?.displayName)
+                                    .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Category for all")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                }
+            }
+        }
     }
 }

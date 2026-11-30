@@ -252,6 +252,8 @@ struct AccountDetailView: View {
     @State private var editing: AccountEditorView.Target?
     @State private var addingHolding = false
     @State private var addingMetal = false
+    @State private var correctingCash = false
+    @State private var cashText = ""
     @State private var settingMetalPrice = false
     @State private var importingT212 = false
     @State private var t212Table: T212Request?
@@ -287,7 +289,7 @@ struct AccountDetailView: View {
                 }
                 .frame(maxWidth: .infinity)
 
-                if account.kind.hasOwnBalance {
+                if account.kind.hasOwnBalance, account.kind != .investment || account.holdingList.isEmpty {
                     GlassCard {
                         Chart {
                             ForEach(history, id: \.month) { point in
@@ -370,6 +372,10 @@ struct AccountDetailView: View {
                     Menu {
                         Button("Add holding", systemImage: "plus") { addingHolding = true }
                         Button("Import from Trading 212…", systemImage: "square.and.arrow.down") { importingT212 = true }
+                        Button("Correct cash…", systemImage: "eurosign.circle") {
+                            cashText = ""
+                            correctingCash = true
+                        }
                         Button("Update prices", systemImage: "arrow.clockwise") {
                             Task { await MarketData.shared.refresh(model.household, context: context, force: true) }
                         }
@@ -390,6 +396,21 @@ struct AccountDetailView: View {
         .sheet(item: $editing) { AccountEditorView(target: $0) }
         .sheet(isPresented: $addingHolding) { HoldingEditorView(account: account) }
         .sheet(isPresented: $addingMetal) { MetalItemEditor(account: account) }
+        .alert("Correct cash", isPresented: $correctingCash) {
+            TextField(Money(InvestmentStore.portfolio(account).cash, account.currency).formatted(), text: $cashText)
+                .keyboardType(.decimalPad)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                if let actual = AmountParser.parse(cashText) {
+                    let current = InvestmentStore.portfolio(account).cash
+                    let previous = account.cashAdjustment?.decimalValue ?? 0
+                    account.cashAdjustment = (previous + actual - current).number
+                    try? context.save()
+                }
+            }
+        } message: {
+            Text("Enter the cash your broker shows. Tide is \(Money(InvestmentStore.portfolio(account).cash, account.currency).formatted()) now; the difference is kept out of your returns.")
+        }
         .sheet(isPresented: $settingMetalPrice) { MetalPriceSheet() }
         .sheet(item: $t212Table) { request in Trading212ImportView(account: account, table: request.table) }
         .fileImporter(isPresented: $importingT212, allowedContentTypes: [.commaSeparatedText, .plainText, .text, .data]) { result in

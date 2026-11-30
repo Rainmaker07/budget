@@ -16,6 +16,7 @@ struct EntryDetailView: View {
     @State private var pickingCountry = false
     @State private var editingExchange = false
     @State private var addingOriginalPrice = false
+    @State private var editingCounting = false
     @State private var editingPoints = false
     @State private var pointsText = ""
 
@@ -51,6 +52,9 @@ struct EntryDetailView: View {
         }
         .sheet(isPresented: $editingExchange) {
             ExchangeEditorView(entry: entry)
+        }
+        .sheet(isPresented: $editingCounting) {
+            CountingSheet(entry: entry)
         }
         .sheet(isPresented: $addingOriginalPrice) {
             OriginalPriceSheet(entry: entry)
@@ -222,6 +226,21 @@ struct EntryDetailView: View {
                 }
                 .buttonStyle(.plain)
 
+                if entry.kind != .transfer {
+                    divider
+                    Button { editingCounting = true } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "chart.pie").foregroundStyle(TidePalette.secondaryText).frame(width: 28)
+                            Text("Counts in budgets").foregroundStyle(TidePalette.secondaryText)
+                            Spacer()
+                            Text(EntryCountingLabel.text(for: entry, currency: model.currency) ?? "Fully")
+                            changeIndicator
+                        }
+                        .padding(12)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
                 if !entry.isExchange, entry.kind != .transfer, entry.isAbroad || entry.isForeign {
                     divider
                     Button { addingOriginalPrice = true } label: {

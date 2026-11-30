@@ -126,7 +126,8 @@ enum InvestmentStore {
     static func portfolio(_ account: Account, until date: Date = .now) -> PortfolioSummary {
         let account = account.balanceAccount
         var result = PortfolioSummary()
-        result.putIn = account.opening
+        // A cash correction (to match the broker) changes cash, not returns.
+        result.putIn = account.opening + (account.cashAdjustment?.decimalValue ?? 0)
         for entry in AccountStore.entries(for: account) {
             guard let when = entry.date, when <= date else { continue }
             let flow = AccountStore.flow(of: entry, for: account)
