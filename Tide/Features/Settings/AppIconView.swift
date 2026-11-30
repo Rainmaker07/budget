@@ -21,6 +21,7 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
 /// Settings → App icon: a grid of previews; tapping one switches the Home
 /// Screen icon (iOS confirms with an alert).
 struct AppIconView: View {
+    @Environment(AppModel.self) private var model
     @State private var selected = AppIconChoice.current
     @State private var failed = false
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 16), count: 4)
@@ -59,6 +60,7 @@ struct AppIconView: View {
                 .foregroundStyle(TidePalette.secondaryText)
                 .padding(.horizontal, 20)
         }
+        .tideBackground(model.snapshot.summary.health)
         .navigationTitle("App icon")
         .navigationBarTitleDisplayMode(.inline)
         .alert("The icon couldn't be changed", isPresented: $failed) {
