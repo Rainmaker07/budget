@@ -168,7 +168,8 @@ struct OwedCard: View {
     @State private var data: (owed: Decimal, count: Int, suggestions: [ReimbursementStore.Suggestion]) = (0, 0, [])
 
     var body: some View {
-        Group {
+        // A VStack (not a Group) so the loader runs even while it's empty.
+        VStack(spacing: 0) {
             if data.count > 0 || !data.suggestions.isEmpty {
                 GlassCard(padding: 14) {
                     VStack(alignment: .leading, spacing: 10) {
