@@ -34,7 +34,10 @@ enum InvestmentStore {
     static func pricePerGram(of holding: Holding, at date: Date? = nil) -> Decimal? {
         if let date {
             let day = date.formatted(.iso8601.year().month().day())
-            return holding.priceList.last(where: { ($0.dayID ?? "") <= day })?.close?.decimalValue
+            // Before the first price Tide fetched, the earliest one is the
+            // best estimate (better than a value of 0).
+            return (holding.priceList.last(where: { ($0.dayID ?? "") <= day }) ?? holding.priceList.first)?.close?.decimalValue
+                ?? holding.price
         }
         return holding.price ?? holding.priceList.last?.close?.decimalValue
     }
