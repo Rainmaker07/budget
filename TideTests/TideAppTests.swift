@@ -1142,3 +1142,115 @@ struct MigrationV7Tests {
         for store in storeCoordinator.persistentStores { try storeCoordinator.remove(store) }
     }
 }
+
+@Suite("0.4.6: metals, RevPoints, trips, category page")
+@MainActor
+struct MetalsPointsTripsTests {
+    @Test func metalsAreValuedByPureWeight() {
+        let f = Fixture()
+        let metals = Account(context: f.context)
+        metals.name = "Gold"
+        metals.kind = .metals
+        metals.household = f.household
+        let coin = InvestmentStore.addMetal(.gold, name: "1 oz bar", unitGrams: Metal.gramsPerTroyOunce, fineness: Decimal(string: "0.9999")!,
+                                            pieces: 2, boughtFor: 6000, on: .now.addingTimeInterval(-86_400), to: metals, context: f.context)
+        #expect(InvestmentStore.value(of: coin) == 0) // no price yet
+        InvestmentStore.setMetalPrice(100, for: .gold, in: f.household, manual: false, context: f.context)
+        let expected = (Metal.gramsPerTroyOunce * Decimal(string: "0.9999")! * 2 * 100).rounded(scale: 2)
+        #expect(InvestmentStore.value(of: coin) == expected)
+        #expect(AccountStore.balance(of: metals) == expected) // buying metal isn't cash
+        #expect(coin.position.costBasis == 6000)
+        let worth = AccountStore.netWorth(f.household)
+        #expect(worth.assets >= expected)
+    }
+
+    @Test func revPointsSuggestionTotalsAndBalance() {
+        let f = Fixture()
+        AppSettings.suggestsPoints = true
+        AppSettings.eurosPerPoint = 10
+        defer { AppSettings.suggestsPoints = false }
+        #expect(AppSettings.suggestedPoints(for: Decimal(string: "49.90")!) == 4)
+        let entry = f.entry(50, category: "Groceries")
+        entry.rewardPoints = 5
+        let other = f.entry(25, category: "Restaurants")
+        other.rewardPoints = 2
+        PointsStore.redeem(3, note: "Test", on: .now, household: f.household, context: f.context)
+        let totals = PointsStore.totals(f.household, context: f.context)
+        #expect(totals.earned == 7 && totals.redeemed == 3)
+        let month = PointsStore.months(f.household, context: f.context, last: MonthKey(date: .now), count: 1).first
+        #expect(month?.earned == 7 && month?.redeemed == 3)
+        AppSettings.suggestsPoints = false
+        #expect(AppSettings.suggestedPoints(for: 100) == 0)
+    }
+
+    @Test func tripTransactionsAndLocalCurrency() throws {
+        let f = Fixture()
+        let london = f.entry(Decimal(string: "49.38")!, place: "Dishoom", category: "Restaurants")
+        london.countryCode = "GB"
+        let home = f.entry(20, place: "Bakery", category: "Groceries")
+        try f.context.save()
+        let trip = try #require(ReportsStore.trips(f.household, context: f.context).first)
+        let entries = TripStore.entries(of: trip, household: f.household, context: f.context)
+        #expect(entries == [london])
+        #expect(!entries.contains(home))
+        #expect(TripStore.localCurrency(for: "GB") == .gbp)
+        #expect(TripStore.localCurrency(for: "IN") == "INR")
+        #expect(TripStore.byCategory(entries).first?.value.1 == Decimal(string: "49.38"))
+    }
+
+    @Test func categoryPageAddsUpWithSplits() {
+        let f = Fixture()
+        let month = MonthKey(date: .now)
+        let food = f.category("Groceries").parent!
+        f.entry(40, category: "Groceries")
+        let split = f.entry(30, category: "Household")
+        let part = EntrySplit(context: f.context)
+        part.amount = Decimal(12).number
+        part.category = f.category("Restaurants")
+        part.entry = split
+        let rest = EntrySplit(context: f.context)
+        rest.amount = Decimal(18).number
+        rest.category = f.category("Household")
+        rest.sortOrder = 1
+        rest.entry = split
+        try? f.context.save()
+        let parts = CategoryMonth.parts(of: food, in: month, household: f.household, context: f.context)
+        #expect(parts.reduce(Decimal(0)) { $0 + $1.amount } == 52)
+        let snapshot = MonthSnapshot.build(for: month, household: f.household, context: f.context)
+        #expect(CategoryMonth.line(for: food, in: snapshot).actual == 52)
+        let history = CategoryMonth.history(of: food, ending: month, household: f.household, context: f.context)
+        #expect(history.count == 6)
+    }
+}
+
+@Suite("Migration v8 → v9")
+@MainActor
+struct MigrationV8Tests {
+    @Test func upgradesVersion8Store() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("Tide.sqlite")
+        let version8 = try #require(TideModel.history.first {
+            $0.entitiesByName["LedgerEntry"]?.attributesByName["exchangeCurrency"] != nil && $0.entitiesByName["PointsRedemption"] == nil
+        })
+        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: version8)
+        try coordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: url, options: StoreMigrator.storeOptions)
+        let old = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+        old.persistentStoreCoordinator = coordinator
+        let household = NSEntityDescription.insertNewObject(forEntityName: "Household", into: old)
+        let entry = NSEntityDescription.insertNewObject(forEntityName: "LedgerEntry", into: old)
+        entry.setValue(household, forKey: "household")
+        entry.setValue(NSDecimalNumber(string: "12"), forKey: "baseAmount")
+        try old.save()
+        for store in coordinator.persistentStores { try coordinator.remove(store) }
+
+        #expect(try StoreMigrator.migrateIfNeeded(storeAt: url))
+        let controller = PersistenceController(storeURL: url)
+        let entries = try controller.viewContext.fetch(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry"))
+        #expect(entries.first?.rewardPoints == 0)
+        #expect(entries.first?.base == 12)
+        let storeCoordinator = controller.container.persistentStoreCoordinator
+        for store in storeCoordinator.persistentStores { try storeCoordinator.remove(store) }
+    }
+}

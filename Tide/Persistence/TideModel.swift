@@ -23,8 +23,10 @@ import CoreData
 /// - v7 (0.4.1): names an account goes by in bank exports (for imports)
 /// - v8 (0.4.5): currency exchanges (the amount and currency received),
 ///   original logo photo and its crop
+/// - v9 (0.4.6): RevPoints on transactions and redemptions, accounts that
+///   collect points, precious metals (metal, weight and fineness on holdings)
 enum TideModel {
-    static let currentVersion = 8
+    static let currentVersion = 9
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -285,6 +287,26 @@ enum TideModel {
             }
         }
 
+        if version >= 9 {
+            entry.properties += [AttributeSpec.int32("rewardPoints")].map(makeAttribute)
+            account.properties += [AttributeSpec.bool("collectsPoints")].map(makeAttribute)
+            if let holding = entities.first(where: { $0.name == "Holding" }) {
+                holding.properties += [
+                    AttributeSpec.string("metalRaw"),
+                    AttributeSpec.decimal("unitGrams"),
+                    AttributeSpec.decimal("fineness"),
+                ].map(makeAttribute)
+            }
+            let redemption = entity("PointsRedemption", PointsRedemption.self)
+            redemption.attributes(common + [
+                .date("date"),
+                .int32("points"),
+                .string("note"),
+            ])
+            relate(household, "pointsRedemptions", .toMany, .cascadeDeleteRule, redemption, "household", .toOne, .nullifyDeleteRule)
+            entities.append(redemption)
+        }
+
         let model = NSManagedObjectModel()
         model.entities = entities
         model.versionIdentifiers = ["\(version)"]
@@ -343,6 +365,9 @@ struct AttributeSpec {
     static func decimal(_ name: String, optionalNoDefault: Bool = false) -> AttributeSpec {
         AttributeSpec(name: name, type: .decimalAttributeType,
                       defaultValue: optionalNoDefault ? nil : NSDecimalNumber.zero)
+    }
+    static func int32(_ name: String) -> AttributeSpec {
+        AttributeSpec(name: name, type: .integer32AttributeType, defaultValue: NSNumber(value: 0))
     }
     static func int16(_ name: String) -> AttributeSpec {
         AttributeSpec(name: name, type: .integer16AttributeType, defaultValue: NSNumber(value: 0))

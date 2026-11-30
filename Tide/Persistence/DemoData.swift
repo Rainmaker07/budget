@@ -398,6 +398,29 @@ enum DemoData {
         PlaceStore.find(named: "Dishoom London", in: household, context: context)?.countryCode = "GB"
         PlaceStore.find(named: "Borough Market", in: household, context: context)?.countryCode = "GB"
         PlaceStore.find(named: "Edeka", in: household, context: context)?.colorName = "yellow"
+        // Precious metals: two Krugerrands and a silver bar.
+        let metals = account("Gold & silver", .metals, AccountKind.metals.defaultIcon, "yellow", balance: 0, order: 6)
+        metals.owner = alex
+        InvestmentStore.addMetal(.gold, name: "Krugerrand 1 oz", unitGrams: Metal.Unit.troyOunce.grams(1 / Decimal(string: "0.9167")!),
+                                 fineness: Decimal(string: "0.9167")!, pieces: 2, boughtFor: 5200,
+                                 on: calendar.date(byAdding: .month, value: -14, to: now) ?? now, to: metals, context: context)
+        InvestmentStore.addMetal(.silver, name: "Silver bar 100 g", unitGrams: 100, fineness: Decimal(string: "0.999")!, pieces: 1,
+                                 boughtFor: 95, on: calendar.date(byAdding: .month, value: -8, to: now) ?? now, to: metals, context: context)
+        for (daysAgo, gold, silver) in [(60, "112.40", "1.05"), (30, "117.90", "1.12"), (0, "121.35", "1.18")] {
+            let time = calendar.date(byAdding: .day, value: -daysAgo, to: now) ?? now
+            InvestmentStore.setMetalPrice(Decimal(string: gold)!, for: .gold, in: household, manual: false, at: time, context: context)
+            InvestmentStore.setMetalPrice(Decimal(string: silver)!, for: .silver, in: household, manual: false, at: time, context: context)
+        }
+
+        // RevPoints on Sam's card (one point per 10 €), and one redemption.
+        joint.collectsPoints = true
+        let spending = (try? context.fetch(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry"))) ?? []
+        for entry in spending where entry.kind == .expense && entry.account == samCard {
+            entry.rewardPoints = Int32(truncating: NSDecimalNumber(decimal: (entry.base / 10).rounded(scale: 0, mode: .down)))
+        }
+        PointsStore.redeem(30, note: "Hotel discount", on: calendar.date(byAdding: .month, value: -1, to: now) ?? now,
+                           household: household, context: context)
+
         // Automatic logos (drawn here, as demo mode never downloads): plain
         // backgrounds get removed like real ones.
         for (name, text, color) in [("Rewe", "REWE", UIColor.systemRed), ("Aral", "Aral", UIColor.systemBlue),

@@ -13,6 +13,8 @@ struct SettingsView: View {
     @AppStorage("settings.centsFirst") private var centsFirst = false
     @AppStorage("settings.rememberDateMinutes") private var rememberMinutes = 5
     @State private var pickingCountry = false
+    @AppStorage("settings.points.suggest") private var suggestsPoints = false
+    @AppStorage("settings.points.eurosPerPoint") private var eurosPerPointText = "10"
 
     var body: some View {
         @Bindable var model = model
@@ -80,6 +82,27 @@ struct SettingsView: View {
                     Text("Entering transactions")
                 } footer: {
                     Text("After you add a transaction for an earlier day, the next one starts on that day for a while, so entering old receipts is quick.")
+                }
+
+                Section {
+                    Toggle("Suggest points", isOn: $suggestsPoints)
+                    if suggestsPoints {
+                        HStack {
+                            Text("1 point per")
+                            Spacer()
+                            TextField("10", text: $eurosPerPointText)
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                                .frame(maxWidth: 80)
+                            Text(model.currency.symbol())
+                        }
+                    }
+                } header: {
+                    Text("RevPoints")
+                } footer: {
+                    Text(suggestsPoints
+                         ? "Card payments on accounts that collect RevPoints get this many points filled in; you can change them on each transaction."
+                         : "Turn on to fill in RevPoints from your plan's rate. Choose which accounts collect points in Wealth → account → Edit.")
                 }
 
                 Section {

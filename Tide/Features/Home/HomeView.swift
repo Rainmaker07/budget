@@ -185,7 +185,12 @@ private struct CategoryGrid: View {
         GlassEffectContainer(spacing: 12) {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                 ForEach(items) { item in
-                    CategoryTile(item: item, currency: currency)
+                    NavigationLink {
+                        CategoryMonthView(category: item.category)
+                    } label: {
+                        CategoryTile(item: item, currency: currency)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -243,6 +248,9 @@ private struct TransferStrip: View {
         GlassCard(padding: 4) {
             VStack(spacing: 0) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    NavigationLink {
+                        CategoryMonthView(category: item.category)
+                    } label: {
                     HStack(spacing: 12) {
                         IconBadge(systemName: item.category.symbol, color: item.category.color, size: 32)
                         VStack(alignment: .leading, spacing: 1) {
@@ -260,6 +268,9 @@ private struct TransferStrip: View {
                         }
                     }
                     .padding(12)
+                    .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
                     if index < items.count - 1 {
                         Divider().padding(.leading, 56)
                     }

@@ -289,6 +289,27 @@ enum AppSettings {
         set { defaults.set(newValue, forKey: "settings.rememberDateMinutes") }
     }
 
+    /// Pre-fill RevPoints on card payments from a rate.
+    static var suggestsPoints: Bool {
+        get { defaults.bool(forKey: "settings.points.suggest") }
+        set { defaults.set(newValue, forKey: "settings.points.suggest") }
+    }
+
+    /// Euros spent per point (e.g. 10 = one point per 10 €).
+    static var eurosPerPoint: Decimal {
+        get {
+            defaults.string(forKey: "settings.points.eurosPerPoint")
+                .flatMap { Decimal(string: $0.replacingOccurrences(of: ",", with: "."), locale: Locale(identifier: "en_US_POSIX")) } ?? 10
+        }
+        set { defaults.set(NSDecimalNumber(decimal: newValue).stringValue, forKey: "settings.points.eurosPerPoint") }
+    }
+
+    /// The suggested points for spending `amount` (0 when suggestions are off).
+    static func suggestedPoints(for amount: Decimal) -> Int32 {
+        guard suggestsPoints, eurosPerPoint > 0, amount > 0 else { return 0 }
+        return Int32(truncating: NSDecimalNumber(decimal: (amount / eurosPerPoint).rounded(scale: 0, mode: .down)))
+    }
+
     static var weeklyBackup: Bool {
         get { defaults.object(forKey: "settings.weeklyBackup") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "settings.weeklyBackup") }

@@ -145,7 +145,7 @@ final class BudgetCategory: TideObject {
 }
 
 enum AccountKind: String, CaseIterable, Identifiable {
-    case current, debitCard, creditCard, cash, savings, investment, loan
+    case current, debitCard, creditCard, cash, savings, investment, metals, loan
 
     var id: String { rawValue }
 
@@ -157,6 +157,7 @@ enum AccountKind: String, CaseIterable, Identifiable {
         case .cash: "Cash"
         case .savings: "Savings"
         case .investment: "Investments"
+        case .metals: "Precious metals"
         case .loan: "Loan"
         }
     }
@@ -169,6 +170,7 @@ enum AccountKind: String, CaseIterable, Identifiable {
         case .cash: "eurosign.circle.fill"
         case .savings: "banknote.fill"
         case .investment: "chart.line.uptrend.xyaxis"
+        case .metals: "square.stack.3d.up.fill"
         case .loan: "doc.text.fill"
         }
     }
@@ -184,7 +186,7 @@ enum AccountKind: String, CaseIterable, Identifiable {
         case .current, .debitCard, .cash: "Everyday"
         case .creditCard: "Credit cards"
         case .savings: "Savings"
-        case .investment: "Investments"
+        case .investment, .metals: "Investments"
         case .loan: "Loans"
         }
     }
@@ -222,6 +224,9 @@ final class Account: TideObject {
     }
 
     var ownerLabel: String { owner?.displayName ?? "Joint" }
+
+    /// Transactions on this account can collect RevPoints.
+    @NSManaged var collectsPoints: Bool
 
     /// Names this account goes by in bank exports, one per line or comma
     /// (e.g. "F" for transfers to yourself, "Instant Access Savings").
@@ -301,6 +306,8 @@ final class LedgerEntry: TideObject {
     @NSManaged var taxAmount: NSDecimalNumber?
     /// Currency exchanges: what came in. The original amount/currency is
     /// what went out; `baseAmount` is its value in the household currency.
+    /// RevPoints (or other reward points) collected with this payment.
+    @NSManaged var rewardPoints: Int32
     @NSManaged var exchangeAmount: NSDecimalNumber?
     @NSManaged var exchangeCurrency: String?
 
@@ -585,6 +592,12 @@ final class RecurringRule: TideObject {
 
 @objc(TDHolding)
 final class Holding: TideObject {
+    /// Precious metals: which metal, the weight of one piece in grams, and
+    /// how pure it is (0.9999 = 999.9; 0 means 999.9).
+    @NSManaged var metalRaw: String?
+    @NSManaged var unitGrams: NSDecimalNumber?
+    @NSManaged var fineness: NSDecimalNumber?
+
     @NSManaged var name: String?
     @NSManaged var isin: String?
     /// Price-feed symbol, e.g. "VGVE.XETRA".
@@ -603,6 +616,13 @@ final class Holding: TideObject {
     var currency: CurrencyCode { CurrencyCode(currencyCode ?? "EUR") }
     var price: Decimal? { lastPrice?.decimalValue }
     var ticker: String { symbol?.split(separator: ".").first.map(String.init) ?? symbol ?? "" }
+
+    var metal: Metal? { metalRaw.flatMap(Metal.init(rawValue:)) }
+    var isMetal: Bool { metal != nil }
+    /// Pure metal in grams (all pieces).
+    var pureGrams: Decimal {
+        Metal.pureGrams(unitGrams: unitGrams?.decimalValue ?? 0, fineness: fineness?.decimalValue ?? 0, pieces: position.quantity)
+    }
 
     var tradeList: [Trade] {
         (trades as? Set<Trade> ?? []).sorted { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
@@ -656,4 +676,12 @@ final class PricePoint: TideObject {
 
 extension Decimal {
     var number: NSDecimalNumber { NSDecimalNumber(decimal: self) }
+}
+
+@objc(TDPointsRedemption)
+final class PointsRedemption: TideObject {
+    @NSManaged var date: Date?
+    @NSManaged var points: Int32
+    @NSManaged var note: String?
+    @NSManaged var household: Household?
 }

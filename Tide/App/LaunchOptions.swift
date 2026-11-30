@@ -28,6 +28,12 @@ enum LaunchOptions {
     /// `-sheet settings` or `-sheet categories` opens that screen on launch.
     static var sheet: String? { defaults.string(forKey: "sheet") }
 
+    /// `-metals YES` opens the precious metals account in Wealth.
+    static var opensMetals: Bool { defaults.bool(forKey: "metals") }
+
+    /// `-trip YES` opens the most recent trip in Reports → Trips.
+    static var opensTrip: Bool { defaults.bool(forKey: "trip") }
+
     /// `-portfolio YES` opens the investment account in Wealth.
     static var opensPortfolio: Bool { defaults.bool(forKey: "portfolio") }
 

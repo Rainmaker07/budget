@@ -164,6 +164,9 @@ enum RevolutImport {
                     if let code = entry.place?.countryCode { entry.countryCode = code }
                     entry.category = category(for: entry, household: household)
                 }
+                if item.kind == .expense, item.isCardPayment, account.balanceAccount.collectsPoints {
+                    entry.rewardPoints = AppSettings.suggestedPoints(for: entry.base)
+                }
             case .skip:
                 break
             }

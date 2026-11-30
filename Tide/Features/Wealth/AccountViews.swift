@@ -38,6 +38,7 @@ struct AccountEditorView: View {
     /// Whose account it is; nil = joint.
     @State private var owner: Member?
     @State private var importNames = ""
+    @State private var collectsPoints = false
     @State private var showsCurrencyPicker = false
     @State private var confirmingArchive = false
     @State private var loaded = false
@@ -96,8 +97,10 @@ struct AccountEditorView: View {
                             LabeledContent("Currency", value: "\(currency.rawValue) – \(currency.localizedName())")
                         }
                         .buttonStyle(.plain)
-                        AmountTextField(title: kind.isLiability ? "Owed when added" : "Balance when added",
-                                        value: $opening, currency: currency)
+                        if kind != .metals {
+                            AmountTextField(title: kind.isLiability ? "Owed when added" : "Balance when added",
+                                            value: $opening, currency: currency)
+                        }
                     } footer: {
                         Text("Tide adds and subtracts transactions from this. Correct it any time with a month-end check-in.")
                     }
@@ -118,7 +121,7 @@ struct AccountEditorView: View {
                     }
                 }
 
-                if kind != .loan, kind != .investment {
+                if kind != .loan, kind != .investment, kind != .metals {
                     Section {
                         ForEach(model.household.memberList, id: \.objectID) { member in
                             Toggle(isOn: Binding(
@@ -132,6 +135,14 @@ struct AccountEditorView: View {
                         Text("Default for")
                     } footer: {
                         Text("New transactions by this person start on this account.")
+                    }
+                }
+
+                if kind == .current || kind == .debitCard || kind == .creditCard {
+                    Section {
+                        Toggle("Collects RevPoints", isOn: $collectsPoints)
+                    } footer: {
+                        Text("Transactions on this account get a RevPoints field (Settings → RevPoints can fill it in for you).")
                     }
                 }
 
@@ -198,6 +209,7 @@ struct AccountEditorView: View {
         defaultFor = Set(account.defaultForMembersList.map(\.objectID))
         owner = account.owner
         importNames = account.importNames ?? ""
+        collectsPoints = account.collectsPoints
     }
 
     private func save() {
@@ -218,6 +230,7 @@ struct AccountEditorView: View {
         account.parentAccount = kind == .debitCard ? parent : nil
         account.colorName = colorName
         account.owner = owner
+        account.collectsPoints = collectsPoints
         account.importNameList = importNames.split(whereSeparator: { $0 == "," || $0 == "\n" }).map(String.init)
         for member in model.household.memberList {
             if defaultFor.contains(member.objectID) {
@@ -238,6 +251,8 @@ struct AccountDetailView: View {
     @Environment(\.managedObjectContext) private var context
     @State private var editing: AccountEditorView.Target?
     @State private var addingHolding = false
+    @State private var addingMetal = false
+    @State private var settingMetalPrice = false
     @State private var importingT212 = false
     @State private var t212Table: T212Request?
     @State private var importError: String?
@@ -298,10 +313,13 @@ struct AccountDetailView: View {
                 if account.kind == .investment {
                     PortfolioSection(account: account)
                 }
+                if account.kind == .metals {
+                    MetalsSection(account: account)
+                }
 
                 // Investment accounts list their deposits, dividends and trades
-                // under Cash instead.
-                if account.kind != .investment || account.holdingList.isEmpty {
+                // under Cash instead; metals have no transactions.
+                if account.kind != .metals, account.kind != .investment || account.holdingList.isEmpty {
                     SectionHeader(title: "Transactions", detail: "\(entries.count)")
                     GlassCard(padding: 4) {
                         LazyVStack(spacing: 0) {
@@ -334,7 +352,21 @@ struct AccountDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                if account.kind == .investment {
+                if account.kind == .metals {
+                    Menu {
+                        Button("Add item", systemImage: "plus") { addingMetal = true }
+                        Button("Update prices", systemImage: "arrow.clockwise") {
+                            for holding in account.holdingList where holding.isMetal { holding.manualPrice = false }
+                            Task { await MarketData.shared.refreshMetals(model.household, context: context, force: true) }
+                        }
+                        Button("Set price…", systemImage: "eurosign") { settingMetalPrice = true }
+                        Divider()
+                        Button("Edit account", systemImage: "pencil") { editing = .edit(account) }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                    }
+                    .accessibilityLabel("Account options")
+                } else if account.kind == .investment {
                     Menu {
                         Button("Add holding", systemImage: "plus") { addingHolding = true }
                         Button("Import from Trading 212…", systemImage: "square.and.arrow.down") { importingT212 = true }
@@ -357,6 +389,8 @@ struct AccountDetailView: View {
         }
         .sheet(item: $editing) { AccountEditorView(target: $0) }
         .sheet(isPresented: $addingHolding) { HoldingEditorView(account: account) }
+        .sheet(isPresented: $addingMetal) { MetalItemEditor(account: account) }
+        .sheet(isPresented: $settingMetalPrice) { MetalPriceSheet() }
         .sheet(item: $t212Table) { request in Trading212ImportView(account: account, table: request.table) }
         .fileImporter(isPresented: $importingT212, allowedContentTypes: [.commaSeparatedText, .plainText, .text, .data]) { result in
             guard case .success(let url) = result else { return }

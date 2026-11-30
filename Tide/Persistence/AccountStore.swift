@@ -57,6 +57,11 @@ enum AccountStore {
     /// The balance at `date` (end of that moment).
     static func balance(of account: Account, at date: Date = .now) -> Decimal {
         let account = account.balanceAccount
+        // Precious metals: what the metal is worth (buying it isn't cash here).
+        if account.kind == .metals {
+            let isNow = abs(date.timeIntervalSinceNow) < 60
+            return account.holdingList.reduce(account.opening) { $0 + InvestmentStore.value(of: $1, at: isNow ? nil : date) }
+        }
         // Investment accounts with holdings: cash (deposits, income, trades)
         // plus the market value of what's held. No check-ins needed.
         if !account.holdingList.isEmpty {

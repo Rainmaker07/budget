@@ -179,6 +179,43 @@ final class MarketData {
             }
         }
         try? context.save()
+        await refreshMetals(household, context: context, force: force)
+    }
+
+    // MARK: Precious metals
+
+    /// Metal prices twice a day: after Xetra opens (9:00) and after it closes
+    /// (17:30), the first time Tide is open after each. One request per metal.
+    func refreshMetals(_ household: Household, context: NSManagedObjectContext, force: Bool = false) async {
+        let items = InvestmentStore.holdings(household).filter { $0.isMetal && !$0.position.isClosed }
+        for metal in Metal.allCases {
+            let group = items.filter { $0.metal == metal }
+            guard !group.isEmpty, !group.contains(where: \.manualPrice) else { continue }
+            let last = group.compactMap(\.lastPriceAt).max()
+            guard force || Metal.needsUpdate(lastUpdate: last, now: .now) else { continue }
+            do {
+                let perGram = try await metalPricePerGram(metal)
+                InvestmentStore.setMetalPrice(perGram, for: metal, in: household, manual: false, context: context)
+            } catch {
+                lastError = "\(metal.title): \(error.localizedDescription)"
+                if case MarketError.budget = error { return }
+                if case MarketError.limit = error { return }
+            }
+        }
+    }
+
+    /// Spot price per troy ounce in dollars, converted with the ECB rate.
+    /// Gold falls back to Xetra-Gold (one unit = 1 g of gold, in euros).
+    func metalPricePerGram(_ metal: Metal) async throws -> Decimal {
+        do {
+            let quote = try await quote(metal.spotSymbol)
+            guard let rate = ExchangeRateService.shared.rates?.rate(from: .usd, to: .eur, on: .now) else { throw MarketError.noData }
+            return Metal.perGram(fromOunce: rate.convert(Money(quote.price, .usd)).amount)
+        } catch {
+            guard metal == .gold else { throw error }
+            if case MarketError.budget = error { throw error }
+            return try await quote("4GLD.XETRA").price
+        }
     }
 }
 

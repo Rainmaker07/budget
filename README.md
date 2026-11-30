@@ -1,6 +1,6 @@
 # Tide
 
-**Version 0.4.5** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
+**Version 0.4.6** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
 
 A calm, Liquid Glass budget app for couples, for iOS 27.
 
@@ -24,6 +24,8 @@ any currency allowed for spending abroad.
   with total spent per shop or vendor
 - **Wealth**: net worth over time, accounts and cards with balances and
   owners, month-end check-in, savings rate, debt payoff planner
+- **Precious metals**: coins and bars valued by pure weight, prices twice a day
+- **RevPoints**: points per transaction, suggested from your rate, redemptions
 - **Investments**: holdings with live prices (EODHD), Trading 212 import,
   cash, returns from what you deposited, allocation, dividends, sold
   positions as a bar chart

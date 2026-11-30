@@ -124,6 +124,10 @@ Currency exchanges (Quick Add, type change, Revolut import), Revolut Started
 Date, spent vs. received at places, logo zoom and crop, this month vs.
 before by category with transactions, round + button.
 
+### ✅ v0.4.6 — Category pages, RevPoints, trips & precious metals
+Budget tiles open a category page, RevPoints with suggestions and
+redemptions, trip pages with original prices, precious metals in Wealth.
+
 ### v0.5 — Apple extras
 Widgets (may need a paid developer account for the shared data container;
 checked before starting), Live Activity, Control Center, Siri / Shortcuts,

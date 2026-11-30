@@ -22,9 +22,78 @@ enum InvestmentStore {
     }
 
     static func value(of holding: Holding, at date: Date? = nil) -> Decimal {
+        if holding.isMetal { return metalValue(of: holding, at: date) }
         let quantity = date.map { Position.quantity(of: holding.records, at: $0) } ?? holding.position.quantity
         guard quantity > 0, let price = price(of: holding, at: date) else { return 0 }
         return (quantity * price).rounded(scale: 2)
+    }
+
+    // MARK: Precious metals
+
+    /// Price per gram in euros for a metal item (never its purchase price).
+    static func pricePerGram(of holding: Holding, at date: Date? = nil) -> Decimal? {
+        if let date {
+            let day = date.formatted(.iso8601.year().month().day())
+            return holding.priceList.last(where: { ($0.dayID ?? "") <= day })?.close?.decimalValue
+        }
+        return holding.price ?? holding.priceList.last?.close?.decimalValue
+    }
+
+    static func metalValue(of holding: Holding, at date: Date? = nil) -> Decimal {
+        let pieces = date.map { Position.quantity(of: holding.records, at: $0) } ?? holding.position.quantity
+        guard pieces > 0, let price = pricePerGram(of: holding, at: date) else { return 0 }
+        return (Metal.pureGrams(unitGrams: holding.unitGrams?.decimalValue ?? 0,
+                                fineness: holding.fineness?.decimalValue ?? 0, pieces: pieces) * price).rounded(scale: 2)
+    }
+
+    /// Adds a metal item: one buy of `pieces` for what it cost (0 if unknown).
+    @discardableResult
+    static func addMetal(_ metal: Metal, name: String, unitGrams: Decimal, fineness: Decimal, pieces: Decimal,
+                         boughtFor: Decimal, on date: Date, to account: Account, context: NSManagedObjectContext) -> Holding {
+        let holding = Holding(context: context)
+        holding.name = name
+        holding.metalRaw = metal.rawValue
+        holding.unitGrams = unitGrams.number
+        holding.fineness = fineness.number
+        holding.currencyCode = account.currency.rawValue
+        holding.sortOrder = Int16(account.holdingList.count)
+        holding.account = account
+        // Share today's price with items of the same metal.
+        if let other = account.holdingList.first(where: { $0 != holding && $0.metal == metal && $0.lastPrice != nil }) {
+            holding.lastPrice = other.lastPrice
+            holding.lastPriceAt = other.lastPriceAt
+            holding.manualPrice = other.manualPrice
+        }
+        let trade = Trade(context: context)
+        trade.side = .buy
+        trade.date = date
+        trade.quantity = pieces.number
+        trade.price = (pieces > 0 ? (boughtFor / pieces).rounded(scale: 4) : 0).number
+        trade.priceCurrency = account.currency.rawValue
+        trade.amount = boughtFor.number
+        trade.holding = holding
+        try? context.save()
+        return holding
+    }
+
+    /// Sets the price per gram for every item of `metal` (manual price).
+    static func setMetalPrice(_ price: Decimal, for metal: Metal, in household: Household, manual: Bool,
+                              at time: Date = .now, context: NSManagedObjectContext) {
+        let day = time.formatted(.iso8601.year().month().day())
+        for holding in holdings(household) where holding.metal == metal {
+            holding.lastPrice = price.number
+            holding.lastPriceAt = time
+            holding.manualPrice = manual
+            if let point = holding.priceList.first(where: { $0.dayID == day }) {
+                point.close = price.number
+            } else {
+                let point = PricePoint(context: context)
+                point.dayID = day
+                point.close = price.number
+                point.holding = holding
+            }
+        }
+        try? context.save()
     }
 
     /// Cash held in an investment account: its ledger flows minus buys plus sells.

@@ -128,6 +128,10 @@ struct WealthView: View {
                 }
             }
             .task {
+                if LaunchOptions.opensMetals, path.isEmpty,
+                   let metals = model.household.accountList.first(where: { $0.kind == .metals }) {
+                    path.append(metals.objectID)
+                }
                 if LaunchOptions.opensPortfolio, path.isEmpty,
                    let investments = model.household.accountList.first(where: { $0.kind == .investment && !$0.holdingList.isEmpty }) {
                     path.append(investments.objectID)

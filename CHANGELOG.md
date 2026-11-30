@@ -3,6 +3,37 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.4.6 — Category pages, RevPoints, trips & precious metals
+
+### New
+- **Budget tiles on Home open the category**: spent of budget with what's
+  left (and anything carried in), Edit budget, the last 6 months against the
+  budget, subcategories, and every transaction (split transactions show
+  their part). Month arrows on the page. Plan works as before.
+- **RevPoints**: turn on "Collects RevPoints" for an account and add points
+  in Quick Add, on a transaction or with Bulk Edit. Settings → RevPoints can
+  fill them in from your rate (e.g. 1 point per 10 €), also on Revolut card
+  payments you import. Record redeemed points. **Reports → RevPoints** shows
+  points per month, points per 100 € spent, where you earned most, and the
+  balance.
+- **Trip pages**: tap a trip for its dates, total and per day, a map,
+  spending by category (and by country), and all its transactions with the
+  local price. **Add the original price** (e.g. £42,10) to transactions
+  booked in euros, from the trip or the transaction page.
+- **Precious metals** in Wealth (new account type): gold, silver, platinum
+  and palladium coins and bars with weight (g, kg, oz), pieces and fineness;
+  only the pure metal is valued. Prices per gram update after Xetra opens
+  (9:00) and closes (17:30), via EODHD (gold falls back to Xetra-Gold), or
+  set them by hand. Optional purchase price for gain/loss. Counts in net
+  worth.
+
+### Under the hood
+- Database schema v9 (RevPoints and redemptions, accounts that collect
+  points, metal details on holdings) with automatic upgrade.
+- New tests: metal weights and update times, metal values and balances,
+  RevPoints suggestion and totals, trip transactions and local currency,
+  category page totals with splits, v8 → v9 migration.
+
 ## 0.4.5 — Exchanges, logo crop & category comparison
 
 ### New

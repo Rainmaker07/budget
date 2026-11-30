@@ -939,3 +939,34 @@ import Testing
         #expect(wild.scale == 8 && wild.x == 1 && wild.y == -1)
     }
 }
+
+@Suite struct MetalTests {
+    @Test func pureWeightAndPrice() {
+        // A Krugerrand weighs 33.93 g at 916.7: one troy ounce of gold.
+        let gross = Metal.Unit.troyOunce.grams(1 / Decimal(string: "0.9167")!)
+        let pure = Metal.pureGrams(unitGrams: gross, fineness: Decimal(string: "0.9167")!, pieces: 2)
+        #expect(abs((pure - 2 * Metal.gramsPerTroyOunce).doubleValue) < 0.01)
+        #expect(Metal.pureGrams(unitGrams: 100, fineness: 0, pieces: 1) == Decimal(string: "99.99"))
+        #expect(Metal.Unit.kilogram.grams(Decimal(string: "0.5")!) == 500)
+        #expect(Metal.perGram(fromOunce: Metal.gramsPerTroyOunce * 120) == 120)
+    }
+
+    @Test func updatesAtOpenAndClose() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = MarketHours.timeZone
+        func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+        }
+        // Tuesday 1 December 2026.
+        #expect(Metal.latestUpdateMoment(before: at(1, 12)) == at(1, 9))
+        #expect(Metal.latestUpdateMoment(before: at(1, 18)) == at(1, 17, 30))
+        // Before Tuesday's open: Monday's close.
+        let mondayClose = calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 17, minute: 30))!
+        #expect(Metal.latestUpdateMoment(before: at(1, 8)) == mondayClose)
+        #expect(Metal.needsUpdate(lastUpdate: at(1, 9, 5), now: at(1, 12)) == false)
+        #expect(Metal.needsUpdate(lastUpdate: at(1, 9, 5), now: at(1, 17, 45)))
+        #expect(Metal.needsUpdate(lastUpdate: nil, now: at(1, 12)))
+        // Saturday: Friday's close stays.
+        #expect(Metal.needsUpdate(lastUpdate: at(4, 17, 40), now: at(5, 12)) == false)
+    }
+}

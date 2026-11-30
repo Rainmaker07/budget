@@ -18,6 +18,7 @@ struct ReportsView: View {
         var tips: [Insights.Insight]
         var tripCount: Int
         var countryCount: Int
+        var pointsThisMonth: Int
     }
 
     private func loadHub() -> Hub {
@@ -29,17 +30,18 @@ struct ReportsView: View {
             flow: ReportsStore.monthlyFlow(household, context: context, last: month, count: 6),
             tips: ReportsStore.insights(household, context: context),
             tripCount: ReportsStore.trips(household, context: context).count,
-            countryCount: ReportsStore.visitedCountries(household, context: context).count
+            countryCount: ReportsStore.visitedCountries(household, context: context).count,
+            pointsThisMonth: PointsStore.months(household, context: context, last: month, count: 1).first?.earned ?? 0
         )
     }
 
     enum Page: String, Hashable, CaseIterable {
-        case calendar, breakdown, cashFlow, flow, trends, insights, budgets, year, trips, savings
+        case calendar, breakdown, cashFlow, flow, trends, insights, budgets, year, trips, savings, points
     }
 
     var body: some View {
         let month = MonthKey(date: .now)
-        let data = hub ?? Hub(daily: [], slices: [], flow: [], tips: [], tripCount: 0, countryCount: 0)
+        let data = hub ?? Hub(daily: [], slices: [], flow: [], tips: [], tripCount: 0, countryCount: 0, pointsThisMonth: 0)
         let daily = data.daily
         let slices = data.slices
         let flow = data.flow
@@ -91,6 +93,8 @@ struct ReportsView: View {
                         tile(.savings, title: "Savings & investing", symbol: "banknote.fill")
                         tile(.trips, title: "Trips", symbol: "airplane",
                              detail: "\(data.countryCount) countries · \(data.tripCount) trips")
+                        tile(.points, title: "RevPoints", symbol: "sparkle",
+                             detail: "\(data.pointsThisMonth) this month")
                     }
                 }
                 .padding(.horizontal, 16)
@@ -111,6 +115,7 @@ struct ReportsView: View {
                 case .year: YearOverviewView()
                 case .trips: TripsReportView()
                 case .savings: SavingsTrendsView()
+                case .points: RevPointsReportView()
                 }
             }
             .task { if hub == nil { hub = loadHub() } }

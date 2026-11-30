@@ -14,6 +14,7 @@ struct BulkEditView: View {
 
     @State private var type: BulkEdit.TypeChange?
     @State private var category: BudgetCategory?
+    @State private var pointsText = ""
     @State private var account: Account?
     @State private var payer: Member?
     @State private var country: String?
@@ -57,6 +58,14 @@ struct BulkEditView: View {
                             Text(member.displayName).tag(Optional(member))
                         }
                     }
+                    HStack {
+                        Text("RevPoints")
+                        Spacer()
+                        TextField("Keep", text: $pointsText)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(maxWidth: 100)
+                    }
                     Button {
                         choosingCountry = true
                     } label: {
@@ -81,12 +90,15 @@ struct BulkEditView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", systemImage: "checkmark") {
                         BulkEdit.apply(to: entries, type: type, category: category, account: account, payer: payer, country: country)
+                        if let points = Int32(pointsText.filter(\.isNumber)) {
+                            for entry in entries { entry.rewardPoints = points }
+                        }
                         try? context.save()
                         model.refresh()
                         onDone()
                         dismiss()
                     }
-                    .disabled(type == nil && category == nil && account == nil && payer == nil && country == nil)
+                    .disabled(type == nil && category == nil && account == nil && payer == nil && country == nil && pointsText.isEmpty)
                 }
             }
             .sheet(isPresented: $choosingCountry) {

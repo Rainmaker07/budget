@@ -164,6 +164,8 @@ public enum Revolut {
         public var toCurrency: CurrencyCode? = nil
         /// Exchanges: Revolut's fee, booked separately as an expense.
         public var fee: Decimal = 0
+        /// A card payment (these can collect RevPoints).
+        public var isCardPayment = false
 
         public var id: String { rowIDs.joined(separator: " & ") }
     }
@@ -230,6 +232,7 @@ public enum Revolut {
                             amount: row.amount < 0 ? abs(row.amount) + row.fee : max(0, row.amount - row.fee),
                             currency: row.currency, description: row.description, payee: name ?? row.description,
                             account: own, toAccount: nil, isInterest: false, note: nil)
+            item.isCardPayment = row.typeKey == "cardpayment"
             if !row.isCompleted {
                 item.kind = .skip
                 item.note = "Not completed (\(row.state.lowercased()))"

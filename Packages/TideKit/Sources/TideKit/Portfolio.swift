@@ -167,3 +167,88 @@ public enum MarketHours {
         return priceTime < lastClose(before: now)
     }
 }
+
+/// Gold, silver, platinum and palladium: weights, purity and value.
+public enum Metal: String, CaseIterable, Sendable, Identifiable {
+    case gold, silver, platinum, palladium
+
+    public var id: String { rawValue }
+    public var title: String { rawValue.capitalized }
+
+    /// Grams in one troy ounce.
+    public static let gramsPerTroyOunce = Decimal(string: "31.1034768")!
+
+    /// EODHD spot symbols (price per troy ounce in US dollars).
+    public var spotSymbol: String {
+        switch self {
+        case .gold: "XAUUSD.FOREX"
+        case .silver: "XAGUSD.FOREX"
+        case .platinum: "XPTUSD.FOREX"
+        case .palladium: "XPDUSD.FOREX"
+        }
+    }
+
+    /// Weight units for entering pieces.
+    public enum Unit: String, CaseIterable, Sendable, Identifiable {
+        case gram, kilogram, troyOunce
+        public var id: String { rawValue }
+        public var title: String {
+            switch self {
+            case .gram: "g"
+            case .kilogram: "kg"
+            case .troyOunce: "oz"
+            }
+        }
+        public func grams(_ amount: Decimal) -> Decimal {
+            switch self {
+            case .gram: amount
+            case .kilogram: amount * 1000
+            case .troyOunce: amount * Metal.gramsPerTroyOunce
+            }
+        }
+    }
+
+    /// Common purities: 999.9 bars, 916.7 (22 ct, e.g. Krugerrand), 900 (old coins), 585 (14 ct).
+    public static let finenessPresets: [Decimal] = [
+        Decimal(string: "0.9999")!, Decimal(string: "0.999")!, Decimal(string: "0.9167")!,
+        Decimal(string: "0.900")!, Decimal(string: "0.750")!, Decimal(string: "0.585")!,
+    ]
+
+    /// Pure metal in grams: weight of one piece × purity × pieces.
+    public static func pureGrams(unitGrams: Decimal, fineness: Decimal, pieces: Decimal) -> Decimal {
+        let purity = fineness > 0 && fineness <= 1 ? fineness : Decimal(string: "0.9999")!
+        return unitGrams * purity * pieces
+    }
+
+    /// Price per gram from a price per troy ounce.
+    public static func perGram(fromOunce price: Decimal) -> Decimal {
+        (price / gramsPerTroyOunce).rounded(scale: 4)
+    }
+
+    /// When gold is updated: once after Xetra opens (9:00) and once after it
+    /// closes (17:30) on trading days. True if the last price is older than
+    /// the latest of those moments.
+    public static func needsUpdate(lastUpdate: Date?, now: Date) -> Bool {
+        guard let last = lastUpdate else { return true }
+        guard let moment = latestUpdateMoment(before: now) else { return false }
+        return last < moment
+    }
+
+    /// The latest market open or close at or before `now`.
+    public static func latestUpdateMoment(before now: Date) -> Date? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = MarketHours.timeZone
+        var day = now
+        for _ in 0..<10 {
+            if MarketHours.isTradingDay(day) {
+                let open = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day)!
+                let close = calendar.date(bySettingHour: 17, minute: 30, second: 0, of: day)!
+                if close <= now { return close }
+                if open <= now { return open }
+            }
+            day = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: day))!
+                .addingTimeInterval(23 * 3600 + 59 * 60)
+        }
+        return nil
+    }
+}

@@ -15,6 +15,9 @@ struct EntryDetailView: View {
     @State private var pickingCategory = false
     @State private var pickingCountry = false
     @State private var editingExchange = false
+    @State private var addingOriginalPrice = false
+    @State private var editingPoints = false
+    @State private var pointsText = ""
 
     var body: some View {
         let currency = model.currency
@@ -48,6 +51,17 @@ struct EntryDetailView: View {
         }
         .sheet(isPresented: $editingExchange) {
             ExchangeEditorView(entry: entry)
+        }
+        .sheet(isPresented: $addingOriginalPrice) {
+            OriginalPriceSheet(entry: entry)
+        }
+        .alert("RevPoints", isPresented: $editingPoints) {
+            TextField("Points", text: $pointsText).keyboardType(.numberPad)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                entry.rewardPoints = Int32(pointsText.filter(\.isNumber)) ?? 0
+                try? context.save()
+            }
         }
         .sheet(item: $recurringTarget) { target in
             RecurringEditorView(target: target)
@@ -208,9 +222,43 @@ struct EntryDetailView: View {
                 }
                 .buttonStyle(.plain)
 
+                if !entry.isExchange, entry.kind != .transfer, entry.isAbroad || entry.isForeign {
+                    divider
+                    Button { addingOriginalPrice = true } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "banknote").foregroundStyle(TidePalette.secondaryText).frame(width: 28)
+                            Text("Original price").foregroundStyle(TidePalette.secondaryText)
+                            Spacer()
+                            Text(entry.isForeign ? entry.original.formatted() : "Add")
+                                .foregroundStyle(entry.isForeign ? Color.primary : TidePalette.accent(for: .calm))
+                            changeIndicator
+                        }
+                        .padding(12)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
                 if entry.isForeign, let rate = exchangeRate {
                     divider
                     row("Exchange rate", value: rate, icon: "globe")
+                }
+                if entry.rewardPoints != 0 || (entry.kind == .expense && entry.account?.balanceAccount.collectsPoints == true) {
+                    divider
+                    Button {
+                        pointsText = "\(entry.rewardPoints)"
+                        editingPoints = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "sparkle").foregroundStyle(TidePalette.secondaryText).frame(width: 28)
+                            Text("RevPoints").foregroundStyle(TidePalette.secondaryText)
+                            Spacer()
+                            Text("\(entry.rewardPoints)")
+                            changeIndicator
+                        }
+                        .padding(12)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
                 }
                 if let note = entry.note, !note.isEmpty {
                     divider
