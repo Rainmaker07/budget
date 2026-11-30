@@ -34,6 +34,9 @@ enum LaunchOptions {
     /// `-trip YES` opens the most recent trip in Reports → Trips.
     static var opensTrip: Bool { defaults.bool(forKey: "trip") }
 
+    /// `-subscriptions YES` opens Plan → Subscriptions.
+    static var opensSubscriptions: Bool { defaults.bool(forKey: "subscriptions") }
+
     /// `-portfolio YES` opens the investment account in Wealth.
     static var opensPortfolio: Bool { defaults.bool(forKey: "portfolio") }
 

@@ -332,12 +332,6 @@ enum ReportsStore {
 
     // MARK: - Trips
 
-    static func trips(_ household: Household, context: NSManagedObjectContext) -> [DetectedTrip] {
-        let all = entries(household, context: context, in: ReportPeriod.allTime.interval(), kinds: [.expense])
-        let spending = all.compactMap { entry in entry.date.map { (date: $0, country: entry.country, amount: entry.counted) } }
-        return DetectedTrip.detect(spending, home: household.home).reversed()
-    }
-
     /// Every country with spending, home included.
     static func visitedCountries(_ household: Household, context: NSManagedObjectContext) -> Set<String> {
         let all = entries(household, context: context, in: ReportPeriod.allTime.interval(), kinds: [.expense])

@@ -827,7 +827,7 @@ struct ReportsTests {
         let daily = ReportsStore.dailySpending(f.household, context: f.context, month: month)
         #expect(daily[0] == 140)
 
-        let trips = ReportsStore.trips(f.household, context: f.context)
+        let trips = TripStore.plan(f.household, context: f.context).visible
         #expect(trips.count == 1)
         #expect(trips.first?.countries == ["IT"])
         #expect(ReportsStore.visitedCountries(f.household, context: f.context) == ["IT", f.household.home])
@@ -1169,18 +1169,22 @@ struct MetalsPointsTripsTests {
         AppSettings.suggestsPoints = true
         AppSettings.eurosPerPoint = 10
         defer { AppSettings.suggestsPoints = false }
-        #expect(AppSettings.suggestedPoints(for: Decimal(string: "49.90")!) == 4)
+        let account = Account(context: f.context)
+        account.name = "Revolut"
+        account.household = f.household
+        account.collectsPoints = true
+        #expect(PointsStore.suggested(amount: Decimal(string: "49.90")!, account: account, member: nil, place: nil) == Decimal(string: "4.99"))
         let entry = f.entry(50, category: "Groceries")
-        entry.rewardPoints = 5
+        entry.points = 5
         let other = f.entry(25, category: "Restaurants")
-        other.rewardPoints = 2
+        other.points = Decimal(string: "2.5")!
         PointsStore.redeem(3, note: "Test", on: .now, household: f.household, context: f.context)
         let totals = PointsStore.totals(f.household, context: f.context)
-        #expect(totals.earned == 7 && totals.redeemed == 3)
+        #expect(totals.earned == Decimal(string: "7.5") && totals.redeemed == 3)
         let month = PointsStore.months(f.household, context: f.context, last: MonthKey(date: .now), count: 1).first
-        #expect(month?.earned == 7 && month?.redeemed == 3)
+        #expect(month?.earned == Decimal(string: "7.5") && month?.redeemed == 3)
         AppSettings.suggestsPoints = false
-        #expect(AppSettings.suggestedPoints(for: 100) == 0)
+        #expect(PointsStore.suggested(amount: 100, account: account, member: nil, place: nil) == 0)
     }
 
     @Test func tripTransactionsAndLocalCurrency() throws {
@@ -1189,8 +1193,9 @@ struct MetalsPointsTripsTests {
         london.countryCode = "GB"
         let home = f.entry(20, place: "Bakery", category: "Groceries")
         try f.context.save()
-        let trip = try #require(ReportsStore.trips(f.household, context: f.context).first)
-        let entries = TripStore.entries(of: trip, household: f.household, context: f.context)
+        let plan = TripStore.plan(f.household, context: f.context)
+        let trip = try #require(plan.visible.first)
+        let entries = plan.allEntries(of: trip)
         #expect(entries == [london])
         #expect(!entries.contains(home))
         #expect(TripStore.localCurrency(for: "GB") == .gbp)
@@ -1485,5 +1490,310 @@ struct FastSeriesAndCacheTests {
         #expect(actuals[month]?[f.category("Groceries").objectID] == 50)
         DiskCache.clearAll()
         #expect(MonthTotalsCache.shared.totals(for: month, household: f.household, context: f.context).spending == 50)
+    }
+}
+
+@Suite("0.4.9: trips, countries, RevPoints rates, subscriptions")
+@MainActor
+struct TripsPointsSubscriptionsTests {
+    private func day(_ month: Int, _ day: Int, hour: Int = 12) -> Date {
+        Calendar.current.date(from: DateComponents(year: 2026, month: month, day: day, hour: hour))!
+    }
+
+    @discardableResult
+    private func spend(_ f: Fixture, _ amount: Decimal, _ place: String, country: String?, on date: Date,
+                       category: String = "Restaurants") -> LedgerEntry {
+        let entry = f.entry(amount, place: place, category: category, date: date)
+        entry.countryCode = country
+        try? f.context.save()
+        return entry
+    }
+
+    @Test func tripsJoinWithinSevenDaysAndMerge() throws {
+        let f = Fixture()
+        TripStore.maxGap = 7
+        spend(f, 20, "Chai stall", country: "IN", on: day(11, 2))
+        spend(f, 30, "Thali", country: "IN", on: day(11, 6))
+        spend(f, 25, "Dosa", country: "IN", on: day(11, 11))
+        spend(f, 40, "Momo", country: "NP", on: day(11, 30))
+        var plan = TripStore.plan(f.household, context: f.context)
+        // 6 → 11 Nov is four days without spending: one trip. Nepal on the 30th is another.
+        #expect(plan.visible.count == 2)
+        let india = try #require(plan.visible.first { $0.countries == ["IN"] })
+        #expect(india.total == 75)
+        #expect(india.name == Country.name("IN"))
+
+        let id = try #require(TripStore.merge(plan.visible, plan: plan, household: f.household, context: f.context))
+        plan = TripStore.plan(f.household, context: f.context)
+        #expect(plan.visible.count == 1)
+        let merged = try #require(plan.trip(id))
+        #expect(merged.total == 115)
+        #expect(merged.countries == ["IN", "NP"])
+        #expect(merged.name == "\(Country.name("IN")) & \(Country.name("NP"))")
+        #expect(merged.customName == nil)
+
+        // New spending abroad on its dates joins the saved trip.
+        spend(f, 10, "Tea", country: "IN", on: day(11, 20))
+        plan = TripStore.plan(f.household, context: f.context)
+        #expect(plan.trip(id)?.total == 125)
+        #expect(plan.visible.count == 1)
+
+        // Renaming keeps the trip; the automatic name comes back when cleared.
+        let renamed = TripStore.update(merged, name: "Himalaya", start: merged.start, end: merged.end, countries: merged.countries,
+                                       includesHome: false, plan: plan, household: f.household, context: f.context)
+        #expect(TripStore.plan(f.household, context: f.context).trip(renamed)?.name == "Himalaya")
+        TripStore.maxGap = 7
+    }
+
+    @Test func addedTripHomeSpendingBookingsSplitAndHide() throws {
+        let f = Fixture()
+        let home = f.household.home
+        let id = TripStore.add(name: "Baltic weekend", start: day(6, 5), end: day(6, 8), countries: [],
+                               includesHome: false, household: f.household, context: f.context)
+        var plan = TripStore.plan(f.household, context: f.context)
+        // A trip with no spending yet.
+        #expect(plan.trip(id)?.total == 0)
+        #expect(plan.trip(id)?.name == "Baltic weekend")
+
+        spend(f, 18, "Fischbude", country: home, on: day(6, 6))
+        plan = TripStore.plan(f.household, context: f.context)
+        #expect(plan.trip(id)?.total == 0) // home spending doesn't count…
+        let trip = try #require(plan.trip(id))
+        _ = TripStore.update(trip, name: "Baltic weekend", start: trip.start, end: trip.end, countries: [], includesHome: true,
+                             plan: plan, household: f.household, context: f.context)
+        plan = TripStore.plan(f.household, context: f.context)
+        #expect(plan.trip(id)?.total == 18) // …until the trip includes it
+
+        // A train ticket booked a month before, at home: added by hand.
+        let ticket = spend(f, 59, "Deutsche Bahn", country: nil, on: day(5, 2), category: "Flights & trains")
+        let candidates = TripStore.candidates(for: try #require(plan.trip(id)), plan: plan)
+        #expect(candidates.first == ticket) // travel first
+        TripStore.addBookings([ticket], to: try #require(plan.trip(id)), plan: plan, household: f.household, context: f.context)
+        plan = TripStore.plan(f.household, context: f.context)
+        #expect(plan.trip(id)?.total == 77)
+        #expect(plan.trip(id)?.bookingIDs == [TripStore.key(ticket)])
+        #expect(ticket.countryCode == nil) // its country stays
+        #expect(TripStore.trip(containing: ticket, plan: plan)?.id == id)
+
+        // Split: bookings stay with the first part.
+        spend(f, 12, "Ice cream", country: home, on: day(6, 8))
+        plan = TripStore.plan(f.household, context: f.context)
+        let ids = try #require(TripStore.split(try #require(plan.trip(id)), at: day(6, 8), plan: plan,
+                                               household: f.household, context: f.context))
+        plan = TripStore.plan(f.household, context: f.context)
+        #expect(plan.trip(ids.0)?.total == 77)
+        #expect(plan.trip(ids.1)?.total == 12)
+
+        // Hidden trips stay hidden, also after more spending.
+        TripStore.setHidden(true, try #require(plan.trip(ids.1)), plan: plan, household: f.household, context: f.context)
+        plan = TripStore.plan(f.household, context: f.context)
+        #expect(plan.hidden.count == 1)
+        #expect(plan.visible.count == 1)
+    }
+
+    @Test func hiddenDetectedTripDoesNotComeBack() throws {
+        let f = Fixture()
+        spend(f, 9, "Bar", country: "AT", on: day(3, 1))
+        var plan = TripStore.plan(f.household, context: f.context)
+        TripStore.setHidden(true, try #require(plan.visible.first), plan: plan, household: f.household, context: f.context)
+        spend(f, 7, "Bakery", country: "AT", on: day(3, 1, hour: 18))
+        plan = TripStore.plan(f.household, context: f.context)
+        #expect(plan.visible.isEmpty)
+        #expect(plan.hidden.first?.total == 16)
+    }
+
+    @Test func recentCountriesNewestFirst() {
+        let f = Fixture()
+        spend(f, 5, "A", country: "FR", on: day(1, 1))
+        spend(f, 5, "B", country: "IT", on: day(2, 1))
+        spend(f, 5, "C", country: f.household.home, on: day(3, 1))
+        spend(f, 5, "D", country: "FR", on: day(4, 1))
+        #expect(TripStore.recentCountries(f.household, context: f.context) == ["FR", "IT"])
+    }
+
+    @Test func pointsRatesPerPersonAndPlaceWithDecimals() throws {
+        let f = Fixture()
+        AppSettings.suggestsPoints = true
+        defer { AppSettings.suggestsPoints = false }
+        let joint = Account(context: f.context)
+        joint.name = "Joint"
+        joint.household = f.household
+        joint.collectsPoints = true
+        joint.pointsPerEuro = NSDecimalNumber(string: "0.1")
+        let alex = Member(context: f.context)
+        alex.name = "Alex"
+        alex.household = f.household
+        let sam = Member(context: f.context)
+        sam.name = "Sam"
+        sam.household = f.household
+        let hotel = try #require(PlaceStore.findOrCreate(named: "Hotels.com", in: f.household, context: f.context))
+        PointsStore.setRate(Decimal(string: "0.25")!, on: joint, member: sam, place: nil, context: f.context)
+        PointsStore.setRate(3, on: joint, member: nil, place: hotel, context: f.context)
+        PointsStore.setRate(5, on: joint, member: sam, place: hotel, context: f.context)
+
+        #expect(PointsStore.suggested(amount: Decimal(string: "19.90")!, account: joint, member: alex, place: nil) == Decimal(string: "1.99"))
+        #expect(PointsStore.suggested(amount: 20, account: joint, member: sam, place: nil) == 5)
+        #expect(PointsStore.suggested(amount: 20, account: joint, member: alex, place: hotel) == 60)
+        #expect(PointsStore.suggested(amount: 20, account: joint, member: sam, place: hotel) == 100)
+
+        // Points on an account that doesn't collect them still count in the overview.
+        let other = Account(context: f.context)
+        other.name = "Other bank"
+        other.household = f.household
+        let entry = f.entry(10, category: "Groceries")
+        entry.account = other
+        entry.points = Decimal(string: "0.75")!
+        try f.context.save()
+        #expect(PointsStore.totals(f.household, context: f.context).earned == Decimal(string: "0.75"))
+    }
+
+    @Test func recalculateKeepsTypedPointsAndUpgradeMovesWholePoints() throws {
+        let f = Fixture()
+        AppSettings.suggestsPoints = true
+        AppSettings.eurosPerPoint = 10
+        defer { AppSettings.suggestsPoints = false }
+        let card = Account(context: f.context)
+        card.name = "Card"
+        card.household = f.household
+        card.collectsPoints = true
+        // From 0.4.8: whole points, one suggested (49,90 € → 4) and one typed (7).
+        let suggested = f.entry(Decimal(string: "49.90")!, category: "Groceries")
+        suggested.account = card
+        suggested.rewardPoints = 4
+        let typed = f.entry(30, category: "Groceries")
+        typed.account = card
+        typed.rewardPoints = 7
+        let redemption = PointsRedemption(context: f.context)
+        redemption.points = 3
+        redemption.household = f.household
+        try f.context.save()
+
+        PointsStore.upgrade(f.household, context: f.context)
+        #expect(suggested.points == 4 && suggested.rewardPoints == 0 && !suggested.pointsManual)
+        #expect(typed.points == 7 && typed.pointsManual)
+        #expect(redemption.spent == 3)
+        #expect(card.pointsPerEuro?.decimalValue == Decimal(string: "0.1"))
+
+        card.pointsPerEuro = NSDecimalNumber(string: "0.2")
+        let recalculation = PointsStore.recalculation(f.household, context: f.context)
+        #expect(recalculation.changes.count == 1)
+        #expect(recalculation.before == 4 && recalculation.after == Decimal(string: "9.98"))
+        PointsStore.apply(recalculation, context: f.context)
+        #expect(suggested.points == Decimal(string: "9.98"))
+        #expect(typed.points == 7)
+    }
+
+    @Test func subscriptionsSeparateAssignAndCancel() throws {
+        let f = Fixture()
+        let calendar = Calendar.current
+        let start = calendar.date(byAdding: .month, value: -4, to: calendar.startOfDay(for: .now))!
+        func month(_ offset: Int, day: Int) -> Date {
+            let first = calendar.date(byAdding: .month, value: offset, to: start)!
+            return calendar.date(bySetting: .day, value: day, of: first) ?? first
+        }
+        for offset in 0..<4 {
+            f.entry(Decimal(string: "2.99")!, place: "Apple", category: "Groceries", date: month(offset, day: 3).addingTimeInterval(36_000))
+            f.entry(Decimal(string: "10.99")!, place: "Apple", category: "Groceries", date: month(offset, day: 19).addingTimeInterval(36_000))
+        }
+        let apple = try #require(PlaceStore.find(named: "Apple", in: f.household, context: f.context))
+        let before = ReportsStore.breakdown(f.household, context: f.context, in: ReportPeriod.allTime.interval(), by: .category)
+            .reduce(Decimal(0)) { $0 + $1.amount }
+
+        let suggestions = SubscriptionStore.suggestions(f.household, context: f.context)
+        #expect(suggestions.count == 2)
+        let groups = SubscriptionStore.groups(at: apple)
+        #expect(groups.map(\.amount).sorted() == [Decimal(string: "2.99")!, Decimal(string: "10.99")!])
+        #expect(groups.allSatisfy { $0.cadence == .monthly && $0.charges.count == 4 })
+        let icloud = SubscriptionStore.create(from: try #require(groups.first { $0.amount < 5 }), at: apple, name: "iCloud+",
+                                              household: f.household, context: f.context)
+        let music = SubscriptionStore.create(from: try #require(groups.first { $0.amount > 5 }), at: apple, name: "Apple Music",
+                                             household: f.household, context: f.context)
+        #expect(icloud.charges.count == 4 && music.charges.count == 4)
+        #expect(SubscriptionStore.suggestions(f.household, context: f.context).isEmpty)
+
+        // Nothing counts twice: charges are still the same transactions.
+        let after = ReportsStore.breakdown(f.household, context: f.context, in: ReportPeriod.allTime.interval(), by: .category)
+            .reduce(Decimal(0)) { $0 + $1.amount }
+        #expect(after == before)
+        #expect(SubscriptionStore.totals([icloud, music]).monthly == Decimal(string: "13.98"))
+
+        // A new, slightly dearer Music charge joins Music and moves its renewal on.
+        let renewal = try #require(music.renewsOn)
+        let charge = f.entry(Decimal(string: "11.99")!, place: "Apple", category: "Groceries", date: renewal.addingTimeInterval(3_600))
+        #expect(SubscriptionStore.assignNew(f.household, context: f.context) == 1)
+        #expect(charge.subscription == music)
+        #expect(music.price == Decimal(string: "11.99"))
+        #expect(try #require(music.renewsOn) > renewal)
+        #expect(SubscriptionStore.flags(music).contains(.priceChanged(from: Decimal(string: "10.99")!)))
+
+        // Taken off, it stays off.
+        SubscriptionStore.remove(charge, context: f.context)
+        #expect(SubscriptionStore.assignNew(f.household, context: f.context) == 0)
+        #expect(charge.subscription == nil)
+
+        // Cancelled: runs until it ends, no longer active, flagged when charged again.
+        SubscriptionStore.cancel(icloud, endsOn: .now.addingTimeInterval(5 * 86_400), context: f.context)
+        if case .ending = icloud.status() {} else { Issue.record("should still be running") }
+        #expect(SubscriptionStore.totals([icloud, music]).active == 1)
+        let late = f.entry(Decimal(string: "2.99")!, place: "Apple", category: "Groceries", date: .now.addingTimeInterval(3 * 86_400))
+        SubscriptionStore.assignNew(f.household, context: f.context)
+        #expect(late.subscription == icloud)
+        #expect(SubscriptionStore.chargedAfterCancelling(late))
+
+        // Reminders: 3 days before Music renews and before iCloud+ ends.
+        let reminders = SubscriptionStore.reminders([icloud, music], now: .now.addingTimeInterval(-10 * 86_400))
+        #expect(reminders.contains { $0.title.contains("Apple Music renews") })
+        #expect(reminders.contains { $0.title.contains("iCloud+ ends") })
+    }
+
+    @Test func renewalDateSetByHandKeepsItsDay() throws {
+        let f = Fixture()
+        let subscription = SubscriptionStore.add(name: "Newspaper", place: PlaceStore.findOrCreate(named: "Zeitung", in: f.household, context: f.context),
+                                                 amount: 9, cadence: .monthly, interval: 1, renewsOn: day(3, 15, hour: 0),
+                                                 category: nil, account: nil, payer: nil, household: f.household, context: f.context)
+        #expect(subscription.keepsDay)
+        let entry = f.entry(9, place: "Zeitung", category: "Groceries", date: day(3, 14))
+        SubscriptionStore.link(entry, to: subscription)
+        #expect(Calendar.current.component(.day, from: try #require(subscription.renewsOn)) == 15)
+        #expect(Calendar.current.component(.month, from: try #require(subscription.renewsOn)) == 4)
+    }
+}
+
+@Suite("Migration v10 → v11")
+@MainActor
+struct MigrationV10Tests {
+    @Test func upgradesVersion10Store() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("Tide.sqlite")
+        let version10 = try #require(TideModel.history.first {
+            $0.entitiesByName["LedgerEntry"]?.attributesByName["countedAmount"] != nil && $0.entitiesByName["Trip"] == nil
+        })
+        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: version10)
+        try coordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: url, options: StoreMigrator.storeOptions)
+        let old = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+        old.persistentStoreCoordinator = coordinator
+        let household = NSEntityDescription.insertNewObject(forEntityName: "Household", into: old)
+        let entry = NSEntityDescription.insertNewObject(forEntityName: "LedgerEntry", into: old)
+        entry.setValue(household, forKey: "household")
+        entry.setValue(NSDecimalNumber(string: "42"), forKey: "baseAmount")
+        entry.setValue(NSNumber(value: 6), forKey: "rewardPoints")
+        try old.save()
+        for store in coordinator.persistentStores { try coordinator.remove(store) }
+
+        #expect(try StoreMigrator.migrateIfNeeded(storeAt: url))
+        let controller = PersistenceController(storeURL: url)
+        let context = controller.viewContext
+        let entries = try context.fetch(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry"))
+        let migrated = try #require(entries.first)
+        #expect(migrated.points == 0 && migrated.rewardPoints == 6)
+        #expect(migrated.trip == nil && migrated.subscription == nil)
+        let home = try #require(migrated.household)
+        PointsStore.upgrade(home, context: context)
+        #expect(migrated.points == 6)
+        #expect(try context.fetch(NSFetchRequest<Trip>(entityName: "Trip")).isEmpty)
+        let storeCoordinator = controller.container.persistentStoreCoordinator
+        for store in storeCoordinator.persistentStores { try storeCoordinator.remove(store) }
     }
 }

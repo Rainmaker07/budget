@@ -64,19 +64,26 @@ struct CountryPicker: View {
     @Binding var selection: String
     var home: String
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var model
+    @Environment(\.managedObjectContext) private var context
     @State private var search = ""
+    @State private var recent: [String] = []
 
     var body: some View {
         NavigationStack {
             TideList {
                 if search.isEmpty {
                     Section("Home") { row(home) }
+                    if !recent.isEmpty {
+                        Section("Recent") { ForEach(recent, id: \.self) { row($0) } }
+                    }
                 }
                 Section {
                     ForEach(filtered, id: \.self) { row($0) }
                 }
             }
             .searchable(text: $search, prompt: "Search countries")
+            .task { recent = TripStore.recentCountries(model.household, context: context).filter { $0 != home } }
             .navigationTitle("Country")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

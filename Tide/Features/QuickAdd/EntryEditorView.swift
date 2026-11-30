@@ -65,7 +65,7 @@ struct EntryEditorView: View {
     @State private var place: Place?
     @State private var note = ""
     /// RevPoints; nil = not typed (a suggestion may apply).
-    @State private var points: Int32?
+    @State private var points: Decimal?
     @State private var editingPoints = false
     @State private var pointsText = ""
     @State private var showsPad = false
@@ -187,9 +187,9 @@ struct EntryEditorView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .alert("RevPoints", isPresented: $editingPoints) {
-                TextField("Points", text: $pointsText).keyboardType(.numberPad)
+                TextField("Points", text: $pointsText).keyboardType(.decimalPad)
                 Button("Cancel", role: .cancel) {}
-                Button("Save") { points = Int32(pointsText.filter(\.isNumber)) ?? 0 }
+                Button("Save") { points = RevPoints.parse(pointsText) ?? 0 }
             } message: {
                 Text("Points collected with this payment.")
             }
@@ -594,12 +594,12 @@ struct EntryEditorView: View {
 
                     if kind == .expense, account?.balanceAccount.collectsPoints == true {
                         Button {
-                            pointsText = "\(points ?? AppSettings.suggestedPoints(for: baseAmount ?? 0))"
+                            pointsText = RevPoints.format(points ?? suggestedPoints)
                             editingPoints = true
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "sparkle")
-                                Text("\(points ?? AppSettings.suggestedPoints(for: baseAmount ?? 0)) RevPoints")
+                                Text("\(RevPoints.format(points ?? suggestedPoints)) RevPoints")
                                     .lineLimit(1)
                             }
                             .detailChip()
@@ -823,10 +823,15 @@ struct EntryEditorView: View {
             .map(\.element)
     }
 
+    /// Points at the matching rate for what's entered so far.
+    private var suggestedPoints: Decimal {
+        PointsStore.suggested(amount: baseAmount ?? 0, account: account, member: payer, place: place)
+    }
+
     private func prepare() {
         guard !prepared else { return }
         prepared = true
-        if case .edit(let existing) = mode, existing.rewardPoints != 0 { points = existing.rewardPoints }
+        if case .edit(let existing) = mode, existing.points != 0 { points = existing.points }
 
         rankedPlaces = PlaceStore.ranked(in: household, context: context)
         recentPlaces = PlaceStore.recent(in: household, context: context)
@@ -920,10 +925,12 @@ struct EntryEditorView: View {
         entry.note = trimmedNote.isEmpty ? nil : trimmedNote
         entry.toAccount = kind == .transfer ? (toAccount ?? linkedAccount(for: category)) : nil
         entry.countryCode = country
-        if kind == .expense, account?.balanceAccount.collectsPoints == true {
-            entry.rewardPoints = points ?? (mode.isEditing ? entry.rewardPoints : AppSettings.suggestedPoints(for: baseAmount))
-        } else if points != nil {
-            entry.rewardPoints = points ?? 0
+        if let points {
+            if points != entry.points { entry.pointsManual = true }
+            entry.points = points
+        } else if kind == .expense, account?.balanceAccount.collectsPoints == true, !mode.isEditing {
+            entry.points = PointsStore.suggested(amount: baseAmount, account: account, member: payer, place: resolvedPlace)
+            entry.pointsManual = false
         }
         if let resolvedPlace, resolvedPlace.countryCode == nil || country != household.home {
             resolvedPlace.countryCode = country

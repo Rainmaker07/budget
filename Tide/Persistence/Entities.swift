@@ -227,6 +227,16 @@ final class Account: TideObject {
 
     /// Transactions on this account can collect RevPoints.
     @NSManaged var collectsPoints: Bool
+    /// RevPoints per 1 of the home currency (0.1 = one point per 10 €).
+    @NSManaged var pointsPerEuro: NSDecimalNumber?
+    /// Special rates for a person or a place.
+    @NSManaged var pointsRates: NSSet?
+
+    var pointsRateList: [PointsRate] {
+        (pointsRates as? Set<PointsRate> ?? []).sorted {
+            ($0.member?.displayName ?? "", $0.place?.displayName ?? "") < ($1.member?.displayName ?? "", $1.place?.displayName ?? "")
+        }
+    }
     /// Investment accounts: correction so cash matches the broker.
     @NSManaged var cashAdjustment: NSDecimalNumber?
 
@@ -308,8 +318,22 @@ final class LedgerEntry: TideObject {
     @NSManaged var taxAmount: NSDecimalNumber?
     /// Currency exchanges: what came in. The original amount/currency is
     /// what went out; `baseAmount` is its value in the household currency.
-    /// RevPoints (or other reward points) collected with this payment.
+    /// Whole RevPoints from before 0.4.9; moved to `pointsEarned` on upgrade.
     @NSManaged var rewardPoints: Int32
+    /// RevPoints (or other reward points) collected with this payment, with decimals.
+    @NSManaged var pointsEarned: NSDecimalNumber?
+    /// The points were typed in (Recalculate leaves them alone).
+    @NSManaged var pointsManual: Bool
+    /// Checked once for a subscription it belongs to (so removing it from one sticks).
+    @NSManaged var subscriptionChecked: Bool
+    /// A trip it was added to by hand (e.g. a flight booked earlier).
+    @NSManaged var trip: Trip?
+    @NSManaged var subscription: Subscription?
+
+    var points: Decimal {
+        get { pointsEarned?.decimalValue ?? 0 }
+        set { pointsEarned = newValue == 0 ? .zero : NSDecimalNumber(decimal: newValue) }
+    }
     /// How much counts in budgets and reports (nil = all of it).
     @NSManaged var countedAmount: NSDecimalNumber?
     /// "open" or "settled" for expenses you'll get back (e.g. paid for work).
@@ -714,7 +738,98 @@ extension Decimal {
 @objc(TDPointsRedemption)
 final class PointsRedemption: TideObject {
     @NSManaged var date: Date?
+    /// Whole points from before 0.4.9; moved to `pointsSpent` on upgrade.
     @NSManaged var points: Int32
+    @NSManaged var pointsSpent: NSDecimalNumber?
+
+    var spent: Decimal {
+        get { pointsSpent?.decimalValue ?? 0 }
+        set { pointsSpent = NSDecimalNumber(decimal: newValue) }
+    }
     @NSManaged var note: String?
     @NSManaged var household: Household?
+}
+
+/// A trip the user created or changed. Detected trips aren't stored.
+@objc(TDTrip)
+final class Trip: TideObject {
+    /// nil = named after its countries.
+    @NSManaged var name: String?
+    @NSManaged var start: Date?
+    @NSManaged var end: Date?
+    /// "IN,NP"
+    @NSManaged var countries: String?
+    @NSManaged var includesHome: Bool
+    /// Detected trips you hid stay saved so they don't come back.
+    @NSManaged var isHidden: Bool
+    @NSManaged var household: Household?
+    /// Transactions added by hand (flights, hotels booked before…).
+    @NSManaged var bookings: NSSet?
+
+    var countryList: [String] {
+        get { (countries ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).uppercased() }.filter { !$0.isEmpty } }
+        set { countries = newValue.isEmpty ? nil : newValue.joined(separator: ",") }
+    }
+
+    var bookingList: [LedgerEntry] { Array(bookings as? Set<LedgerEntry> ?? []) }
+}
+
+/// A RevPoints rate for one person and/or one place on an account.
+@objc(TDPointsRate)
+final class PointsRate: TideObject {
+    @NSManaged var pointsPerEuro: NSDecimalNumber?
+    @NSManaged var account: Account?
+    @NSManaged var member: Member?
+    @NSManaged var place: Place?
+
+    var rate: Decimal { pointsPerEuro?.decimalValue ?? 0 }
+}
+
+/// A subscription: charges at a place on a schedule (Apple can have several).
+@objc(TDSubscription)
+final class Subscription: TideObject {
+    @NSManaged var name: String?
+    /// The expected price (the latest charge).
+    @NSManaged var amount: NSDecimalNumber?
+    @NSManaged var cadenceRaw: String?
+    @NSManaged var interval: Int16
+    /// The next renewal (active) …
+    @NSManaged var renewsOn: Date?
+    /// … set by hand, so later renewals keep its day.
+    @NSManaged var keepsDay: Bool
+    @NSManaged var isCancelled: Bool
+    @NSManaged var cancelledOn: Date?
+    /// When access ends after cancelling.
+    @NSManaged var endsOn: Date?
+    @NSManaged var note: String?
+    @NSManaged var household: Household?
+    @NSManaged var place: Place?
+    @NSManaged var category: BudgetCategory?
+    @NSManaged var account: Account?
+    @NSManaged var payer: Member?
+    @NSManaged var entries: NSSet?
+
+    var displayName: String {
+        if let name, !name.isEmpty { return name }
+        return place?.displayName ?? "Subscription"
+    }
+
+    var cadence: Cadence {
+        get { Cadence(rawValue: cadenceRaw ?? "") ?? .monthly }
+        set { cadenceRaw = newValue.rawValue }
+    }
+
+    var every: Int { max(1, Int(interval)) }
+    var price: Decimal { amount?.decimalValue ?? 0 }
+    var monthly: Decimal { SubscriptionSchedule.monthly(price, cadence: cadence, interval: every) }
+    var scheduleTitle: String { cadence.title(every: every) }
+
+    /// Charges, newest first.
+    var charges: [LedgerEntry] {
+        (entries as? Set<LedgerEntry> ?? []).sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+    }
+
+    func status(now: Date = .now) -> SubscriptionSchedule.Status {
+        SubscriptionSchedule.status(isCancelled: isCancelled, endsOn: endsOn, now: now)
+    }
 }

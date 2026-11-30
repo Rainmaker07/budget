@@ -3,6 +3,57 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.4.9 — Trips, RevPoints rates & subscriptions
+
+### New
+- **Your own trips** (Reports → Trips): merge trips (⋯ → Select to merge,
+  or "Merge with …" on a trip), add a trip by hand (also before any
+  spending), edit its name, dates and countries, split it at a day, or hide
+  it (hidden trips don't come back). Merged trips are named after their
+  countries ("Austria & Switzerland") until you rename them.
+- **Earlier bookings**: flights, hotels or insurance paid weeks before can be
+  added to a trip ("Add transactions…", travel spending suggested first, or
+  the new **Trip** row on a transaction and in Bulk Edit). They count in the
+  trip's total, per day and categories, under "Booked before the trip"; their
+  country stays as it is.
+- **Spending at home during a trip** can count, per trip (weekend trips in
+  your own country).
+- Trips with up to **7 days** without spending abroad are joined (was 3);
+  change it under Trips → ⋯. Trips you changed are left as you set them.
+- **Recent countries** at the top of every country picker.
+- **RevPoints rates** per account (Wealth → account → Edit), per person on
+  joint accounts (by who paid) and per place with a higher rate (also from
+  the place's ⋯ menu). The most specific rate wins.
+- **RevPoints keep decimals**, as Revolut shows them (19,90 € at 1 per 10 € =
+  1,99). Existing points are moved over on first launch.
+- **Recalculate points** (Settings → RevPoints) applies today's rates to
+  earlier suggested points; points you typed stay.
+- **Subscriptions** (Plan → Subscriptions): monthly and yearly cost, what
+  renews next, suggestions found in your charges, and a page per
+  subscription with every charge, total paid and price history.
+  - Places with several (Apple: iCloud+, Music…) are **separated by amount
+    and schedule**; charges can be moved between them.
+  - New charges join their subscription automatically (a price rise of up to
+    20 % is recognized), and the renewal date moves on.
+  - **Renews on** (set it by hand to keep a fixed day) or, once cancelled,
+    **Ends on**: it stays listed until then and is flagged if charged again.
+  - **Reminders 3 days ahead** of a renewal or end (Settings to turn off).
+  - "Make subscription" on a transaction; charges stay normal transactions,
+    so nothing counts twice.
+
+### Changed
+- The RevPoints row shows on every expense; adding points on an account that
+  doesn't collect them offers to turn RevPoints on. The RevPoints report
+  counts every transaction with points.
+
+### Under the hood
+- Database v11 (saved trips, trip bookings, decimal points, points rates,
+  subscriptions), upgraded automatically.
+- New tests: trip planning (gap, saved trips, merge, split, hidden, home
+  spending, bookings), recent countries, rate precedence and decimals,
+  points upgrade and Recalculate, subscription grouping, cadences, matching,
+  renewal dates, cancelling and reminders, migration v10 → v11.
+
 ## 0.4.8 — Faster
 
 ### Changed

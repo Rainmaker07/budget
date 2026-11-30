@@ -19,6 +19,9 @@ struct EntryDetailView: View {
     @State private var editingCounting = false
     @State private var editingPoints = false
     @State private var pointsText = ""
+    @State private var offeringPoints = false
+    @State private var tripName: String?
+    @State private var assigningTrip = false
 
     var body: some View {
         let currency = model.currency
@@ -33,6 +36,7 @@ struct EntryDetailView: View {
                     placeCard(place, currency: currency)
                 }
                 recurringCard
+                subscriptionCard
                 actions
             }
             .padding(.horizontal, 16)
@@ -59,13 +63,46 @@ struct EntryDetailView: View {
         .sheet(isPresented: $addingOriginalPrice) {
             OriginalPriceSheet(entry: entry)
         }
+        .sheet(isPresented: $assigningTrip) {
+            TripAssignSheet(entry: entry)
+        }
+        .task(id: model.dataVersion) {
+            guard entry.kind == .expense else { return }
+            let plan = TripStore.plan(model.household, context: context)
+            tripName = TripStore.trip(containing: entry, plan: plan)?.name
+        }
         .alert("RevPoints", isPresented: $editingPoints) {
-            TextField("Points", text: $pointsText).keyboardType(.numberPad)
+            TextField("Points", text: $pointsText).keyboardType(.decimalPad)
             Button("Cancel", role: .cancel) {}
             Button("Save") {
-                entry.rewardPoints = Int32(pointsText.filter(\.isNumber)) ?? 0
+                let value = RevPoints.parse(pointsText) ?? 0
+                if value != entry.points {
+                    entry.points = value
+                    entry.pointsManual = true
+                }
                 try? context.save()
+                if value != 0, let account = entry.account?.balanceAccount, !account.collectsPoints {
+                    offeringPoints = true
+                }
             }
+        } message: {
+            if let rate = PointsStore.rate(account: entry.account, member: entry.payer, place: entry.place) {
+                Text("\(RevPoints.describe(rate, currencySymbol: model.currency.symbol())) would be \(RevPoints.format(RevPoints.points(for: entry.base, rate: rate))).")
+            }
+        }
+        .alert("Turn on RevPoints for \(entry.account?.balanceAccount.displayName ?? "this account")?", isPresented: $offeringPoints) {
+            Button("Not now", role: .cancel) {}
+            Button("Turn on") {
+                if let account = entry.account?.balanceAccount {
+                    account.collectsPoints = true
+                    if (account.pointsPerEuro?.decimalValue ?? 0) == 0 {
+                        account.pointsPerEuro = NSDecimalNumber(decimal: PointsStore.defaultRate)
+                    }
+                    try? context.save()
+                }
+            }
+        } message: {
+            Text("Its card payments then show RevPoints in Quick Add, and Revolut imports can suggest them. Set its rate in Wealth → account → Edit.")
         }
         .sheet(item: $recurringTarget) { target in
             RecurringEditorView(target: target)
@@ -226,6 +263,23 @@ struct EntryDetailView: View {
                 }
                 .buttonStyle(.plain)
 
+                if entry.kind == .expense {
+                    divider
+                    Button { assigningTrip = true } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "airplane").foregroundStyle(TidePalette.secondaryText).frame(width: 28)
+                            Text("Trip").foregroundStyle(TidePalette.secondaryText)
+                            Spacer()
+                            Text(tripName ?? "None")
+                                .foregroundStyle(tripName == nil ? TidePalette.secondaryText : Color.primary)
+                                .lineLimit(1)
+                            changeIndicator
+                        }
+                        .padding(12)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
                 if entry.kind != .transfer {
                     divider
                     Button { editingCounting = true } label: {
@@ -261,17 +315,18 @@ struct EntryDetailView: View {
                     divider
                     row("Exchange rate", value: rate, icon: "globe")
                 }
-                if entry.rewardPoints != 0 || (entry.kind == .expense && entry.account?.balanceAccount.collectsPoints == true) {
+                if entry.points != 0 || entry.kind == .expense {
                     divider
                     Button {
-                        pointsText = "\(entry.rewardPoints)"
+                        pointsText = entry.points == 0 ? "" : RevPoints.format(entry.points)
                         editingPoints = true
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "sparkle").foregroundStyle(TidePalette.secondaryText).frame(width: 28)
                             Text("RevPoints").foregroundStyle(TidePalette.secondaryText)
                             Spacer()
-                            Text("\(entry.rewardPoints)")
+                            Text(entry.points == 0 ? "Add" : RevPoints.format(entry.points))
+                                .foregroundStyle(entry.points == 0 ? TidePalette.accent(for: .calm) : Color.primary)
                             changeIndicator
                         }
                         .padding(12)
@@ -418,6 +473,47 @@ struct EntryDetailView: View {
                 .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
             }
             .buttonStyle(.plain)
+        }
+    }
+
+    /// The subscription this charge belongs to, or "Make subscription".
+    @ViewBuilder
+    private var subscriptionCard: some View {
+        if let subscription = entry.subscription {
+            NavigationLink {
+                SubscriptionDetailView(subscription: subscription)
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "repeat.circle")
+                        .font(.headline)
+                        .foregroundStyle(TidePalette.secondaryText)
+                        .frame(width: 36)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Subscription · \(subscription.displayName)")
+                            .font(.subheadline.weight(.semibold))
+                        Text(SubscriptionStore.chargedAfterCancelling(entry) ? "Charged after cancelling" : SubscriptionText.status(subscription))
+                            .font(.caption)
+                            .foregroundStyle(SubscriptionStore.chargedAfterCancelling(entry) ? TidePalette.accent(for: .watch) : TidePalette.secondaryText)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(14)
+                .contentShape(.rect(cornerRadius: 24))
+                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
+            }
+            .buttonStyle(.plain)
+        } else if entry.kind == .expense, entry.place != nil, entry.recurringRule == nil {
+            Button {
+                SubscriptionStore.create(from: entry, household: model.household, context: context)
+            } label: {
+                Label("Make subscription", systemImage: "repeat.circle")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glass)
         }
     }
 

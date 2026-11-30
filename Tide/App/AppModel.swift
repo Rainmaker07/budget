@@ -39,6 +39,7 @@ final class AppModel {
         let household = HouseholdBootstrap.ensureHousehold(in: context)
         PlaceStore.backfill(household, context: context)
         RecurringStore.postDue(in: household, context: context)
+        PointsStore.upgrade(household, context: context)
         var notice: String?
         if !LaunchOptions.isDemo, !UserDefaults.standard.bool(forKey: "fix.revolutStartedDates") {
             UserDefaults.standard.set(true, forKey: "fix.revolutStartedDates")
@@ -86,6 +87,7 @@ final class AppModel {
             await ExchangeRateService.shared.refreshIfNeeded()
             await MarketData.shared.refresh(household, context: context)
             await AppExpiry.scheduleReminders()
+            await SubscriptionStore.scheduleReminders(household, context: context)
             LogoService.processExisting(household, context: context)
             await LogoService.fillMissing(household, context: context)
         }
@@ -103,6 +105,9 @@ final class AppModel {
         refreshPending = false
         if dataChanged {
             dataChanged = false
+            // New charges at places with subscriptions join them (saving
+            // causes one more, quiet, refresh).
+            SubscriptionStore.assignNew(household, context: context)
             history.clear()
             dataVersion += 1
         }

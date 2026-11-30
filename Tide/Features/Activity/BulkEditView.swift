@@ -20,6 +20,13 @@ struct BulkEditView: View {
     @State private var payer: Member?
     @State private var country: String?
     @State private var choosingCountry = false
+    @State private var tripChange: TripChange?
+    @State private var plan: TripStore.Plan?
+
+    enum TripChange: Hashable {
+        case remove
+        case add(String)
+    }
 
     var body: some View {
         let kinds = Set(entries.map(\.kind))
@@ -67,9 +74,18 @@ struct BulkEditView: View {
                         Text("RevPoints")
                         Spacer()
                         TextField("Keep", text: $pointsText)
-                            .keyboardType(.numberPad)
+                            .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: 100)
+                    }
+                    if kinds.contains(.expense) {
+                        Picker("Trip", selection: $tripChange) {
+                            Text("Keep").tag(TripChange?.none)
+                            Text("Remove from trip").tag(Optional(TripChange.remove))
+                            ForEach(plan?.visible.prefix(30).map { $0 } ?? []) { trip in
+                                Text(trip.name + " · " + trip.start.formatted(.dateTime.month(.abbreviated).year())).tag(Optional(TripChange.add(trip.id)))
+                            }
+                        }
                     }
                     Button {
                         choosingCountry = true
@@ -105,17 +121,32 @@ struct BulkEditView: View {
                                 }
                             }
                         }
-                        if let points = Int32(pointsText.filter(\.isNumber)) {
-                            for entry in entries { entry.rewardPoints = points }
+                        if let tripChange, let plan {
+                            let expenses = entries.filter { $0.kind == .expense }
+                            switch tripChange {
+                            case .remove: for entry in expenses { entry.trip = nil }
+                            case .add(let id):
+                                if let trip = plan.trip(id) {
+                                    TripStore.addBookings(expenses, to: trip, plan: plan, household: model.household, context: context)
+                                }
+                            }
+                        }
+                        if let points = RevPoints.parse(pointsText) {
+                            for entry in entries {
+                                entry.points = points
+                                entry.pointsManual = true
+                            }
                         }
                         try? context.save()
                         model.refresh()
                         onDone()
                         dismiss()
                     }
-                    .disabled(type == nil && category == nil && account == nil && payer == nil && country == nil && pointsText.isEmpty && counting == nil)
+                    .disabled(type == nil && category == nil && account == nil && payer == nil && country == nil && pointsText.isEmpty
+                              && counting == nil && tripChange == nil)
                 }
             }
+            .task { plan = TripStore.plan(model.household, context: context) }
             .sheet(isPresented: $choosingCountry) {
                 CountryPicker(selection: Binding(get: { country ?? model.household.home }, set: { country = $0 }),
                               home: model.household.home)

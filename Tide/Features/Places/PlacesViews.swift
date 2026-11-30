@@ -111,6 +111,8 @@ struct PlaceDetailView: View {
     @State private var websiteText = ""
     @State private var choosingCategoryForAll = false
     @State private var categoryResult: String?
+    @State private var separating = false
+    @State private var pointsAccount: Account?
 
     var body: some View {
         let currency = model.currency
@@ -222,6 +224,20 @@ struct PlaceDetailView: View {
                 Menu {
                     Button("Change logo", systemImage: "photo.circle") { editingLogo = true }
                     Button("Change category for all…", systemImage: "folder") { choosingCategoryForAll = true }
+                    Button("Subscriptions here…", systemImage: "repeat.circle") { separating = true }
+                    let collecting = model.household.accountList.filter(\.collectsPoints)
+                    if !collecting.isEmpty {
+                        Menu {
+                            ForEach(collecting, id: \.objectID) { account in
+                                let rule = account.pointsRateList.first { $0.place == place && $0.member == nil }
+                                Button("\(account.displayName): \(rule.map { RevPoints.describe($0.rate, currencySymbol: model.currency.symbol()) } ?? "account rate")") {
+                                    pointsAccount = account
+                                }
+                            }
+                        } label: {
+                            Label("RevPoints rate here", systemImage: "sparkle")
+                        }
+                    }
                     Button("Rename", systemImage: "pencil") {
                         newName = place.displayName
                         renaming = true
@@ -257,6 +273,22 @@ struct PlaceDetailView: View {
         }
         .sheet(isPresented: $editingLogo) {
             PlaceLogoEditor(place: place)
+        }
+        .sheet(isPresented: $separating) {
+            SubscriptionSeparateView(place: place) {}
+        }
+        .sheet(item: Binding(get: { pointsAccount.map { ObjectRef(object: $0) } }, set: { pointsAccount = $0?.object })) { ref in
+            let account = ref.object
+            let rule = account.pointsRateList.first { $0.place == place && $0.member == nil }
+            PointsRateSheet(title: "\(place.displayName) on \(account.displayName)", rate: rule?.rate ?? PointsStore.accountRate(account),
+                            removable: rule != nil, removeTitle: "Use the account rate") { new, _, _ in
+                if let new {
+                    PointsStore.setRate(new, on: account, member: nil, place: place, context: context)
+                } else if let rule {
+                    context.delete(rule)
+                }
+                try? context.save()
+            }
         }
         .sheet(isPresented: $choosingCategoryForAll) {
             PlaceCategoryPicker(place: place) { count, category in

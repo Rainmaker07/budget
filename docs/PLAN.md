@@ -138,6 +138,12 @@ One-pass investment history with instant time frames, saved calculations
 (monthly totals, investment history), logo image cache, Settings → Storage
 with Clear cache, whole-tile taps, logo contrast per mode.
 
+### ✅ v0.4.9 — Trips, RevPoints rates & subscriptions
+Merge, add, edit, split and hide trips, earlier bookings (flights, hotels),
+7-day gap; recent countries first; RevPoints with decimals, rates per
+account, person and place, Recalculate; Subscriptions in Plan (found in
+charges, places like Apple separated, renewal and end dates, reminders).
+
 ### v0.5 — Apple extras
 Widgets (may need a paid developer account for the shared data container;
 checked before starting), Live Activity, Control Center, Siri / Shortcuts,

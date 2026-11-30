@@ -165,7 +165,7 @@ enum RevolutImport {
                     entry.category = category(for: entry, household: household)
                 }
                 if item.kind == .expense, item.isCardPayment, account.balanceAccount.collectsPoints {
-                    entry.rewardPoints = AppSettings.suggestedPoints(for: entry.base)
+                    entry.points = PointsStore.suggested(for: entry)
                 }
             case .skip:
                 break

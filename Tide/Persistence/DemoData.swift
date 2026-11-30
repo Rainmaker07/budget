@@ -228,6 +228,7 @@ enum DemoData {
             r(1, .transfer, "ETF portfolio", "Monthly ETF plan", "400.00", sam),
             r(2, .expense, "Subscriptions", "Music streaming", "16.99", sam),
             r(2, .expense, "Groceries", "Rewe", "86.40", sam),
+            r(3, .expense, "Subscriptions", "Apple", "2.99", sam),
             r(3, .expense, "Coffee & snacks", "Café Fleur", "7.80", alex),
             r(4, .expense, "Fitness", "Climbing gym", "49.00", alex),
             r(5, .transfer, "Car loan", "Car loan", "280.00", alex),
@@ -326,6 +327,9 @@ enum DemoData {
                 r(1, .transfer, "Emergency fund", "Savings", "300.00", alex),
                 r(1, .transfer, "ETF portfolio", "Monthly ETF plan", "400.00", sam),
                 r(2, .expense, "Subscriptions", "Music streaming", "16.99", sam),
+                r(3, .expense, "Subscriptions", "Apple", "2.99", sam),
+                r(6, .expense, "Subscriptions", "Video streaming", "13.99", alex),
+                r(19, .expense, "Subscriptions", "Apple", offset > 2 ? "10.99" : "11.99", alex),
                 r(4, .expense, "Groceries", "Rewe", "\(78 + offset * 6).40", sam),
                 r(5, .expense, "Utilities", "Stadtwerke", "138.00", alex),
                 r(7, .expense, "Coffee & snacks", "Blue Door Coffee", "6.50", alex),
@@ -362,6 +366,9 @@ enum DemoData {
                 (21, r(21, .expense, "Restaurants", "Time Out Market", "47.60", alex), "PT"),
             ]
             default: []
+            }
+            if offset == 3, let date = calendar.date(from: DateComponents(year: past.year, month: past.month, day: 20, hour: 21)) {
+                addEntry(r(20, .expense, "Flights & trains", "Lufthansa", "189.00", alex), on: date)
             }
             for item in trip {
                 if let date = calendar.date(from: DateComponents(year: past.year, month: past.month, day: item.day, hour: 13)) {
@@ -422,9 +429,10 @@ enum DemoData {
 
         // RevPoints on Sam's card (one point per 10 €), and one redemption.
         joint.collectsPoints = true
+        joint.pointsPerEuro = NSDecimalNumber(decimal: Decimal(string: "0.1")!)
         let spending = (try? context.fetch(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry"))) ?? []
         for entry in spending where entry.kind == .expense && entry.account == samCard {
-            entry.rewardPoints = Int32(truncating: NSDecimalNumber(decimal: (entry.base / 10).rounded(scale: 0, mode: .down)))
+            entry.points = RevPoints.points(for: entry.base, rate: Decimal(string: "0.1")!)
         }
         PointsStore.redeem(30, note: "Hotel discount", on: calendar.date(byAdding: .month, value: -1, to: now) ?? now,
                            household: household, context: context)
@@ -506,7 +514,29 @@ enum DemoData {
         car.category = categories["Car loan"]
         car.sortOrder = 2
         car.household = household
+        try? context.save()
 
+        // Subscriptions: Apple's two separated by amount (Music's price went
+        // up), and a cancelled one that still runs for a few days.
+        PlaceStore.backfill(household, context: context)
+        if let apple = PlaceStore.find(named: "Apple", in: household, context: context) {
+            for group in SubscriptionStore.groups(at: apple) where group.charges.count >= 2 {
+                SubscriptionStore.create(from: group, at: apple, name: group.amount < 5 ? "iCloud+" : "Apple Music",
+                                         household: household, context: context)
+            }
+        }
+        if let video = PlaceStore.find(named: "Video streaming", in: household, context: context),
+           let group = SubscriptionStore.groups(at: video).first {
+            let subscription = SubscriptionStore.create(from: group, at: video, name: nil, household: household, context: context)
+            SubscriptionStore.cancel(subscription, endsOn: calendar.date(byAdding: .day, value: 5, to: now), context: context)
+        }
+
+        // The flight to Italy, booked weeks before the trip.
+        let plan = TripStore.plan(household, context: context)
+        if let italy = plan.visible.first(where: { $0.countries == ["IT"] }),
+           let flight = plan.entries.values.first(where: { $0.payee == "Lufthansa" }) {
+            TripStore.addBookings([flight], to: italy, plan: plan, household: household, context: context)
+        }
         try? context.save()
     }
 

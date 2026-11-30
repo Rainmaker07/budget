@@ -27,8 +27,11 @@ import CoreData
 ///   collect points, precious metals (metal, weight and fineness on holdings)
 /// - v10 (0.4.7): how much of a transaction counts in budgets, reimbursements
 ///   (status and the refund that settled them), cash corrections on accounts
+/// - v11 (0.4.9): saved trips (merged, added, edited, hidden) with bookings,
+///   RevPoints with decimals and rates per account, person and place,
+///   subscriptions with the charges that belong to them
 enum TideModel {
-    static let currentVersion = 10
+    static let currentVersion = 11
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -317,6 +320,59 @@ enum TideModel {
             account.properties += [AttributeSpec.decimal("cashAdjustment")].map(makeAttribute)
             // A refund settles one or more expenses.
             relate(entry, "settles", .toMany, .nullifyDeleteRule, entry, "settledBy", .toOne, .nullifyDeleteRule)
+        }
+
+        if version >= 11 {
+            entry.properties += [
+                AttributeSpec.decimal("pointsEarned"),
+                AttributeSpec.bool("pointsManual"),
+                AttributeSpec.bool("subscriptionChecked"),
+            ].map(makeAttribute)
+            account.properties += [AttributeSpec.decimal("pointsPerEuro")].map(makeAttribute)
+            if let redemption = entities.first(where: { $0.name == "PointsRedemption" }) {
+                redemption.properties += [AttributeSpec.decimal("pointsSpent")].map(makeAttribute)
+            }
+
+            let trip = entity("Trip", Trip.self)
+            trip.attributes(common + [
+                .string("name"),
+                .date("start"),
+                .date("end"),
+                .string("countries"),
+                .bool("includesHome"),
+                .bool("isHidden"),
+            ])
+            relate(household, "trips", .toMany, .cascadeDeleteRule, trip, "household", .toOne, .nullifyDeleteRule)
+            relate(trip, "bookings", .toMany, .nullifyDeleteRule, entry, "trip", .toOne, .nullifyDeleteRule)
+
+            let rate = entity("PointsRate", PointsRate.self)
+            rate.attributes(common + [.decimal("pointsPerEuro")])
+            relate(account, "pointsRates", .toMany, .cascadeDeleteRule, rate, "account", .toOne, .nullifyDeleteRule)
+            relate(member, "pointsRates", .toMany, .cascadeDeleteRule, rate, "member", .toOne, .nullifyDeleteRule)
+
+            let subscription = entity("Subscription", Subscription.self)
+            subscription.attributes(common + [
+                .string("name"),
+                .decimal("amount"),
+                .string("cadenceRaw", default: "monthly"),
+                .int16("interval"),
+                .date("renewsOn"),
+                .bool("keepsDay"),
+                .bool("isCancelled"),
+                .date("cancelledOn"),
+                .date("endsOn"),
+                .string("note"),
+            ])
+            relate(household, "subscriptions", .toMany, .cascadeDeleteRule, subscription, "household", .toOne, .nullifyDeleteRule)
+            relate(subscription, "entries", .toMany, .nullifyDeleteRule, entry, "subscription", .toOne, .nullifyDeleteRule)
+            relate(category, "subscriptions", .toMany, .nullifyDeleteRule, subscription, "category", .toOne, .nullifyDeleteRule)
+            relate(account, "subscriptions", .toMany, .nullifyDeleteRule, subscription, "account", .toOne, .nullifyDeleteRule)
+            relate(member, "subscriptions", .toMany, .nullifyDeleteRule, subscription, "payer", .toOne, .nullifyDeleteRule)
+            if let place = entities.first(where: { $0.name == "Place" }) {
+                relate(place, "pointsRates", .toMany, .cascadeDeleteRule, rate, "place", .toOne, .nullifyDeleteRule)
+                relate(place, "subscriptions", .toMany, .nullifyDeleteRule, subscription, "place", .toOne, .nullifyDeleteRule)
+            }
+            entities += [trip, rate, subscription]
         }
 
         let model = NSManagedObjectModel()

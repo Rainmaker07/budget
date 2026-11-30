@@ -14,6 +14,7 @@ struct PlanView: View {
     @State private var movingMoney = false
     @State private var confirmingClear = false
     @State private var notice: String?
+    @State private var opensSubscriptions = LaunchOptions.opensSubscriptions
 
     private var snapshot: MonthSnapshot { model.snapshot }
     private var month: MonthKey { model.month }
@@ -45,6 +46,8 @@ struct PlanView: View {
                         }
                     }
 
+                    SubscriptionsCard()
+
                     recurringSection
 
                     Text(AppInfo.fullVersion)
@@ -62,6 +65,7 @@ struct PlanView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { planMenu }
             }
+            .navigationDestination(isPresented: $opensSubscriptions) { SubscriptionsView() }
             .sheet(item: $editingBudget) { ref in
                 BudgetEditorView(category: ref.object, month: month)
             }

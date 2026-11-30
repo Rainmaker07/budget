@@ -1,0 +1,188 @@
+import CoreData
+import TideKit
+
+/// RevPoints earned on transactions and redeemed for rewards, the rates
+/// accounts collect them at, and the 0.4.9 upgrade to decimal points.
+@MainActor
+enum PointsStore {
+    static func earningEntries(_ household: Household, context: NSManagedObjectContext, in interval: DateInterval? = nil) -> [LedgerEntry] {
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        var predicate = NSPredicate(format: "household == %@ AND pointsEarned != 0", household)
+        if let interval {
+            predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+                predicate, NSPredicate(format: "date >= %@ AND date < %@", interval.start as NSDate, interval.end as NSDate),
+            ])
+        }
+        request.predicate = predicate
+        return (try? context.fetch(request)) ?? []
+    }
+
+    static func redemptions(_ household: Household, context: NSManagedObjectContext) -> [PointsRedemption] {
+        let request = NSFetchRequest<PointsRedemption>(entityName: "PointsRedemption")
+        request.predicate = NSPredicate(format: "household == %@", household)
+        request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
+        return (try? context.fetch(request)) ?? []
+    }
+
+    struct Month: Identifiable {
+        var month: MonthKey
+        var earned: Decimal
+        var redeemed: Decimal
+        /// Spending on transactions that earned points or on accounts that collect them.
+        var spent: Decimal
+        var id: String { month.id }
+        var perHundred: Double? { spent > 0 ? earned.doubleValue / spent.doubleValue * 100 : nil }
+    }
+
+    /// Earned, redeemed and spending per month, oldest first.
+    static func months(_ household: Household, context: NSManagedObjectContext, last: MonthKey, count: Int) -> [Month] {
+        let first = last.adding(months: -(count - 1))
+        let interval = DateInterval(start: first.firstDay(), end: last.next.firstDay())
+        var earned: [MonthKey: Decimal] = [:]
+        for entry in earningEntries(household, context: context, in: interval) {
+            guard let date = entry.date else { continue }
+            earned[MonthKey(date: date), default: 0] += entry.points
+        }
+        var redeemed: [MonthKey: Decimal] = [:]
+        for redemption in redemptions(household, context: context) {
+            guard let date = redemption.date, interval.contains(date) else { continue }
+            redeemed[MonthKey(date: date), default: 0] += redemption.spent
+        }
+        var spent: [MonthKey: Decimal] = [:]
+        for entry in ReportsStore.entries(household, context: context, in: interval, kinds: [.expense])
+        where entry.points != 0 || entry.account?.balanceAccount.collectsPoints == true {
+            guard let date = entry.date else { continue }
+            spent[MonthKey(date: date), default: 0] += entry.base
+        }
+        return (0..<count).map { offset in
+            let month = first.adding(months: offset)
+            return Month(month: month, earned: earned[month] ?? 0, redeemed: redeemed[month] ?? 0, spent: spent[month] ?? 0)
+        }
+    }
+
+    static func totals(_ household: Household, context: NSManagedObjectContext) -> (earned: Decimal, redeemed: Decimal) {
+        let earned = earningEntries(household, context: context).reduce(Decimal(0)) { $0 + $1.points }
+        let redeemed = redemptions(household, context: context).reduce(Decimal(0)) { $0 + $1.spent }
+        return (earned, redeemed)
+    }
+
+    @discardableResult
+    static func redeem(_ points: Decimal, note: String?, on date: Date, household: Household, context: NSManagedObjectContext) -> PointsRedemption {
+        let redemption = PointsRedemption(context: context)
+        redemption.spent = points
+        redemption.note = note
+        redemption.date = date
+        redemption.household = household
+        try? context.save()
+        return redemption
+    }
+
+    // MARK: - Rates
+
+    static func key(_ object: NSManagedObject?) -> String? {
+        object.map { $0.objectID.uriRepresentation().absoluteString }
+    }
+
+    /// The account's own rate; accounts from before 0.4.9 use the Settings rate.
+    static func accountRate(_ account: Account) -> Decimal {
+        let own = account.pointsPerEuro?.decimalValue ?? 0
+        if own > 0 { return own }
+        return defaultRate
+    }
+
+    /// The Settings rate (one point per X €) as points per euro.
+    static var defaultRate: Decimal {
+        let euros = AppSettings.eurosPerPoint
+        return euros > 0 ? 1 / euros : 0
+    }
+
+    /// The rate that applies to a transaction (nil when its account doesn't collect points).
+    static func rate(account: Account?, member: Member?, place: Place?) -> Decimal? {
+        guard let account = account?.balanceAccount, account.collectsPoints else { return nil }
+        let rules = account.pointsRateList.map {
+            PointsRule(member: key($0.member), place: key($0.place), pointsPerEuro: $0.rate)
+        }
+        return RevPoints.rate(account: accountRate(account), rules: rules, member: key(member), place: key(place))
+    }
+
+    /// Suggested points for an expense (0 when suggestions are off or the account doesn't collect).
+    static func suggested(amount: Decimal, account: Account?, member: Member?, place: Place?) -> Decimal {
+        guard AppSettings.suggestsPoints, let rate = rate(account: account, member: member, place: place) else { return 0 }
+        return RevPoints.points(for: amount, rate: rate)
+    }
+
+    static func suggested(for entry: LedgerEntry) -> Decimal {
+        guard entry.kind == .expense else { return 0 }
+        return suggested(amount: entry.base, account: entry.account, member: entry.payer, place: entry.place)
+    }
+
+    /// Adds or replaces a special rate on an account.
+    @discardableResult
+    static func setRate(_ rate: Decimal, on account: Account, member: Member?, place: Place?, context: NSManagedObjectContext) -> PointsRate {
+        let existing = account.pointsRateList.first { $0.member == member && $0.place == place }
+        let item = existing ?? PointsRate(context: context)
+        item.account = account
+        item.member = member
+        item.place = place
+        item.pointsPerEuro = NSDecimalNumber(decimal: rate)
+        return item
+    }
+
+    // MARK: - Recalculate
+
+    struct Recalculation {
+        var changes: [(entry: LedgerEntry, points: Decimal)]
+        var before: Decimal
+        var after: Decimal
+    }
+
+    /// Suggested points on earlier expenses at today's rates. Points typed in by hand are left alone.
+    static func recalculation(_ household: Household, context: NSManagedObjectContext) -> Recalculation {
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        request.predicate = NSPredicate(format: "household == %@ AND kindRaw == %@ AND pointsManual == NO", household, EntryKind.expense.rawValue)
+        let entries = (try? context.fetch(request)) ?? []
+        var changes: [(entry: LedgerEntry, points: Decimal)] = []
+        var before: Decimal = 0, after: Decimal = 0
+        for entry in entries {
+            guard let rate = rate(account: entry.account, member: entry.payer, place: entry.place) else { continue }
+            // Only transactions that already had (suggested) points.
+            guard entry.points != 0 else { continue }
+            let new = RevPoints.points(for: entry.base, rate: rate)
+            before += entry.points
+            after += new
+            if new != entry.points { changes.append((entry, new)) }
+        }
+        return Recalculation(changes: changes, before: before, after: after)
+    }
+
+    static func apply(_ recalculation: Recalculation, context: NSManagedObjectContext) {
+        for change in recalculation.changes { change.entry.points = change.points }
+        try? context.save()
+    }
+
+    // MARK: - Upgrade (0.4.9)
+
+    /// Moves whole points into the decimal fields, marks points that weren't
+    /// the old suggestion as typed by hand, and gives accounts that collect
+    /// points the Settings rate. Safe to run more than once.
+    static func upgrade(_ household: Household, context: NSManagedObjectContext) {
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        request.predicate = NSPredicate(format: "household == %@ AND rewardPoints != 0", household)
+        for entry in (try? context.fetch(request)) ?? [] {
+            let old = Decimal(Int(entry.rewardPoints))
+            if entry.points == 0 { entry.points = old }
+            let euros = AppSettings.eurosPerPoint
+            let oldSuggestion = euros > 0 ? (entry.base / euros).rounded(scale: 0, mode: .down) : -1
+            entry.pointsManual = old != oldSuggestion
+            entry.rewardPoints = 0
+        }
+        for redemption in redemptions(household, context: context) where redemption.points != 0 {
+            if redemption.spent == 0 { redemption.spent = Decimal(Int(redemption.points)) }
+            redemption.points = 0
+        }
+        for account in (household.accounts as? Set<Account> ?? []) where account.collectsPoints && (account.pointsPerEuro?.decimalValue ?? 0) == 0 {
+            account.pointsPerEuro = NSDecimalNumber(decimal: defaultRate)
+        }
+        if context.hasChanges { try? context.save() }
+    }
+}

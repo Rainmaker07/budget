@@ -18,7 +18,7 @@ struct ReportsView: View {
         var tips: [Insights.Insight]
         var tripCount: Int
         var countryCount: Int
-        var pointsThisMonth: Int
+        var pointsThisMonth: Decimal
     }
 
     private func loadHub() -> Hub {
@@ -29,7 +29,7 @@ struct ReportsView: View {
             slices: ReportsStore.breakdown(household, context: context, in: ReportPeriod.thisMonth.interval(), by: .category),
             flow: ReportsStore.monthlyFlow(household, context: context, last: month, count: 6),
             tips: ReportsStore.insights(household, context: context),
-            tripCount: ReportsStore.trips(household, context: context).count,
+            tripCount: TripStore.plan(household, context: context).visible.count,
             countryCount: ReportsStore.visitedCountries(household, context: context).count,
             pointsThisMonth: PointsStore.months(household, context: context, last: month, count: 1).first?.earned ?? 0
         )
@@ -94,7 +94,7 @@ struct ReportsView: View {
                         tile(.trips, title: "Trips", symbol: "airplane",
                              detail: "\(data.countryCount) countries · \(data.tripCount) trips")
                         tile(.points, title: "RevPoints", symbol: "sparkle",
-                             detail: "\(data.pointsThisMonth) this month")
+                             detail: "\(RevPoints.format(data.pointsThisMonth)) this month")
                     }
                 }
                 .padding(.horizontal, 16)

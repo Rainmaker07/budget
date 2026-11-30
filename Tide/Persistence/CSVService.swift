@@ -296,7 +296,8 @@ enum AppSettings {
         set { defaults.set(newValue, forKey: "settings.points.suggest") }
     }
 
-    /// Euros spent per point (e.g. 10 = one point per 10 €).
+    /// Euros spent per point (e.g. 10 = one point per 10 €): the rate new
+    /// accounts that collect points start with.
     static var eurosPerPoint: Decimal {
         get {
             defaults.string(forKey: "settings.points.eurosPerPoint")
@@ -305,11 +306,6 @@ enum AppSettings {
         set { defaults.set(NSDecimalNumber(decimal: newValue).stringValue, forKey: "settings.points.eurosPerPoint") }
     }
 
-    /// The suggested points for spending `amount` (0 when suggestions are off).
-    static func suggestedPoints(for amount: Decimal) -> Int32 {
-        guard suggestsPoints, eurosPerPoint > 0, amount > 0 else { return 0 }
-        return Int32(truncating: NSDecimalNumber(decimal: (amount / eurosPerPoint).rounded(scale: 0, mode: .down)))
-    }
 
     static var weeklyBackup: Bool {
         get { defaults.object(forKey: "settings.weeklyBackup") as? Bool ?? true }

@@ -1039,3 +1039,163 @@ import Testing
         #expect(points.last?.profit == 230)
     }
 }
+
+@Suite struct TripPlannerTests {
+    var calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }()
+    func day(_ m: Int, _ d: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: m, day: d, hour: 12))! }
+    func item(_ id: String, _ m: Int, _ d: Int, _ country: String, _ amount: Decimal) -> TripItem {
+        TripItem(id: id, date: day(m, d), country: country, amount: amount)
+    }
+
+    @Test func gapOfSevenDaysJoinsTrips() {
+        let items = [item("a", 11, 2, "IN", 10), item("b", 11, 6, "IN", 10), item("c", 11, 11, "IN", 10), item("d", 11, 14, "IN", 10)]
+        #expect(TripPlanner.plan(items: items, saved: [], home: "DE", maxGap: 7, calendar: calendar).count == 1)
+        #expect(TripPlanner.plan(items: items, saved: [], home: "DE", maxGap: 3, calendar: calendar).count == 2)
+    }
+
+    @Test func savedTripsClaimSpendingAndBookings() {
+        let items = [item("flight", 9, 1, "DE", 300), item("a", 10, 3, "IT", 50), item("home", 10, 4, "DE", 20),
+                     item("b", 10, 5, "FR", 30), item("later", 12, 1, "ES", 40)]
+        let saved = SavedTrip(id: "t", start: day(10, 3), end: day(10, 6), countries: ["IT"], includesHome: true, bookings: ["flight"])
+        let trips = TripPlanner.plan(items: items, saved: [saved], home: "DE", calendar: calendar)
+        #expect(trips.count == 2)
+        let trip = trips[0]
+        #expect(trip.savedID == "t")
+        #expect(Set(trip.itemIDs) == ["a", "home", "b"])
+        #expect(trip.bookingIDs == ["flight"])
+        #expect(trip.total == 400)
+        #expect(trip.countries == ["IT", "FR"])
+        #expect(trips[1].savedID == nil && trips[1].countries == ["ES"])
+    }
+
+    @Test func mergeSplitAndNames() throws {
+        let items = [item("a", 3, 1, "AT", 10), item("b", 3, 20, "CH", 20)]
+        let trips = TripPlanner.plan(items: items, saved: [], home: "DE", calendar: calendar)
+        #expect(trips.count == 2)
+        let merged = try #require(TripPlanner.merge(trips, id: "m"))
+        #expect(merged.countries == ["AT", "CH"])
+        #expect(merged.name == nil)
+        let english = Locale(identifier: "en_US")
+        #expect(TripPlanner.autoName(["AT", "CH"], locale: english) == "Austria & Switzerland")
+        #expect(TripPlanner.autoName(["IT", "ES", "PT"], locale: english) == "Italy, Spain & Portugal")
+        let plannedMerge = try #require(TripPlanner.plan(items: items, saved: [merged], home: "DE", calendar: calendar).first)
+        #expect(plannedMerge.total == 30)
+        let parts = try #require(TripPlanner.split(plannedMerge, at: day(3, 10), items: items, firstID: "1", secondID: "2", calendar: calendar))
+        #expect(parts.0.countries == ["AT"] && parts.1.countries == ["CH"])
+        #expect(calendar.component(.day, from: parts.0.end) == 9)
+        #expect(TripPlanner.split(plannedMerge, at: day(3, 1), items: items, firstID: "1", secondID: "2", calendar: calendar) == nil)
+    }
+
+    @Test func recentCountries() {
+        let used: [(date: Date, code: String)] = [(day(1, 1), "fr"), (day(3, 1), "IT"), (day(2, 1), "DE"), (day(4, 1), "FR")]
+        #expect(Country.recent(used, home: "DE") == ["FR", "IT"])
+        #expect(Country.recent(used, home: "DE", limit: 1) == ["FR"])
+    }
+}
+
+@Suite struct RevPointsTests {
+    @Test func ratePrecedenceAndDecimals() {
+        let rules = [PointsRule(member: "sam", pointsPerEuro: Decimal(string: "0.25")!),
+                     PointsRule(place: "hotel", pointsPerEuro: 3),
+                     PointsRule(member: "sam", place: "hotel", pointsPerEuro: 5)]
+        let account = Decimal(string: "0.1")!
+        #expect(RevPoints.rate(account: account, rules: rules, member: "alex", place: nil) == account)
+        #expect(RevPoints.rate(account: account, rules: rules, member: "sam", place: nil) == Decimal(string: "0.25"))
+        #expect(RevPoints.rate(account: account, rules: rules, member: "alex", place: "hotel") == 3)
+        #expect(RevPoints.rate(account: account, rules: rules, member: "sam", place: "hotel") == 5)
+        #expect(RevPoints.points(for: Decimal(string: "19.90")!, rate: account) == Decimal(string: "1.99"))
+        #expect(RevPoints.points(for: -5, rate: account) == 0)
+    }
+
+    @Test func describeAndParse() {
+        #expect(RevPoints.describe(Decimal(string: "0.1")!) == "1 point per 10 €")
+        #expect(RevPoints.describe(3) == "3 points per 1 €")
+        #expect(RevPoints.rate(points: 1, per: 4) == Decimal(string: "0.25"))
+        #expect(RevPoints.rate(points: 0, per: 4) == nil)
+        #expect(RevPoints.parse("1,99") == Decimal(string: "1.99"))
+        #expect(RevPoints.parse("12") == 12)
+        #expect(RevPoints.parse("1.2.3") == nil)
+        #expect(RevPoints.parse("") == nil)
+        #expect(RevPoints.format(Decimal(string: "1.5")!, locale: Locale(identifier: "de_DE")) == "1,5")
+    }
+}
+
+@Suite struct SubscriptionDetectorTests {
+    var calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }()
+    func day(_ m: Int, _ d: Int, year: Int = 2026) -> Date {
+        calendar.date(from: DateComponents(year: year, month: m, day: d, hour: 10))!
+    }
+
+    @Test func separatesAPlaceByAmountAndAllowsPriceChanges() {
+        var charges: [Charge] = []
+        for month in 1...6 {
+            charges.append(Charge(id: "icloud\(month)", date: day(month, 3), amount: Decimal(string: "2.99")!))
+            charges.append(Charge(id: "music\(month)", date: day(month, 19), amount: month < 5 ? Decimal(string: "10.99")! : Decimal(string: "11.99")!))
+        }
+        charges.append(Charge(id: "tv", date: day(2, 10), amount: Decimal(string: "59.99")!))
+        charges.append(Charge(id: "tv2", date: day(2, 10, year: 2027), amount: Decimal(string: "59.99")!))
+        let groups = SubscriptionDetector.group(charges, calendar: calendar)
+        #expect(groups.count == 3)
+        let music = groups.first { $0.charges.first?.id == "music1" }
+        #expect(music?.charges.count == 6)
+        #expect(music?.cadence == .monthly)
+        #expect(music?.amount == Decimal(string: "11.99"))
+        #expect(music?.previousAmount == Decimal(string: "10.99"))
+        let yearly = groups.first { $0.charges.first?.id == "tv" }
+        #expect(yearly?.cadence == .yearly)
+    }
+
+    @Test func twoEqualSubscriptionsStaySeparate() {
+        let charges = (1...3).flatMap { month in
+            [Charge(id: "a\(month)", date: day(month, 1), amount: 5), Charge(id: "b\(month)", date: day(month, 1), amount: 5)]
+        }
+        let groups = SubscriptionDetector.group(charges, calendar: calendar)
+        #expect(groups.count == 2)
+        #expect(groups.allSatisfy { $0.charges.count == 3 && $0.cadence == .monthly })
+    }
+
+    @Test func cadencesAndSuggestions() {
+        #expect(SubscriptionDetector.cadence(of: [day(1, 1), day(1, 8), day(1, 15)], calendar: calendar)?.cadence == .weekly)
+        #expect(SubscriptionDetector.cadence(of: [day(1, 1), day(4, 1), day(7, 1)], calendar: calendar)?.interval == 3)
+        #expect(SubscriptionDetector.cadence(of: [day(1, 1), day(1, 3), day(3, 20)], calendar: calendar) == nil)
+        #expect(SubscriptionDetector.cadence(of: [day(1, 1)], calendar: calendar) == nil)
+        let old = [Charge(id: "1", date: day(1, 5), amount: 9), Charge(id: "2", date: day(2, 5), amount: 9)]
+        #expect(SubscriptionDetector.suggestions(old, now: day(3, 1), calendar: calendar).count == 1)
+        #expect(SubscriptionDetector.suggestions(old, now: day(9, 1), calendar: calendar).isEmpty) // stopped long ago
+    }
+
+    @Test func bestMatchPicksClosestAmountThenDate() {
+        let candidates: [(id: String, amount: Decimal, renewsOn: Date?)] = [
+            ("icloud", Decimal(string: "2.99")!, day(5, 3)), ("music", Decimal(string: "10.99")!, day(5, 19)),
+        ]
+        #expect(SubscriptionDetector.bestMatch(amount: Decimal(string: "11.99")!, date: day(5, 19), candidates: candidates) == "music")
+        #expect(SubscriptionDetector.bestMatch(amount: Decimal(string: "2.99")!, date: day(5, 3), candidates: candidates) == "icloud")
+        #expect(SubscriptionDetector.bestMatch(amount: 25, date: day(5, 3), candidates: candidates) == nil)
+    }
+
+    @Test func renewalsStatusAndMonthlyCost() {
+        let next = SubscriptionSchedule.nextRenewal(after: day(3, 14), renewsOn: day(3, 15), keepsDay: true, cadence: .monthly,
+                                                    interval: 1, calendar: calendar)
+        #expect(calendar.component(.month, from: next) == 4 && calendar.component(.day, from: next) == 15)
+        let followsCharge = SubscriptionSchedule.nextRenewal(after: day(3, 20), renewsOn: day(3, 15), keepsDay: false,
+                                                             cadence: .monthly, interval: 1, calendar: calendar)
+        #expect(calendar.component(.day, from: followsCharge) == 20)
+        #expect(SubscriptionSchedule.monthly(120, cadence: .yearly, interval: 1) == 10)
+        #expect(SubscriptionSchedule.monthly(12, cadence: .weekly, interval: 1) == 52)
+        #expect(SubscriptionSchedule.status(isCancelled: false, endsOn: nil) == .active)
+        #expect(SubscriptionSchedule.status(isCancelled: true, endsOn: day(5, 1), now: day(4, 1)) == .ending(day(5, 1)))
+        #expect(SubscriptionSchedule.status(isCancelled: true, endsOn: day(5, 1), now: day(6, 1)) == .ended)
+        #expect(SubscriptionSchedule.isMissing(renewsOn: day(5, 1), now: day(5, 10)))
+        #expect(!SubscriptionSchedule.isMissing(renewsOn: day(5, 1), now: day(5, 3)))
+        let reminder = SubscriptionSchedule.reminderDate(for: day(5, 10), calendar: calendar)
+        #expect(reminder.map { calendar.component(.day, from: $0) } == 7)
+    }
+}

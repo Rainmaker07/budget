@@ -15,6 +15,8 @@ struct SettingsView: View {
     @State private var pickingCountry = false
     @AppStorage("settings.points.suggest") private var suggestsPoints = false
     @AppStorage("settings.points.eurosPerPoint") private var eurosPerPointText = "10"
+    @AppStorage("settings.subscriptions.remind") private var remindsSubscriptions = true
+    @State private var recalculation: PointsStore.Recalculation?
 
     var body: some View {
         @Bindable var model = model
@@ -88,7 +90,7 @@ struct SettingsView: View {
                     Toggle("Suggest points", isOn: $suggestsPoints)
                     if suggestsPoints {
                         HStack {
-                            Text("1 point per")
+                            Text("New accounts: 1 point per")
                             Spacer()
                             TextField("10", text: $eurosPerPointText)
                                 .keyboardType(.decimalPad)
@@ -97,12 +99,24 @@ struct SettingsView: View {
                             Text(model.currency.symbol())
                         }
                     }
+                    Button("Recalculate points", systemImage: "arrow.triangle.2.circlepath") {
+                        recalculation = PointsStore.recalculation(model.household, context: context)
+                    }
                 } header: {
                     Text("RevPoints")
                 } footer: {
                     Text(suggestsPoints
-                         ? "Card payments on accounts that collect RevPoints get this many points filled in; you can change them on each transaction."
-                         : "Turn on to fill in RevPoints from your plan's rate. Choose which accounts collect points in Wealth → account → Edit.")
+                         ? "Card payments on accounts that collect RevPoints get points filled in at the account's rate (Wealth → account → Edit: rates per person and place). Recalculate applies today's rates to earlier suggested points; points you typed stay."
+                         : "Turn on to fill in RevPoints from each account's rate. Choose which accounts collect points, and their rates, in Wealth → account → Edit.")
+                }
+
+                Section {
+                    Toggle("Subscription reminders", isOn: $remindsSubscriptions)
+                        .onChange(of: remindsSubscriptions) {
+                            Task { await SubscriptionStore.scheduleReminders(model.household, context: context) }
+                        }
+                } footer: {
+                    Text("A notification 3 days before a subscription renews, and 3 days before a cancelled one ends.")
                 }
 
                 Section {
@@ -139,6 +153,20 @@ struct SettingsView: View {
                     }
                 }
             }
+            .alert(recalculationTitle, isPresented: Binding(get: { recalculation != nil }, set: { if !$0 { recalculation = nil } })) {
+                if let recalculation, !recalculation.changes.isEmpty {
+                    Button("Cancel", role: .cancel) {}
+                    Button("Recalculate") { PointsStore.apply(recalculation, context: context) }
+                } else {
+                    Button("OK", role: .cancel) {}
+                }
+            } message: {
+                if let recalculation {
+                    Text(recalculation.changes.isEmpty
+                         ? "All suggested points already match the current rates."
+                         : "Total: \(RevPoints.format(recalculation.before)) → \(RevPoints.format(recalculation.after)) points. Points you typed in stay as they are.")
+                }
+            }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -157,6 +185,11 @@ struct SettingsView: View {
                 set: { model.household.homeCountry = $0; try? context.save() }
             ), home: model.household.home)
         }
+    }
+
+    private var recalculationTitle: String {
+        guard let count = recalculation?.changes.count, count > 0 else { return "Points are up to date" }
+        return "Recalculate \(count) \(count == 1 ? "transaction" : "transactions")?"
     }
 
     private func addMember() {

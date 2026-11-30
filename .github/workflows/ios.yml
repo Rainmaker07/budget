@@ -137,6 +137,7 @@ jobs:
             shoot "$look-16-reports" -tab reports
             shoot "$look-19-metals" -tab wealth -metals YES
             shoot "$look-20-trip" -tab reports -report trips -trip YES
+            shoot "$look-21-subscriptions" -tab plan -subscriptions YES
             for report in calendar breakdown cashFlow flow trends insights budgets year trips savings points; do
               shoot "$look-17-report-$report" -tab reports -report "$report"
             done

@@ -39,6 +39,8 @@ struct AccountEditorView: View {
     @State private var owner: Member?
     @State private var importNames = ""
     @State private var collectsPoints = false
+    @State private var pointsRate: Decimal = 0
+    @State private var pointsRules: [PointsRuleDraft] = []
     @State private var showsCurrencyPicker = false
     @State private var confirmingArchive = false
     @State private var loaded = false
@@ -139,11 +141,7 @@ struct AccountEditorView: View {
                 }
 
                 if kind == .current || kind == .debitCard || kind == .creditCard {
-                    Section {
-                        Toggle("Collects RevPoints", isOn: $collectsPoints)
-                    } footer: {
-                        Text("Transactions on this account get a RevPoints field (Settings → RevPoints can fill it in for you).")
-                    }
+                    AccountPointsSection(collects: $collectsPoints, rate: $pointsRate, rules: $pointsRules, owner: owner)
                 }
 
                 Section {
@@ -195,6 +193,7 @@ struct AccountEditorView: View {
         guard !loaded else { return }
         loaded = true
         currency = model.currency
+        pointsRate = PointsStore.defaultRate
         guard let account = existing else { return }
         name = account.displayName
         kind = account.kind
@@ -210,6 +209,8 @@ struct AccountEditorView: View {
         owner = account.owner
         importNames = account.importNames ?? ""
         collectsPoints = account.collectsPoints
+        pointsRate = PointsStore.accountRate(account)
+        pointsRules = account.pointsRateList.map { PointsRuleDraft(member: $0.member, place: $0.place, rate: $0.rate) }
     }
 
     private func save() {
@@ -231,6 +232,13 @@ struct AccountEditorView: View {
         account.colorName = colorName
         account.owner = owner
         account.collectsPoints = collectsPoints
+        account.pointsPerEuro = NSDecimalNumber(decimal: pointsRate)
+        for old in account.pointsRateList where !pointsRules.contains(where: { $0.member == old.member && $0.place == old.place }) {
+            context.delete(old)
+        }
+        for rule in pointsRules {
+            PointsStore.setRate(rule.rate, on: account, member: rule.member, place: rule.place, context: context)
+        }
         account.importNameList = importNames.split(whereSeparator: { $0 == "," || $0 == "\n" }).map(String.init)
         for member in model.household.memberList {
             if defaultFor.contains(member.objectID) {
