@@ -15,6 +15,9 @@ struct LogoAppearance: Equatable {
     var autoIsClear = false
     /// The automatic logo is dark (gets a light backing in dark mode).
     var autoIsDark = false
+    /// The automatic logo with its original background, for when the
+    /// transparent one would disappear in the current mode.
+    var autoOriginalData: Data?
 
     init(name: String, colorName: String? = nil, emoji: String? = nil, symbol: String? = nil,
          imageData: Data? = nil, autoImageData: Data? = nil, autoIsClear: Bool = false, autoIsDark: Bool = false) {
@@ -34,6 +37,7 @@ struct LogoAppearance: Equatable {
                   symbol: place.symbol, imageData: place.logoData,
                   autoImageData: place.autoLogoDisabled ? nil : (clear ?? place.autoLogoData),
                   autoIsClear: clear != nil, autoIsDark: place.autoLogoDark)
+        if clear != nil, !place.autoLogoDisabled { autoOriginalData = place.autoLogoData }
     }
 
     /// The chosen color, or a stable one derived from the name.
@@ -77,7 +81,7 @@ struct PlaceLogo: View {
     @ViewBuilder
     private var content: some View {
         if let logo = appearance {
-            if let data = logo.imageData, let image = UIImage(data: data) {
+            if let data = logo.imageData, let image = ImageCache.shared.image(for: data) {
                 // Own logos may be transparent around the crop: glass behind.
                 Image(uiImage: image)
                     .resizable()
@@ -94,8 +98,15 @@ struct PlaceLogo: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(logo.color.gradient)
-            } else if let data = logo.autoImageData, let image = UIImage(data: data) {
-                if logo.autoIsClear {
+            } else if let data = logo.autoImageData, let image = ImageCache.shared.image(for: data) {
+                if logo.autoIsClear, let original = logo.autoOriginalData, lowContrast(data),
+                   let full = ImageCache.shared.image(for: original) {
+                    // A light logo in light mode (or dark in dark mode) would
+                    // vanish on glass: show it on its own background.
+                    Image(uiImage: full)
+                        .resizable()
+                        .scaledToFill()
+                } else if logo.autoIsClear {
                     // Transparent logo on frosted glass; dark logos get a light
                     // backing in dark mode so they don't disappear.
                     Image(uiImage: image)
@@ -132,6 +143,14 @@ struct PlaceLogo: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(fallbackColor.opacity(0.18))
         }
+    }
+}
+
+extension PlaceLogo {
+    /// The transparent logo is too close to the background in this mode.
+    func lowContrast(_ data: Data) -> Bool {
+        guard let luminance = ImageCache.shared.luminance(for: data) else { return false }
+        return colorScheme == .dark ? luminance < 0.3 : luminance > 0.7
     }
 }
 

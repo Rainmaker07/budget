@@ -1021,3 +1021,21 @@ import Testing
         #expect(DividendForecast.upcoming(history: Array(history.prefix(1)), shares: 30, now: day(11, 30)).isEmpty)
     }
 }
+
+@Suite struct PortfolioTimelineTests {
+    @Test func onePassValuesAndPutIn() {
+        let day: (Int) -> Date = { Date(timeIntervalSince1970: 1_767_225_600 + Double($0) * 86_400) }
+        let holding = PortfolioTimeline.Holding(
+            trades: [(day(1), 10, 100), (day(5), -4, 120)],
+            closes: [(day(2), 110), (day(4), 125)])
+        let timeline = PortfolioTimeline(holdings: [holding], events: [
+            .init(date: day(0), cash: 1000, putIn: 1000),
+            .init(date: day(1), cash: -1000),
+            .init(date: day(5), cash: 480),
+        ], startingCash: 0, startingPutIn: 0)
+        let points = timeline.points(at: [day(0), day(1), day(3), day(5)].map { $0.addingTimeInterval(3600) })
+        #expect(points.map(\.value) == [1000, 1000, 1100, 480 + 6 * 125])
+        #expect(points.allSatisfy { $0.putIn == 1000 })
+        #expect(points.last?.profit == 230)
+    }
+}

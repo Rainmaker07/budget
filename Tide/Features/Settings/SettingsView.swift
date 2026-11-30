@@ -116,6 +116,11 @@ struct SettingsView: View {
                     } label: {
                         Label("Connections", systemImage: "link")
                     }
+                    NavigationLink {
+                        StorageView()
+                    } label: {
+                        Label("Storage", systemImage: "internaldrive")
+                    }
                 } footer: {
                     Text("Your data is encrypted on this iPhone whenever it's locked.")
                 }

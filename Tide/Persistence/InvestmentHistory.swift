@@ -62,7 +62,7 @@ enum InvestmentHistory {
         var isAnnual: Bool { self == .threeYears }
     }
 
-    struct Point: Identifiable {
+    struct Point: Identifiable, Codable {
         var date: Date
         var value: Decimal
         var putIn: Decimal
@@ -77,9 +77,37 @@ enum InvestmentHistory {
         var rate: Double?
     }
 
-    static func summary(for account: Account, range: Range, now: Date = .now) -> Summary {
+    /// Builds the summary for a time frame. The day-by-day series (up to 3
+    /// years) is worked out once per account in the background and kept, so
+    /// switching time frames only slices it.
+    static func summary(for account: Account, range: Range, now: Date = .now) async -> Summary {
         let start = range.start(now: now)
-        var points = range == .day ? intraday(account, from: start, now: now) : daily(account, range: range, from: start, now: now)
+        var points: [Point]
+        if range == .day {
+            points = intraday(account, from: start, now: now)
+        } else {
+            let series = await InvestmentSeriesCache.shared.series(for: account, now: now)
+            points = series.filter { $0.date >= Calendar.current.startOfDay(for: start) }
+            if range.step > 1, points.count > 400 {
+                let stride = Int((Double(points.count) / 300).rounded(.up))
+                let last = points.last
+                points = points.enumerated().filter { $0.offset % stride == 0 }.map(\.element)
+                if let last, points.last?.date != last.date { points.append(last) }
+            }
+        }
+        return summarize(points, account: account, range: range)
+    }
+
+    /// Synchronous version (tests; computes the series on the spot).
+    static func summarySync(for account: Account, range: Range, now: Date = .now) -> Summary {
+        let start = range.start(now: now)
+        let points = range == .day ? intraday(account, from: start, now: now)
+            : series(account, from: start, now: now)
+        return summarize(points, account: account, range: range)
+    }
+
+    private static func summarize(_ input: [Point], account: Account, range: Range) -> Summary {
+        var points = input
         // Nothing before the first deposit.
         if let first = points.firstIndex(where: { $0.value != 0 || $0.putIn != 0 }), first > 0 {
             points.removeFirst(max(0, first - 1))
@@ -101,17 +129,69 @@ enum InvestmentHistory {
         return Point(date: date, value: portfolio.total, putIn: portfolio.putIn)
     }
 
-    private static func daily(_ account: Account, range: Range, from start: Date, now: Date) -> [Point] {
+    /// Everything the one-pass calculation needs, as plain values.
+    static func timeline(for account: Account) -> PortfolioTimeline {
+        let account = account.balanceAccount
+        let isMetals = account.kind == .metals
         let calendar = Calendar.current
-        var points: [Point] = []
-        var day = calendar.startOfDay(for: start)
-        while day < calendar.startOfDay(for: now) {
-            let endOfDay = calendar.date(byAdding: .day, value: 1, to: day)!.addingTimeInterval(-1)
-            points.append(point(account, at: endOfDay))
-            day = calendar.date(byAdding: .day, value: range.step, to: day) ?? now
+        let holdings = account.holdingList.map { holding -> PortfolioTimeline.Holding in
+            let trades = holding.tradeList.compactMap { trade -> (date: Date, quantity: Decimal, price: Decimal)? in
+                guard let date = trade.date else { return nil }
+                let quantity = trade.quantity?.decimalValue ?? 0
+                return (date, trade.side == .buy ? quantity : -quantity, trade.price?.decimalValue ?? 0)
+            }
+            let closes = holding.priceList.compactMap { point -> (date: Date, price: Decimal)? in
+                guard let day = point.dayID.flatMap({ ISO8601DateFormatter.day.date(from: $0) }), let close = point.close?.decimalValue else { return nil }
+                return (calendar.startOfDay(for: day), close)
+            }
+            let multiplier = holding.isMetal
+                ? Metal.pureGrams(unitGrams: holding.unitGrams?.decimalValue ?? 0, fineness: holding.fineness?.decimalValue ?? 0, pieces: 1)
+                : 1
+            return PortfolioTimeline.Holding(trades: trades, closes: closes, multiplier: multiplier, usesFirstCloseBefore: holding.isMetal)
         }
+        var events: [PortfolioTimeline.CashEvent] = []
+        for entry in AccountStore.entries(for: account) {
+            guard let date = entry.date else { continue }
+            let flow = AccountStore.flow(of: entry, for: account)
+            guard flow != 0 else { continue }
+            events.append(.init(date: date, cash: flow, putIn: entry.kind == .transfer ? flow : 0))
+        }
+        for holding in account.holdingList {
+            for trade in holding.tradeList {
+                guard let date = trade.date else { continue }
+                let amount = trade.amount?.decimalValue ?? 0
+                events.append(.init(date: date, cash: trade.side == .buy ? -amount : amount))
+            }
+        }
+        let start = account.opening + (account.cashAdjustment?.decimalValue ?? 0)
+        return PortfolioTimeline(holdings: holdings, events: isMetals ? [] : events,
+                                 startingCash: start, startingPutIn: isMetals ? 0 : start, countsCash: !isMetals)
+    }
+
+    /// End-of-day points from `start` to yesterday, then now.
+    static func dates(from start: Date, now: Date) -> [Date] {
+        let calendar = Calendar.current
+        var dates: [Date] = []
+        var day = calendar.startOfDay(for: start)
+        let today = calendar.startOfDay(for: now)
+        while day < today {
+            dates.append(calendar.date(byAdding: .day, value: 1, to: day)!.addingTimeInterval(-1))
+            day = calendar.date(byAdding: .day, value: 1, to: day) ?? today
+        }
+        return dates
+    }
+
+    /// The series computed on the spot (used by tests and as the reference).
+    static func series(_ account: Account, from start: Date, now: Date) -> [Point] {
+        let timeline = timeline(for: account)
+        var points = timeline.points(at: dates(from: start, now: now)).map { Point(date: $0.date, value: $0.value, putIn: $0.putIn) }
         points.append(point(account, at: now))
         return points
+    }
+
+    /// The old per-day calculation, kept to check the fast one in tests.
+    static func referenceSeries(_ account: Account, from start: Date, now: Date) -> [Point] {
+        dates(from: start, now: now).map { point(account, at: $0) }
     }
 
     /// Yesterday's close, each price Tide fetched today, and now.

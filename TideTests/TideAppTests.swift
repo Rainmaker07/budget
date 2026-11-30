@@ -1349,7 +1349,7 @@ struct CountingAndInvestmentTests {
         InvestmentStore.addTrade(.buy, quantity: 10, price: 100, fees: 0, date: .now.addingTimeInterval(-86_400 * 19), holding: holding, context: f.context)
         InvestmentStore.setManualPrice(110, for: holding, context: f.context)
 
-        let summary = InvestmentHistory.summary(for: broker, range: .month)
+        let summary = InvestmentHistory.summarySync(for: broker, range: .month)
         #expect(summary.gain == 100) // the deposit isn't a gain
         #expect((summary.rate ?? 0) > 0.09)
 
@@ -1412,5 +1412,78 @@ struct MigrationV9Tests {
         #expect(entries.first?.countsFully == true)
         let storeCoordinator = controller.container.persistentStoreCoordinator
         for store in storeCoordinator.persistentStores { try storeCoordinator.remove(store) }
+    }
+}
+
+@Suite("0.4.8: fast series and caches")
+@MainActor
+struct FastSeriesAndCacheTests {
+    private func portfolio(_ f: Fixture, holdings count: Int) -> Account {
+        let current = Account(context: f.context)
+        current.name = "Current"
+        current.household = f.household
+        let broker = Account(context: f.context)
+        broker.name = "Broker"
+        broker.kind = .investment
+        broker.household = f.household
+        let deposit = f.entry(Decimal(1000 * count), category: "ETF portfolio", kind: .transfer, date: .now.addingTimeInterval(-86_400 * 400))
+        deposit.account = current
+        deposit.toAccount = broker
+        for index in 0..<count {
+            let holding = Holding(context: f.context)
+            holding.name = "Fund \(index)"
+            holding.account = broker
+            InvestmentStore.addTrade(.buy, quantity: 10, price: 90, fees: 0, date: .now.addingTimeInterval(-86_400 * Double(380 - index)), holding: holding, context: f.context)
+            if index % 3 == 0 {
+                InvestmentStore.addTrade(.sell, quantity: 4, price: 95, fees: 1, date: .now.addingTimeInterval(-86_400 * 100), holding: holding, context: f.context)
+            }
+            for daysAgo in stride(from: 370, through: 1, by: -1) {
+                let point = PricePoint(context: f.context)
+                point.dayID = Date.now.addingTimeInterval(-86_400 * Double(daysAgo)).formatted(.iso8601.year().month().day())
+                point.close = (Decimal(90) + Decimal(daysAgo % 17)).number
+                point.holding = holding
+            }
+            let dividend = f.entry(5, category: "Interest & dividends", kind: .income, date: .now.addingTimeInterval(-86_400 * 50))
+            dividend.account = broker
+            dividend.holding = holding
+        }
+        try? f.context.save()
+        return broker
+    }
+
+    @Test func onePassMatchesTheOldCalculation() {
+        let f = Fixture()
+        let broker = portfolio(f, holdings: 4)
+        let start = Date.now.addingTimeInterval(-86_400 * 120)
+        let fast = InvestmentHistory.series(broker, from: start, now: .now).dropLast()
+        let reference = InvestmentHistory.referenceSeries(broker, from: start, now: .now)
+        #expect(fast.count == reference.count)
+        let mismatches = zip(fast, reference).filter { $0.value != $1.value || $0.putIn != $1.putIn }
+        #expect(mismatches.isEmpty)
+    }
+
+    @Test func threeYearsOfFortyHoldingsIsQuick() {
+        let f = Fixture()
+        let broker = portfolio(f, holdings: 40)
+        let clock = ContinuousClock()
+        let elapsed = clock.measure {
+            _ = InvestmentHistory.series(broker, from: Date.now.addingTimeInterval(-86_400 * 1095), now: .now)
+        }
+        #expect(elapsed < .seconds(2))
+    }
+
+    @Test func monthTotalsAreCachedAndClearedPerMonth() throws {
+        let f = Fixture()
+        let month = MonthKey(date: .now).previous
+        f.entry(40, category: "Groceries", date: month.firstDay().addingTimeInterval(86_400))
+        let first = MonthTotalsCache.shared.totals(for: month, household: f.household, context: f.context)
+        #expect(first.spending == 40)
+        f.entry(10, category: "Groceries", date: month.firstDay().addingTimeInterval(86_400 * 2))
+        let updated = MonthTotalsCache.shared.totals(for: month, household: f.household, context: f.context)
+        #expect(updated.spending == 50)
+        let actuals = BudgetStore.monthlyActuals(before: month.next, months: 1, household: f.household, context: f.context)
+        #expect(actuals[month]?[f.category("Groceries").objectID] == 50)
+        DiskCache.clearAll()
+        #expect(MonthTotalsCache.shared.totals(for: month, household: f.household, context: f.context).spending == 50)
     }
 }

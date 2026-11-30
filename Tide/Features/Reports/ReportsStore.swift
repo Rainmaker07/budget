@@ -206,17 +206,10 @@ enum ReportsStore {
     static func monthlyFlow(_ household: Household, context: NSManagedObjectContext, last: MonthKey,
                             count: Int) -> [ReportMath.FlowMonth] {
         let first = last.adding(months: -(count - 1))
-        let interval = DateInterval(start: first.firstDay(), end: last.next.firstDay())
-        var income: [MonthKey: Decimal] = [:]
-        var spending: [MonthKey: Decimal] = [:]
-        for entry in entries(household, context: context, in: interval, kinds: [.income, .expense]) {
-            guard let date = entry.date else { continue }
-            if entry.kind == .income { income[MonthKey(date: date), default: 0] += entry.counted }
-            else { spending[MonthKey(date: date), default: 0] += entry.counted }
-        }
         return (0..<count).map { offset in
             let month = first.adding(months: offset)
-            return ReportMath.FlowMonth(month: month, income: income[month] ?? 0, spending: spending[month] ?? 0)
+            let totals = MonthTotalsCache.shared.totals(for: month, household: household, context: context)
+            return ReportMath.FlowMonth(month: month, income: totals.income, spending: totals.spending)
         }
     }
 

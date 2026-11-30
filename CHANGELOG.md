@@ -3,6 +3,32 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.4.8 — Faster
+
+### Changed
+- **The investment chart switches time frames instantly.** The day-by-day
+  history is worked out once (in one pass, in the background, instead of
+  recalculating the whole account for every point) and kept until prices,
+  trades or transactions change.
+- **Saved calculations**: monthly totals (used by Reports, Plan history and
+  comparisons) and investment history are kept on the iPhone, also across
+  launches. A change only recalculates the months it touches.
+- **Logos are decoded once** and kept in memory instead of on every redraw.
+- **Settings → Storage** shows the size of your data and of the cache, with
+  **Clear cache**.
+
+### Fixed
+- Budget tiles (and other glass cards) react to taps anywhere on the tile,
+  not only on their text.
+- Transparent logos that are light (like Uber's white wordmark) or dark no
+  longer disappear in light or dark mode: they're shown on their own
+  background where the glass would hide them.
+
+### Under the hood
+- New tests: the one-pass series matches the old calculation, 3 years of
+  40 holdings stays fast, month totals update when a month changes and
+  rebuild after clearing the cache.
+
 ## 0.4.7 — Counting, reimbursements & investment charts
 
 ### New

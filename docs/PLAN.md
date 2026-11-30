@@ -133,6 +133,11 @@ Counts in budgets (fully, partly, not at all, to be reimbursed), settling
 refunds with suggestions, category for all at a place, investment chart with
 time frames, value/profit and IRR, dividend calendar, cash correction.
 
+### ✅ v0.4.8 — Faster
+One-pass investment history with instant time frames, saved calculations
+(monthly totals, investment history), logo image cache, Settings → Storage
+with Clear cache, whole-tile taps, logo contrast per mode.
+
 ### v0.5 — Apple extras
 Widgets (may need a paid developer account for the shared data container;
 checked before starting), Live Activity, Control Center, Siri / Shortcuts,

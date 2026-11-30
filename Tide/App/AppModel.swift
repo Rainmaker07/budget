@@ -34,6 +34,8 @@ final class AppModel {
 
     init(context: NSManagedObjectContext) {
         self.context = context
+        // Start watching changes before anything is changed at launch.
+        _ = MonthTotalsCache.shared
         let household = HouseholdBootstrap.ensureHousehold(in: context)
         PlaceStore.backfill(household, context: context)
         RecurringStore.postDue(in: household, context: context)

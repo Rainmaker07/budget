@@ -366,6 +366,7 @@ struct EntryDetailView: View {
                     .foregroundStyle(.tertiary)
             }
             .padding(14)
+            .contentShape(.rect(cornerRadius: 24))
             .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
         }
         .buttonStyle(.plain)
@@ -413,6 +414,7 @@ struct EntryDetailView: View {
                         .foregroundStyle(.tertiary)
                 }
                 .padding(14)
+                .contentShape(.rect(cornerRadius: 24))
                 .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
             }
             .buttonStyle(.plain)

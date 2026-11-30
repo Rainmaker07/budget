@@ -176,6 +176,7 @@ struct PlanView: View {
                                     .font(.subheadline.weight(.semibold))
                             }
                             .frame(width: 120, height: 96)
+                            .contentShape(.rect(cornerRadius: 24))
                             .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
                         }
                         .buttonStyle(.plain)
@@ -475,6 +476,7 @@ struct GoalCard: View {
         }
         .padding(14)
         .frame(width: 250, alignment: .leading)
+        .contentShape(.rect(cornerRadius: 24))
         .glassEffect(.regular.tint(goal.color.opacity(0.08)).interactive(), in: .rect(cornerRadius: 24))
     }
 

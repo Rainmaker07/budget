@@ -95,6 +95,15 @@ enum BudgetStore {
     /// before `month`.
     static func monthlyActuals(before month: MonthKey, months: Int, household: Household,
                                context: NSManagedObjectContext) -> [MonthKey: [NSManagedObjectID: Decimal]] {
+        // Each month's totals are cached until something in that month changes.
+        if months > 0 {
+            var cached: [MonthKey: [NSManagedObjectID: Decimal]] = [:]
+            for offset in 1...months {
+                let key = month.adding(months: -offset)
+                cached[key] = MonthTotalsCache.shared.byCategoryID(for: key, household: household, context: context)
+            }
+            return cached
+        }
         let start = month.adding(months: -months).firstDay()
         let end = month.firstDay()
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")

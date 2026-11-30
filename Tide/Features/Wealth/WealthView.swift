@@ -99,6 +99,7 @@ struct WealthView: View {
                                 Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                             }
                             .padding(14)
+                            .contentShape(.rect(cornerRadius: 24))
                             .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
                         }
                         .buttonStyle(.plain)

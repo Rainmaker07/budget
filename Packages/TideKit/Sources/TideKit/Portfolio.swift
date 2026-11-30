@@ -351,3 +351,108 @@ public enum DividendForecast {
         return result
     }
 }
+
+/// An account's value and what was put in, day by day, worked out in one
+/// pass over its events (instead of recalculating everything per day).
+public struct PortfolioTimeline: Sendable {
+    public struct Holding: Sendable {
+        /// Share (or piece) changes: buys positive, sells negative.
+        public var trades: [(date: Date, quantity: Decimal, price: Decimal)]
+        /// Daily closes, oldest first (the date is any moment of that day).
+        public var closes: [(date: Date, price: Decimal)]
+        /// Value per unit of price: 1 for shares, pure grams per piece for metals.
+        public var multiplier: Decimal
+        /// Metals: before the first close, value with the earliest close.
+        public var usesFirstCloseBefore: Bool
+
+        public init(trades: [(date: Date, quantity: Decimal, price: Decimal)], closes: [(date: Date, price: Decimal)],
+                    multiplier: Decimal = 1, usesFirstCloseBefore: Bool = false) {
+            self.trades = trades.sorted { $0.date < $1.date }
+            self.closes = closes.sorted { $0.date < $1.date }
+            self.multiplier = multiplier
+            self.usesFirstCloseBefore = usesFirstCloseBefore
+        }
+    }
+
+    /// Money moving in the account's cash: deposits (also counted as put in),
+    /// dividends, interest, buys (negative), sells.
+    public struct CashEvent: Sendable {
+        public var date: Date
+        public var cash: Decimal
+        public var putIn: Decimal
+        public init(date: Date, cash: Decimal, putIn: Decimal = 0) {
+            self.date = date
+            self.cash = cash
+            self.putIn = putIn
+        }
+    }
+
+    public struct Point: Hashable, Sendable {
+        public var date: Date
+        public var value: Decimal
+        public var putIn: Decimal
+        public var profit: Decimal { value - putIn }
+    }
+
+    public var holdings: [Holding]
+    public var events: [CashEvent]
+    /// Cash and put in before any event (opening balance and corrections).
+    public var startingCash: Decimal
+    public var startingPutIn: Decimal
+    /// Whether cash counts in the value (not for metals).
+    public var countsCash: Bool
+
+    public init(holdings: [Holding], events: [CashEvent], startingCash: Decimal, startingPutIn: Decimal, countsCash: Bool = true) {
+        self.holdings = holdings
+        self.events = events.sorted { $0.date < $1.date }
+        self.startingCash = startingCash
+        self.startingPutIn = startingPutIn
+        self.countsCash = countsCash
+    }
+
+    /// Value and put-in at the end of each date (dates oldest first).
+    public func points(at dates: [Date]) -> [Point] {
+        let dates = dates.sorted()
+        var result: [Point] = []
+        result.reserveCapacity(dates.count)
+        var cash = startingCash
+        var putIn = startingPutIn
+        var eventIndex = 0
+        var quantity = [Decimal](repeating: 0, count: holdings.count)
+        var tradeIndex = [Int](repeating: 0, count: holdings.count)
+        var closeIndex = [Int](repeating: 0, count: holdings.count)
+        var lastTradePrice = [Decimal?](repeating: nil, count: holdings.count)
+
+        for date in dates {
+            while eventIndex < events.count, events[eventIndex].date <= date {
+                cash += events[eventIndex].cash
+                putIn += events[eventIndex].putIn
+                eventIndex += 1
+            }
+            var value: Decimal = countsCash ? cash : 0
+            for (h, holding) in holdings.enumerated() {
+                while tradeIndex[h] < holding.trades.count, holding.trades[tradeIndex[h]].date <= date {
+                    quantity[h] += holding.trades[tradeIndex[h]].quantity
+                    lastTradePrice[h] = holding.trades[tradeIndex[h]].price
+                    tradeIndex[h] += 1
+                }
+                while closeIndex[h] < holding.closes.count, holding.closes[closeIndex[h]].date <= date {
+                    closeIndex[h] += 1
+                }
+                guard quantity[h] > 0 else { continue }
+                let price: Decimal?
+                if closeIndex[h] > 0 {
+                    price = holding.closes[closeIndex[h] - 1].price
+                } else if holding.usesFirstCloseBefore {
+                    price = holding.closes.first?.price
+                } else {
+                    price = lastTradePrice[h]
+                }
+                guard let price else { continue }
+                value += (quantity[h] * holding.multiplier * price).rounded(scale: 2)
+            }
+            result.append(Point(date: date, value: value, putIn: putIn))
+        }
+        return result
+    }
+}

@@ -839,7 +839,7 @@ struct InvestmentChartCard: View {
             }
         }
         .task(id: "\(rangeRaw)|\(model.dataVersion)") {
-            summary = InvestmentHistory.summary(for: account, range: range)
+            summary = await InvestmentHistory.summary(for: account, range: range)
         }
     }
 

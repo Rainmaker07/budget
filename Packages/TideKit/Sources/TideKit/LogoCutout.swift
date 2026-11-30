@@ -212,3 +212,22 @@ public struct LogoCrop: Hashable, Sendable {
         self.init(scale: scale, x: x, y: y, background: background)
     }
 }
+
+extension LogoCutout {
+    /// Average brightness (0 black – 1 white) of the visible pixels of
+    /// premultiplied RGBA data; nil when nothing is visible.
+    public static func luminance(pixels: [UInt8], count: Int) -> Double? {
+        var weight = 0.0, light = 0.0
+        for p in 0..<min(count, pixels.count / 4) {
+            let i = p * 4
+            let a = Double(pixels[i + 3]) / 255
+            guard a > 0.1 else { continue }
+            let r: Double = Double(pixels[i]) / 255.0 / a
+            let g: Double = Double(pixels[i + 1]) / 255.0 / a
+            let b: Double = Double(pixels[i + 2]) / 255.0 / a
+            light += (0.2126 * r + 0.7152 * g + 0.0722 * b) * a
+            weight += a
+        }
+        return weight > 0 ? light / weight : nil
+    }
+}
