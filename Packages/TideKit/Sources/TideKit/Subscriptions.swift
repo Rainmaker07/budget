@@ -92,12 +92,13 @@ public enum SubscriptionDetector {
         }
     }
 
-    /// Groups worth suggesting: on a schedule, at least two charges, a steady
+    /// Groups worth suggesting: on a schedule, at least three charges (two for yearly), a steady
     /// price (at most one change, so shopping that varies isn't suggested),
     /// and still charged (the latest within two periods and two weeks).
     public static func suggestions(_ charges: [Charge], now: Date = .now, calendar: Calendar = .current) -> [ChargeGroup] {
         group(charges, calendar: calendar).filter { group in
-            guard group.charges.count >= 2, isSteady(group), let cadence = group.cadence, let last = group.lastDate else { return false }
+            guard group.charges.count >= 2, isSteady(group), let cadence = group.cadence, let last = group.lastDate,
+                  group.charges.count >= (cadence == .yearly ? 2 : 3) else { return false }
             let period = SubscriptionSchedule.periodDays(cadence, interval: group.interval)
             return now.timeIntervalSince(last) <= Double(period * 2 + 14) * 86_400
         }

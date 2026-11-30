@@ -1167,8 +1167,10 @@ import Testing
         #expect(SubscriptionDetector.cadence(of: [day(1, 1), day(4, 1), day(7, 1)], calendar: calendar)?.interval == 3)
         #expect(SubscriptionDetector.cadence(of: [day(1, 1), day(1, 3), day(3, 20)], calendar: calendar) == nil)
         #expect(SubscriptionDetector.cadence(of: [day(1, 1)], calendar: calendar) == nil)
-        let old = [Charge(id: "1", date: day(1, 5), amount: 9), Charge(id: "2", date: day(2, 5), amount: 9)]
-        #expect(SubscriptionDetector.suggestions(old, now: day(3, 1), calendar: calendar).count == 1)
+        let old = [Charge(id: "1", date: day(1, 5), amount: 9), Charge(id: "2", date: day(2, 5), amount: 9),
+                   Charge(id: "3", date: day(3, 5), amount: 9)]
+        #expect(SubscriptionDetector.suggestions(old, now: day(3, 20), calendar: calendar).count == 1)
+        #expect(SubscriptionDetector.suggestions(Array(old.prefix(2)), now: day(3, 1), calendar: calendar).isEmpty) // two monthly charges aren't enough
         #expect(SubscriptionDetector.suggestions(old, now: day(9, 1), calendar: calendar).isEmpty) // stopped long ago
     }
 
