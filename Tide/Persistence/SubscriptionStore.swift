@@ -62,6 +62,8 @@ enum SubscriptionStore {
         let skipped = dismissed
         var result: [Suggestion] = []
         for place in PlaceStore.all(in: household, context: context) {
+            // Rent, salary, bills… already set up as recurring items.
+            if let rules = place.value(forKey: "recurringRules") as? Set<RecurringRule>, !rules.isEmpty { continue }
             let free = place.visibleEntryList.filter { $0.subscription == nil && $0.kind == .expense }
             guard free.count >= 2 else { continue }
             for group in SubscriptionDetector.suggestions(charges(free), now: now) {

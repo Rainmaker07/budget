@@ -229,6 +229,7 @@ enum DemoData {
             r(2, .expense, "Subscriptions", "Music streaming", "16.99", sam),
             r(2, .expense, "Groceries", "Rewe", "86.40", sam),
             r(3, .expense, "Subscriptions", "Apple", "2.99", sam),
+            r(19, .expense, "Subscriptions", "Apple", "11.99", alex),
             r(3, .expense, "Coffee & snacks", "Café Fleur", "7.80", alex),
             r(4, .expense, "Fitness", "Climbing gym", "49.00", alex),
             r(5, .transfer, "Car loan", "Car loan", "280.00", alex),

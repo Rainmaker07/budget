@@ -92,14 +92,25 @@ public enum SubscriptionDetector {
         }
     }
 
-    /// Groups worth suggesting: on a schedule, at least two charges, and still
-    /// charged (the latest within two periods and two weeks).
+    /// Groups worth suggesting: on a schedule, at least two charges, a steady
+    /// price (at most one change, so shopping that varies isn't suggested),
+    /// and still charged (the latest within two periods and two weeks).
     public static func suggestions(_ charges: [Charge], now: Date = .now, calendar: Calendar = .current) -> [ChargeGroup] {
         group(charges, calendar: calendar).filter { group in
-            guard group.charges.count >= 2, let cadence = group.cadence, let last = group.lastDate else { return false }
+            guard group.charges.count >= 2, isSteady(group), let cadence = group.cadence, let last = group.lastDate else { return false }
             let period = SubscriptionSchedule.periodDays(cadence, interval: group.interval)
             return now.timeIntervalSince(last) <= Double(period * 2 + 14) * 86_400
         }
+    }
+
+    /// The price changed at most once between charges (by more than 1 %).
+    public static func isSteady(_ group: ChargeGroup) -> Bool {
+        var changes = 0
+        for index in group.charges.indices.dropFirst()
+        where relativeDifference(group.charges[index - 1].amount, group.charges[index].amount) > 0.01 {
+            changes += 1
+        }
+        return changes <= 1
     }
 
     /// The subscription a new charge belongs to: the closest expected amount

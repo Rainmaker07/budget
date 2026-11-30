@@ -1199,3 +1199,15 @@ import Testing
         #expect(reminder.map { calendar.component(.day, from: $0) } == 7)
     }
 }
+
+@Suite struct SubscriptionSuggestionTests {
+    @Test func varyingShoppingIsNotSuggested() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        func day(_ m: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: m, day: 4, hour: 10))! }
+        let groceries = (1...5).map { Charge(id: "g\($0)", date: day($0), amount: Decimal(80 + $0 * 3)) }
+        let music = (1...5).map { Charge(id: "m\($0)", date: day($0), amount: $0 < 4 ? Decimal(string: "10.99")! : Decimal(string: "11.99")!) }
+        #expect(SubscriptionDetector.suggestions(groceries, now: day(6), calendar: calendar).isEmpty)
+        #expect(SubscriptionDetector.suggestions(music, now: day(6), calendar: calendar).count == 1)
+    }
+}
