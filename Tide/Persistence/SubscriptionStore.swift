@@ -16,7 +16,7 @@ enum SubscriptionStore {
         }
     }
 
-    static func key(_ object: NSManagedObject) -> String { object.objectID.uriRepresentation().absoluteString }
+    nonisolated static func key(_ object: NSManagedObject) -> String { object.objectID.uriRepresentation().absoluteString }
 
     /// Expenses at a place as charges (newest last).
     static func charges(_ entries: [LedgerEntry]) -> [Charge] {

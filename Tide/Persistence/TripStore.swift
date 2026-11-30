@@ -11,7 +11,7 @@ enum TripStore {
         set { UserDefaults.standard.set(newValue, forKey: "trips.maxGap") }
     }
 
-    static func key(_ object: NSManagedObject) -> String { object.objectID.uriRepresentation().absoluteString }
+    nonisolated static func key(_ object: NSManagedObject) -> String { object.objectID.uriRepresentation().absoluteString }
 
     /// Every trip with the objects behind it.
     struct Plan {
