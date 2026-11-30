@@ -121,7 +121,20 @@ enum InvestmentHistory {
         let rate = range.isAnnual
             ? PeriodReturn.annualRate(start: first.date, startValue: first.value, flows: flows, end: last.date, endValue: last.value)
             : PeriodReturn.periodRate(start: first.date, startValue: first.value, flows: flows, end: last.date, endValue: last.value)
-        return Summary(points: points, gain: gain, rate: rate)
+        return Summary(points: thinned(points, to: 400), gain: gain, rate: rate)
+    }
+
+    /// At most `limit` points for the chart (a phone can't show more): every
+    /// n-th, keeping the first and last.
+    static func thinned(_ points: [Point], to limit: Int) -> [Point] {
+        guard points.count > limit, limit > 2 else { return points }
+        let step = Double(points.count - 1) / Double(limit - 1)
+        var result: [Point] = []
+        result.reserveCapacity(limit)
+        for index in 0..<limit {
+            result.append(points[min(points.count - 1, Int((Double(index) * step).rounded()))])
+        }
+        return result
     }
 
     private static func point(_ account: Account, at date: Date) -> Point {

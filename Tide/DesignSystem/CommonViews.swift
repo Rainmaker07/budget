@@ -94,8 +94,11 @@ struct CountryPicker: View {
         }
     }
 
+    /// Sorted by name once (it's about 250 localized names).
+    private static let allCountries = Country.all()
+
     private var filtered: [String] {
-        let all = Country.all()
+        let all = Self.allCountries
         guard !search.isEmpty else { return all }
         let query = PlaceName.key(search)
         return all.filter { PlaceName.key(Country.name($0)).contains(query) || $0.lowercased() == query }
@@ -103,8 +106,10 @@ struct CountryPicker: View {
 
     private func row(_ code: String) -> some View {
         Button {
-            selection = code
+            // Close first, then apply: the tap answers at once.
             dismiss()
+            let binding = $selection
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { binding.wrappedValue = code }
         } label: {
             HStack {
                 Text(Country.flag(code)).font(.title3)
@@ -250,8 +255,11 @@ struct PopoverPicker<Label: View>: View {
                     VStack(spacing: 0) {
                         ForEach(options) { option in
                             Button {
-                                option.action()
+                                // Close first; the change (and the recalculation it
+                                // causes) follows once the popover is gone.
                                 isOpen = false
+                                let action = option.action
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { action() }
                             } label: {
                                 HStack(spacing: 12) {
                                     if let symbol = option.systemImage {

@@ -157,6 +157,11 @@ RevPoints rate editor stays open while typing.
 Sparkasse CSV import (IBAN matching, transfers, fees, duplicates, mandates),
 goal page, every summary card opens its details, Control Center symbol.
 
+### ✅ v0.5.3 — Faster
+Close-then-save pickers, month-scoped recalculation, cached trips,
+subscriptions, places and Activity, prefetching, lighter launch and drawing,
+timing tests on CI.
+
 ### v0.6 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your devices with end-to-end encrypted sensitive fields
 (amounts, places, notes, account names, balances), partner invite (CloudKit

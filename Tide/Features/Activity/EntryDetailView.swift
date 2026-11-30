@@ -77,8 +77,7 @@ struct EntryDetailView: View {
         }
         .task(id: model.dataVersion) {
             guard entry.kind == .expense else { return }
-            let plan = TripStore.plan(model.household, context: context)
-            tripName = TripStore.trip(containing: entry, plan: plan)?.name
+            tripName = TripStore.trip(for: entry, household: model.household, context: context)?.name
         }
         .alert("RevPoints", isPresented: $editingPoints) {
             TextField("Points", text: $pointsText).keyboardType(.decimalPad)
@@ -624,9 +623,12 @@ private struct QuickCategoryPicker: View {
                     Section(kind.title) {
                         ForEach(model.household.pickableCategories([kind]), id: \.objectID) { category in
                             Button {
-                                entry.category = category
-                                try? context.save()
+                                // Close first, then change: saving recalculates the month.
                                 dismiss()
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                    entry.category = category
+                                    try? context.save()
+                                }
                             } label: {
                                 HStack {
                                     CategoryRow(category: category, detail: category.parent?.displayName)

@@ -1,4 +1,5 @@
 import CoreData
+import ImageIO
 import Foundation
 import TideKit
 import UIKit
@@ -51,14 +52,31 @@ final class ImageCache: @unchecked Sendable {
 
     init() { cache.totalCostLimit = 40 * 1024 * 1024 }
 
+    /// Logos are drawn at most about 100 pt (300 px), so bigger photos are
+    /// decoded at that size once instead of in full on every redraw.
+    static let maxPixels = 300
+
     func image(for data: Data) -> UIImage? {
         let key = data as NSData
         if let hit = cache.object(forKey: key) { return hit }
-        guard let image = UIImage(data: data) else { return nil }
+        guard let image = Self.downsampled(data, maxPixels: Self.maxPixels) ?? UIImage(data: data) else { return nil }
         let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
         cache.setObject(image, forKey: key, cost: cost)
         approximateBytes += Int64(cost)
         return image
+    }
+
+    /// Decodes straight to a small bitmap (ImageIO), keeping transparency.
+    static func downsampled(_ data: Data, maxPixels: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: cgImage)
     }
 
     func clear() {
@@ -183,6 +201,7 @@ final class MonthTotalsCache {
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND isPending == NO AND date >= %@ AND date < %@",
                                                             household, range.start as NSDate, range.end as NSDate))
+        request.relationshipKeyPathsForPrefetching = ["category", "splits"]
         var totals = Totals()
         for entry in (try? context.fetch(request)) ?? [] {
             switch entry.kind {
@@ -219,30 +238,10 @@ final class MonthTotalsCache {
     /// that affect all months, like a category or account being removed).
     func invalidate(for notification: Notification) {
         loadIfNeeded()
-        guard let info = notification.userInfo else { return }
-        var objects: [NSManagedObject] = []
-        for key in [NSInsertedObjectsKey, NSUpdatedObjectsKey, NSDeletedObjectsKey, NSRefreshedObjectsKey, NSInvalidatedObjectsKey] {
-            objects += (info[key] as? Set<NSManagedObject>) ?? []
-        }
-        if info[NSInvalidatedAllObjectsKey] != nil { clear(); return }
-        var months = Set<String>()
-        var everything = false
-        for object in objects {
-            switch object {
-            case let entry as LedgerEntry:
-                for date in [entry.date, entry.committedValues(forKeys: ["date"])["date"] as? Date].compactMap({ $0 }) {
-                    months.insert(MonthKey(date: date).id)
-                }
-            case let split as EntrySplit:
-                if let date = split.entry?.date { months.insert(MonthKey(date: date).id) } else { everything = true }
-            case is BudgetCategory, is Account, is Household:
-                everything = everything || object.isDeleted || object.isInserted
-                    || object.changedValues().keys.contains(where: { ["kindRaw", "parent", "parentAccount"].contains($0) })
-            default:
-                break
-            }
-        }
-        if everything || objects.count > 500 { clear(); return }
+        DataStamp.bump()
+        let scope = ChangeScope(notification)
+        if scope.everything { clear(); return }
+        let months = Set(scope.entryMonths.map(\.id))
         guard !months.isEmpty else { return }
         for key in memory.keys where months.contains(where: { key.hasSuffix("|\($0)") }) {
             memory[key] = nil
@@ -250,6 +249,94 @@ final class MonthTotalsCache {
         }
         persist()
     }
+}
+
+/// What a burst of Core Data changes touched: which months' transactions
+/// and budgets, whether transactions were added, or everything (categories,
+/// accounts, a big import).
+struct ChangeScope {
+    var entryMonths = Set<MonthKey>()
+    var budgetMonths = Set<MonthKey>()
+    var everything = false
+    /// New transactions (subscription charges may need linking).
+    var insertedEntries = false
+
+    var months: Set<MonthKey> { entryMonths.union(budgetMonths) }
+    var earliestMonth: MonthKey? { months.min() }
+    var isEmpty: Bool { !everything && months.isEmpty }
+
+    init() {}
+
+    init(_ notification: Notification) {
+        guard let info = notification.userInfo else { return }
+        if info[NSInvalidatedAllObjectsKey] != nil {
+            everything = true
+            return
+        }
+        var objects: [NSManagedObject] = []
+        for key in [NSInsertedObjectsKey, NSUpdatedObjectsKey, NSDeletedObjectsKey, NSRefreshedObjectsKey, NSInvalidatedObjectsKey] {
+            objects += (info[key] as? Set<NSManagedObject>) ?? []
+        }
+        let inserted = (info[NSInsertedObjectsKey] as? Set<NSManagedObject>) ?? []
+        insertedEntries = inserted.contains { $0 is LedgerEntry }
+        for object in objects {
+            switch object {
+            case let entry as LedgerEntry:
+                for date in [entry.date, entry.committedValues(forKeys: ["date"])["date"] as? Date].compactMap({ $0 }) {
+                    entryMonths.insert(MonthKey(date: date))
+                }
+            case let split as EntrySplit:
+                if let date = split.entry?.date { entryMonths.insert(MonthKey(date: date)) } else { everything = true }
+            case let budget as MonthlyBudget:
+                for id in [budget.monthID, budget.committedValues(forKeys: ["monthID"])["monthID"] as? String].compactMap({ $0 }) {
+                    if let month = MonthKey(id: id) { budgetMonths.insert(month) }
+                }
+            case is BudgetCategory, is Account, is Household:
+                everything = everything || object.isDeleted || object.isInserted
+                    || object.changedValues().keys.contains(where: { ["kindRaw", "parent", "parentAccount"].contains($0) })
+            default:
+                break
+            }
+        }
+        if objects.count > 500 { everything = true }
+    }
+
+    mutating func merge(_ other: ChangeScope) {
+        entryMonths.formUnion(other.entryMonths)
+        budgetMonths.formUnion(other.budgetMonths)
+        everything = everything || other.everything
+        insertedEntries = insertedEntries || other.insertedEntries
+    }
+}
+
+/// Goes up with every change to the data (any context). Caches compare it
+/// to know they're still current.
+@MainActor
+enum DataStamp {
+    private static var stored = 0
+    /// Make sure the change observer exists (it bumps the stamp).
+    static var value: Int {
+        _ = MonthTotalsCache.shared
+        return stored
+    }
+    static func bump() { stored += 1 }
+}
+
+/// A value worked out once and kept until the data changes.
+@MainActor
+final class StampedCache<Key: Hashable, Value> {
+    private var stored: [Key: (stamp: Int, value: Value)] = [:]
+
+    /// Pending edits are processed first, so they count as a change.
+    func value(for key: Key, context: NSManagedObjectContext, _ make: () -> Value) -> Value {
+        context.processPendingChanges()
+        if let hit = stored[key], hit.stamp == DataStamp.value { return hit.value }
+        let value = make()
+        stored[key] = (DataStamp.value, value)
+        return value
+    }
+
+    func clear() { stored.removeAll() }
 }
 
 extension ImageCache {

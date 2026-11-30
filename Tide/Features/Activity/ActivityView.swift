@@ -21,9 +21,25 @@ struct ActivityView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
 
-    @FetchRequest(sortDescriptors: [SortDescriptor(\LedgerEntry.date, order: .reverse)],
-                  predicate: LedgerEntry.notInvestmentInternal)
+    @FetchRequest(fetchRequest: ActivityView.entriesRequest)
     private var entries: FetchedResults<LedgerEntry>
+
+    /// Newest first, with each row's place and category loaded in the same
+    /// trip to the database.
+    private static var entriesRequest: NSFetchRequest<LedgerEntry> {
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
+        request.predicate = LedgerEntry.notInvestmentInternal
+        request.relationshipKeyPathsForPrefetching = ["place", "category", "payer", "account"]
+        return request
+    }
+
+    /// Filtered and grouped days, kept until the data or a filter changes.
+    private final class DayCache {
+        var key = ""
+        var groups: [DayGroup] = []
+    }
+    @State private var dayCache = DayCache()
     @FetchRequest(sortDescriptors: []) private var places: FetchedResults<Place>
 
     @State private var mode: Mode = LaunchOptions.activityMode
@@ -391,6 +407,15 @@ struct ActivityView: View {
     }
 
     private var days: [DayGroup] {
+        let key = "\(DataStamp.value)|\(entries.count)|\(filter)|\(search)|\(advanced)|\(onlyMonth?.id ?? "")"
+        if dayCache.key == key { return dayCache.groups }
+        let groups = makeDays()
+        dayCache.key = key
+        dayCache.groups = groups
+        return groups
+    }
+
+    private func makeDays() -> [DayGroup] {
         let calendar = Calendar.current
         let grouped = Dictionary(grouping: filteredEntries) { calendar.startOfDay(for: $0.date ?? .distantPast) }
         return grouped.keys.sorted(by: >).map { DayGroup(day: $0, entries: grouped[$0] ?? []) }

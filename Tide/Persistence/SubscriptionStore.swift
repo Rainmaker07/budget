@@ -64,15 +64,33 @@ enum SubscriptionStore {
         dismissed.insert(suggestion.dismissKey)
     }
 
-    /// Repeating charges that aren't a subscription yet, most charges first.
+    private static let suggestionCache = StampedCache<String, [Suggestion]>()
+
+    /// Repeating charges that aren't a subscription yet, most charges first
+    /// (kept until the data changes or the day does).
     static func suggestions(_ household: Household, context: NSManagedObjectContext, now: Date = .now) -> [Suggestion] {
+        let day = Calendar.current.startOfDay(for: now).timeIntervalSince1970
+        return suggestionCache.value(for: "\(key(household))|\(day)|\(dismissed.count)", context: context) {
+            makeSuggestions(household, context: context, now: now)
+        }
+    }
+
+    private static func makeSuggestions(_ household: Household, context: NSManagedObjectContext, now: Date) -> [Suggestion] {
         let skipped = dismissed
+        // Rent, salary, bills… already set up as recurring items.
+        let recurringPlaces = Set(RecurringStore.all(in: household, context: context).compactMap { $0.place?.objectID })
+        // One read for every free charge, grouped by place (instead of one per place).
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND kindRaw == %@ AND isPending == NO AND place != nil AND subscription == nil",
+                                                            household, EntryKind.expense.rawValue))
+        request.relationshipKeyPathsForPrefetching = ["place"]
+        var byPlace: [NSManagedObjectID: (place: Place, entries: [LedgerEntry])] = [:]
+        for entry in (try? context.fetch(request)) ?? [] {
+            guard let place = entry.place, !recurringPlaces.contains(place.objectID) else { continue }
+            byPlace[place.objectID, default: (place, [])].entries.append(entry)
+        }
         var result: [Suggestion] = []
-        for place in PlaceStore.all(in: household, context: context) {
-            // Rent, salary, bills… already set up as recurring items.
-            if let rules = place.value(forKey: "recurringRules") as? Set<RecurringRule>, !rules.isEmpty { continue }
-            let free = place.visibleEntryList.filter { $0.subscription == nil && $0.kind == .expense }
-            guard free.count >= 2 else { continue }
+        for (place, free) in byPlace.values where free.count >= 2 {
             for group in SubscriptionDetector.suggestions(charges(free), now: now) {
                 let suggestion = Suggestion(place: place, group: group)
                 if !skipped.contains(suggestion.dismissKey) { result.append(suggestion) }
@@ -84,7 +102,7 @@ enum SubscriptionStore {
     /// A place's charges grouped by amount and schedule (for "Separate"),
     /// leaving out charges that already belong to a subscription.
     static func groups(at place: Place) -> [ChargeGroup] {
-        let free = place.visibleEntryList.filter { $0.subscription == nil && $0.kind == .expense }
+        let free = PlaceStore.entries(of: place).filter { $0.subscription == nil && $0.kind == .expense }
         return SubscriptionDetector.group(charges(free))
     }
 

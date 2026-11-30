@@ -63,25 +63,55 @@ enum PlaceStore {
         if context.hasChanges { try? context.save() }
     }
 
+    private static let entryCache = StampedCache<NSManagedObjectID, [LedgerEntry]>()
+    private static let usage = StampedCache<NSManagedObjectID, [(place: Place, count: Int, last: Date)]>()
+
+    /// A place's transactions (outside investment accounts), newest first,
+    /// sorted once and kept until the data changes.
+    static func entries(of place: Place) -> [LedgerEntry] {
+        guard let context = place.managedObjectContext else { return place.visibleEntryList }
+        return entryCache.value(for: place.objectID, context: context) { place.visibleEntryList }
+    }
+
+    /// Every place with how often and when it was last used, worked out in
+    /// one fetch instead of sorting each place's history.
+    private static func usageList(in household: Household, context: NSManagedObjectContext) -> [(place: Place, count: Int, last: Date)] {
+        usage.value(for: household.objectID, context: context) {
+            let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+            request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND place != nil", household))
+            request.relationshipKeyPathsForPrefetching = ["place"]
+            var counts: [NSManagedObjectID: (place: Place, count: Int, last: Date)] = [:]
+            for entry in (try? context.fetch(request)) ?? [] {
+                guard let place = entry.place else { continue }
+                let date = entry.date ?? .distantPast
+                var item = counts[place.objectID] ?? (place, 0, .distantPast)
+                item.count += 1
+                item.last = max(item.last, date)
+                counts[place.objectID] = item
+            }
+            var result = Array(counts.values)
+            for place in all(in: household, context: context) where counts[place.objectID] == nil {
+                result.append((place, 0, .distantPast))
+            }
+            return result
+        }
+    }
+
     /// Places ordered by how often and how recently they're used: most used
     /// first, ties broken by most recent visit.
     static func ranked(in household: Household, context: NSManagedObjectContext) -> [Place] {
-        all(in: household, context: context)
-            .map { place -> (Place, Int, Date) in
-                let entries = place.visibleEntryList
-                return (place, entries.count, entries.first?.date ?? .distantPast)
-            }
-            .sorted { ($0.1, $0.2) > ($1.1, $1.2) }
-            .map(\.0)
+        usageList(in: household, context: context)
+            .sorted { ($0.count, $0.last) > ($1.count, $1.last) }
+            .map(\.place)
     }
 
     /// Places used most recently, newest first.
     static func recent(in household: Household, context: NSManagedObjectContext, limit: Int = 8) -> [Place] {
-        all(in: household, context: context)
-            .compactMap { place in place.visibleEntryList.first?.date.map { (place, $0) } }
-            .sorted { $0.1 > $1.1 }
+        usageList(in: household, context: context)
+            .filter { $0.count > 0 }
+            .sorted { $0.last > $1.last }
             .prefix(limit)
-            .map(\.0)
+            .map(\.place)
     }
 
     /// Removes the logo photo you chose (and its crop); the automatic logo or
@@ -94,17 +124,17 @@ enum PlaceStore {
 
     /// The category last used at this place for this kind of transaction.
     static func usualCategory(for place: Place, kind: EntryKind) -> BudgetCategory? {
-        place.visibleEntryList.first { $0.kind == kind && $0.category != nil && !($0.category?.isEffectivelyHidden ?? true) }?.category
+        entries(of: place).first { $0.kind == kind && $0.category != nil && !($0.category?.isEffectivelyHidden ?? true) }?.category
     }
 
     /// The category used most often at a place (for its detail page).
     static func mostUsedCategory(for place: Place) -> BudgetCategory? {
-        let counts = Dictionary(grouping: place.visibleEntryList.compactMap(\.category), by: \.objectID)
+        let counts = Dictionary(grouping: entries(of: place).compactMap(\.category), by: \.objectID)
         return counts.max { $0.value.count < $1.value.count }?.value.first
     }
 
     static func visits(for place: Place) -> [PlaceStats.Visit] {
-        place.visibleEntryList.compactMap { entry in
+        entries(of: place).compactMap { entry in
             guard let date = entry.date, entry.kind != .transfer else { return nil }
             return PlaceStats.Visit(date: date, amount: entry.spendingAmount)
         }
@@ -112,7 +142,7 @@ enum PlaceStore {
 
     /// Only expenses (`.expense`) or only income (`.income`), as positive amounts.
     static func visits(for place: Place, kind: EntryKind) -> [PlaceStats.Visit] {
-        place.visibleEntryList.compactMap { entry in
+        entries(of: place).compactMap { entry in
             guard let date = entry.date, entry.kind == kind, !entry.isPending else { return nil }
             return PlaceStats.Visit(date: date, amount: entry.counted)
         }
@@ -124,7 +154,7 @@ enum PlaceStore {
 
     /// "earned" for salaries and side income, else "received".
     static func incomeWord(for place: Place) -> String {
-        let names = place.visibleEntryList.filter { $0.kind == .income }.compactMap { $0.category?.parent?.displayName ?? $0.category?.displayName }
+        let names = entries(of: place).filter { $0.kind == .income }.compactMap { $0.category?.parent?.displayName ?? $0.category?.displayName }
         return names.contains { $0 == "Salary" || $0 == "Side income" } ? "earned" : "received"
     }
 

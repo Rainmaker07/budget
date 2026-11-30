@@ -91,30 +91,44 @@ struct PerformanceTests {
         BigHousehold.time("month snapshot (first)") {
             _ = MonthSnapshot.build(for: month, household: household, context: context, history: history)
         }
-        BigHousehold.time("month snapshot (again)") {
+        let snapshotAgain = BigHousehold.time("month snapshot (again)") {
             _ = MonthSnapshot.build(for: month, household: household, context: context, history: history)
         }
         BigHousehold.time("switch to last month") {
             _ = MonthSnapshot.build(for: month.previous, household: household, context: context, history: history)
         }
         BigHousehold.time("trips (first)") { _ = TripStore.plan(household, context: context) }
-        BigHousehold.time("trips (again)") { _ = TripStore.plan(household, context: context) }
-        BigHousehold.time("subscription suggestions (first)") { _ = SubscriptionStore.suggestions(household, context: context) }
-        BigHousehold.time("subscription suggestions (again)") { _ = SubscriptionStore.suggestions(household, context: context) }
+        let tripsAgain = BigHousehold.time("trips (again)") { _ = TripStore.plan(household, context: context) }
+        let suggestionsFirst = BigHousehold.time("subscription suggestions (first)") { _ = SubscriptionStore.suggestions(household, context: context) }
+        let suggestionsAgain = BigHousehold.time("subscription suggestions (again)") { _ = SubscriptionStore.suggestions(household, context: context) }
         BigHousehold.time("places ranked (first)") { _ = PlaceStore.ranked(in: household, context: context) }
-        BigHousehold.time("places ranked (again)") { _ = PlaceStore.ranked(in: household, context: context) }
+        let rankedAgain = BigHousehold.time("places ranked (again)") { _ = PlaceStore.ranked(in: household, context: context) }
         BigHousehold.time("recent countries") { _ = TripStore.recentCountries(household, context: context) }
         BigHousehold.time("all-time breakdown") {
             _ = ReportsStore.breakdown(household, context: context, in: ReportPeriod.allTime.interval(), by: .category)
         }
+        BigHousehold.time("visited countries") { _ = ReportsStore.visitedCountries(household, context: context) }
 
-        // One edit, then everything a screen asks for again.
-        let entry = (try? context.fetch(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")))?.first
-        BigHousehold.time("edit one transaction and refresh") {
-            entry?.countryCode = "AT"
+        // One edit on the transaction page, then what that page and Home ask for again.
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        request.predicate = NSPredicate(format: "countryCode == nil")
+        request.fetchLimit = 1
+        let entry = (try? context.fetch(request))?.first
+        let other = household.pickableCategories([.expense]).last
+        let edit = BigHousehold.time("edit one transaction and refresh") {
+            entry?.category = other
             try? context.save()
+            history.invalidate(from: month)
             _ = MonthSnapshot.build(for: month, household: household, context: context, history: history)
-            _ = TripStore.plan(household, context: context)
+            if let entry { _ = TripStore.trip(for: entry, household: household, context: context) }
         }
+
+        // Generous limits (CI machines vary); the point is catching big slowdowns.
+        #expect(snapshotAgain < 100)
+        #expect(tripsAgain < 20)
+        #expect(suggestionsFirst < 300)
+        #expect(suggestionsAgain < 20)
+        #expect(rankedAgain < 20)
+        #expect(edit < 80)
     }
 }

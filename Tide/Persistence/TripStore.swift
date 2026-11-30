@@ -41,7 +41,29 @@ enum TripStore {
         return (try? context.fetch(request)) ?? []
     }
 
+    private static let planCache = StampedCache<String, Plan>()
+
+    /// Every trip, worked out once and kept until the data (or the gap) changes.
     static func plan(_ household: Household, context: NSManagedObjectContext) -> Plan {
+        planCache.value(for: "\(key(household))|\(maxGap)", context: context) { makePlan(household, context: context) }
+    }
+
+    /// Which trip a transaction is on, without working out every trip when
+    /// it can't be on one: spending at home only counts when it was added to
+    /// a trip or a trip includes home spending on its date.
+    static func trip(for entry: LedgerEntry, household: Household, context: NSManagedObjectContext) -> PlannedTrip? {
+        guard entry.kind == .expense, let date = entry.date else { return nil }
+        if entry.trip == nil, !entry.isAbroad {
+            let request = NSFetchRequest<Trip>(entityName: "Trip")
+            request.predicate = NSPredicate(format: "household == %@ AND includesHome == YES AND start <= %@ AND end >= %@",
+                                            household, date as NSDate, Calendar.current.startOfDay(for: date) as NSDate)
+            request.fetchLimit = 1
+            guard ((try? context.count(for: request)) ?? 0) > 0 else { return nil }
+        }
+        return trip(containing: entry, plan: plan(household, context: context))
+    }
+
+    private static func makePlan(_ household: Household, context: NSManagedObjectContext) -> Plan {
         let all = ReportsStore.entries(household, context: context, in: ReportPeriod.allTime.interval(), kinds: [.expense])
         var entries: [String: LedgerEntry] = [:]
         var items: [TripItem] = []

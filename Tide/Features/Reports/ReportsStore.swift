@@ -114,6 +114,8 @@ enum ReportsStore {
         }
         request.predicate = LedgerEntry.visible(NSPredicate(format: format, argumentArray: args))
         request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
+        // Loaded together instead of one lookup per transaction later.
+        request.relationshipKeyPathsForPrefetching = ["category", "splits", "place"]
         return (try? context.fetch(request)) ?? []
     }
 
@@ -333,9 +335,20 @@ enum ReportsStore {
     // MARK: - Trips
 
     /// Every country with spending, home included.
+    private static let countryCache = StampedCache<NSManagedObjectID, Set<String>>()
+
     static func visitedCountries(_ household: Household, context: NSManagedObjectContext) -> Set<String> {
-        let all = entries(household, context: context, in: ReportPeriod.allTime.interval(), kinds: [.expense])
-        return Set(all.map(\.country)).union([household.home])
+        countryCache.value(for: household.objectID, context: context) {
+            // Only the country codes, not whole transactions.
+            let request = NSFetchRequest<NSDictionary>(entityName: "LedgerEntry")
+            request.resultType = .dictionaryResultType
+            request.propertiesToFetch = ["countryCode"]
+            request.returnsDistinctResults = true
+            request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND kindRaw == %@ AND isPending == NO AND countryCode != nil",
+                                                                household, EntryKind.expense.rawValue))
+            let codes = ((try? context.fetch(request)) ?? []).compactMap { $0["countryCode"] as? String }
+            return Set(codes).union([household.home])
+        }
     }
 
     // MARK: - Ways to improve

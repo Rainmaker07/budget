@@ -3,6 +3,31 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.5.3 — Faster
+
+### Changed
+- **Taps answer at once**: picking a category, country, account, who paid
+  or a type on a transaction closes the menu first; the change and the
+  recalculation follow a moment later. Edits elsewhere also let the tap be
+  drawn before the month is worked out again.
+- **Only what changed is recalculated**: editing a transaction in one month no
+  longer throws away the saved history of every other month, and new
+  subscription charges are only looked for when transactions were added.
+- **Worked out once and kept** until the data changes: trips (and the Trip row
+  on a transaction, which now skips the work for spending at home), subscription
+  suggestions (now one database read instead of one per place), place rankings
+  and each place's transactions, visited countries, Activity's grouped days.
+- **Fewer database trips**: transactions are loaded with their category, place
+  and account in one go on Home, Activity and Reports.
+- **Launch**: one-time upkeep runs after the first screen appears.
+- **Drawing**: logos are decoded at the size they're shown; the investment chart
+  draws at most 400 points.
+
+### Under the hood
+- Timing tests on a big household (6,000 transactions, 300 places, 3 years)
+  run on CI with limits, so slowdowns are caught. See docs/PERFORMANCE.md.
+- Tests that the caches notice changes and give the same answers.
+
 ## 0.5.2 — Sparkasse import & tappable cards
 
 ### New

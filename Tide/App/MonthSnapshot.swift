@@ -36,6 +36,12 @@ struct MonthSnapshot {
             carryovers.removeAll()
             unassigned.removeAll()
         }
+
+        /// Forgets `month` and everything after it (later months carry it forward).
+        func invalidate(from month: MonthKey) {
+            carryovers = carryovers.filter { $0.key < month }
+            unassigned = unassigned.filter { $0.key < month }
+        }
     }
 
     @MainActor
@@ -47,6 +53,7 @@ struct MonthSnapshot {
         entryRequest.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND date >= %@ AND date < %@",
                                                                  household, range.start as NSDate, range.end as NSDate))
         entryRequest.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
+        entryRequest.relationshipKeyPathsForPrefetching = ["category", "splits", "place"]
         let entries = (try? context.fetch(entryRequest)) ?? []
 
         let budgets = BudgetStore.budgets(for: month, in: household, context: context)

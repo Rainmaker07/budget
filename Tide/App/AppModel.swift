@@ -34,6 +34,8 @@ final class AppModel {
     @ObservationIgnored private var controlObserver: NSObjectProtocol?
     @ObservationIgnored private var refreshPending = false
     @ObservationIgnored private var dataChanged = false
+    /// What the changes since the last rebuild touched.
+    @ObservationIgnored private var pendingScope = ChangeScope()
     /// Roll-over and Every Euro history per month, until the data changes.
     @ObservationIgnored let history: MonthSnapshot.HistoryCache
 
@@ -42,30 +44,27 @@ final class AppModel {
         // Start watching changes before anything is changed at launch.
         _ = MonthTotalsCache.shared
         let household = HouseholdBootstrap.ensureHousehold(in: context)
-        PlaceStore.backfill(household, context: context)
+        // Only what the first screen needs runs before it appears; upkeep
+        // follows right after (see `launchUpkeep`).
         RecurringStore.postDue(in: household, context: context)
-        PointsStore.upgrade(household, context: context)
-        StarterCategories.addNew050(household, context: context)
-        var notice: String?
-        if !LaunchOptions.isDemo, !UserDefaults.standard.bool(forKey: "fix.revolutStartedDates") {
-            UserDefaults.standard.set(true, forKey: "fix.revolutStartedDates")
-            let fixed = RevolutImport.fixStartedDates(household, context: context)
-            if fixed > 0 {
-                notice = "Updated the date on \(fixed) Revolut \(fixed == 1 ? "transaction" : "transactions") to when it started (not when Revolut completed it)."
-            }
-        }
         let month = MonthKey(date: .now)
         self.household = household
         self.month = month
         let history = MonthSnapshot.HistoryCache()
         self.history = history
         self.snapshot = MonthSnapshot.build(for: month, household: household, context: context, history: history)
-        self.notice = notice
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.launchUpkeep() }
+        }
 
         observer = NotificationCenter.default.addObserver(
             forName: .NSManagedObjectContextObjectsDidChange, object: context, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.scheduleRefresh(dataChanged: true) }
+        ) { [weak self] notification in
+            let scope = ChangeScope(notification)
+            MainActor.assumeIsolated {
+                self?.pendingScope.merge(scope)
+                self?.scheduleRefresh(dataChanged: true)
+            }
         }
         controlObserver = NotificationCenter.default.addObserver(forName: .tideControlAction, object: nil, queue: .main) { [weak self] note in
             let action = (note.userInfo?["action"] as? String).flatMap(ControlAction.init(rawValue:))
@@ -84,6 +83,21 @@ final class AppModel {
             showsQuickAdd = true
         case nil:
             break
+        }
+    }
+
+    /// One-time upgrades and tidying after launch, once the first screen is up.
+    /// Each is cheap when there's nothing to do.
+    func launchUpkeep() {
+        PlaceStore.backfill(household, context: context)
+        PointsStore.upgrade(household, context: context)
+        StarterCategories.addNew050(household, context: context)
+        if !LaunchOptions.isDemo, !UserDefaults.standard.bool(forKey: "fix.revolutStartedDates") {
+            UserDefaults.standard.set(true, forKey: "fix.revolutStartedDates")
+            let fixed = RevolutImport.fixStartedDates(household, context: context)
+            if fixed > 0 {
+                notice = "Updated the date on \(fixed) Revolut \(fixed == 1 ? "transaction" : "transactions") to when it started (not when Revolut completed it)."
+            }
         }
     }
 
@@ -130,10 +144,20 @@ final class AppModel {
         refreshPending = false
         if dataChanged {
             dataChanged = false
+            let scope = pendingScope
+            pendingScope = ChangeScope()
             // New charges at places with subscriptions join them (saving
             // causes one more, quiet, refresh).
-            SubscriptionStore.assignNew(household, context: context)
-            history.clear()
+            if scope.insertedEntries || scope.everything {
+                SubscriptionStore.assignNew(household, context: context)
+            }
+            // Only the months a change touches (and the ones after, which
+            // carry them forward) are worked out again.
+            if scope.everything {
+                history.clear()
+            } else if let earliest = scope.earliestMonth {
+                history.invalidate(from: earliest)
+            }
             dataVersion += 1
         }
         snapshot = MonthSnapshot.build(for: month, household: household, context: context, history: history)
@@ -145,7 +169,10 @@ final class AppModel {
         if changed { dataChanged = true }
         guard !refreshPending else { return }
         refreshPending = true
-        DispatchQueue.main.async { [weak self] in
+        // After an edit, wait a moment so the tap (closing a sheet, a
+        // button's highlight) is drawn before the month is worked out.
+        let delay: TimeInterval = changed ? 0.08 : 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.refreshPending else { return }
                 self.refresh()
