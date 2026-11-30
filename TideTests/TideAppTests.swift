@@ -1578,7 +1578,8 @@ struct TripsPointsSubscriptionsTests {
         // Split: bookings stay with the first part.
         spend(f, 12, "Ice cream", country: home, on: day(6, 8))
         plan = TripStore.plan(f.household, context: f.context)
-        let ids = try #require(TripStore.split(try #require(plan.trip(id)), at: day(6, 8), plan: plan,
+        let whole = try #require(plan.trip(id))
+        let ids = try #require(TripStore.split(whole, at: day(6, 8), plan: plan,
                                                household: f.household, context: f.context))
         plan = TripStore.plan(f.household, context: f.context)
         #expect(plan.trip(ids.0)?.total == 77)
@@ -1723,7 +1724,8 @@ struct TripsPointsSubscriptionsTests {
         #expect(SubscriptionStore.assignNew(f.household, context: f.context) == 1)
         #expect(charge.subscription == music)
         #expect(music.price == Decimal(string: "11.99"))
-        #expect(try #require(music.renewsOn) > renewal)
+        let renewed = try #require(music.renewsOn)
+        #expect(renewed > renewal)
         #expect(SubscriptionStore.flags(music).contains(.priceChanged(from: Decimal(string: "10.99")!)))
 
         // Taken off, it stays off.
@@ -1754,8 +1756,9 @@ struct TripsPointsSubscriptionsTests {
         #expect(subscription.keepsDay)
         let entry = f.entry(9, place: "Zeitung", category: "Groceries", date: day(3, 14))
         SubscriptionStore.link(entry, to: subscription)
-        #expect(Calendar.current.component(.day, from: try #require(subscription.renewsOn)) == 15)
-        #expect(Calendar.current.component(.month, from: try #require(subscription.renewsOn)) == 4)
+        let renews = try #require(subscription.renewsOn)
+        #expect(Calendar.current.component(.day, from: renews) == 15)
+        #expect(Calendar.current.component(.month, from: renews) == 4)
     }
 }
 
