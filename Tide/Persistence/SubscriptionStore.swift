@@ -91,7 +91,17 @@ enum SubscriptionStore {
         }
         var result: [Suggestion] = []
         for (place, free) in byPlace.values where free.count >= 2 {
-            for group in SubscriptionDetector.suggestions(charges(free), now: now) {
+            // Cheap ids (positions) while looking; real ones only for what's suggested.
+            let quick = free.enumerated().compactMap { index, entry -> Charge? in
+                guard let date = entry.date, entry.base > 0 else { return nil }
+                return Charge(id: String(index), date: date, amount: entry.base, key: mandate(in: entry.note))
+            }
+            for var group in SubscriptionDetector.suggestions(quick, now: now) {
+                group.charges = group.charges.map { charge in
+                    var charge = charge
+                    if let index = Int(charge.id) { charge.id = key(free[index]) }
+                    return charge
+                }
                 let suggestion = Suggestion(place: place, group: group)
                 if !skipped.contains(suggestion.dismissKey) { result.append(suggestion) }
             }
