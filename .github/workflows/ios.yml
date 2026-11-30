@@ -87,7 +87,7 @@ jobs:
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
-            | tee build.log | grep -E "error:|warning: .*Tide/|✔|✘|recorded an issue|TEST (SUCCEEDED|FAILED)" || true
+            | tee build.log | grep -E "error:|warning: .*Tide/|✔|✘|recorded an issue|TEST (SUCCEEDED|FAILED)|TIMING " || true
           grep -q "TEST SUCCEEDED" build.log
 
       - name: Upload build log on failure
