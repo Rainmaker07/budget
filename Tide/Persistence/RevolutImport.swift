@@ -49,7 +49,8 @@ enum RevolutImport {
     /// Revolut row IDs already imported.
     static func importedRowIDs(_ household: Household, context: NSManagedObjectContext) -> Set<String> {
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
-        request.predicate = NSPredicate(format: "household == %@ AND externalID BEGINSWITH %@", household, "revolut|")
+        request.predicate = NSPredicate(format: "household == %@ AND (externalID BEGINSWITH %@ OR externalID BEGINSWITH %@)",
+                                        household, "revolut|", "sparkasse|")
         var ids = Set<String>()
         for entry in (try? context.fetch(request)) ?? [] {
             for part in (entry.externalID ?? "").components(separatedBy: " & ") { ids.insert(part) }
@@ -57,16 +58,36 @@ enum RevolutImport {
         return ids
     }
 
-    /// A transfer between the same accounts for the same amount within 10
-    /// minutes already exists (e.g. imported from the other bank's file).
+    /// A transfer between the same accounts for the same amount already
+    /// exists (e.g. imported from the other bank's file): within 10 minutes,
+    /// or within 3 days when one side came from Sparkasse (booking dates
+    /// have no time).
     static func hasMatchingTransfer(_ item: Revolut.Item, household: Household, context: NSManagedObjectContext) -> Bool {
         guard item.kind == .transfer, let from = account(forKey: item.account, in: household),
               let to = account(forKey: item.toAccount, in: household) else { return false }
+        let window: TimeInterval = 3 * 86_400
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         request.predicate = NSPredicate(format: "household == %@ AND kindRaw == %@ AND account == %@ AND toAccount == %@ AND date >= %@ AND date <= %@",
                                         household, EntryKind.transfer.rawValue, from, to,
-                                        item.date.addingTimeInterval(-600) as NSDate, item.date.addingTimeInterval(600) as NSDate)
-        return ((try? context.fetch(request)) ?? []).contains { $0.original.amount == item.amount }
+                                        item.date.addingTimeInterval(-window) as NSDate, item.date.addingTimeInterval(window) as NSDate)
+        let itemIsSparkasse = item.id.hasPrefix("sparkasse|")
+        return ((try? context.fetch(request)) ?? []).contains { entry in
+            guard entry.original.amount == item.amount, let date = entry.date else { return false }
+            let close = abs(date.timeIntervalSince(item.date)) <= 600
+            return close || itemIsSparkasse || (entry.externalID ?? "").hasPrefix("sparkasse|")
+        }
+    }
+
+    /// A transaction you entered by hand matches (same account, type and
+    /// amount, within a day), so importing it would count it twice.
+    static func matchesManualEntry(_ item: Revolut.Item, household: Household, context: NSManagedObjectContext) -> Bool {
+        guard item.kind == .expense || item.kind == .income, let account = account(forKey: item.account, in: household) else { return false }
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        request.predicate = NSPredicate(format: "household == %@ AND kindRaw == %@ AND account == %@ AND sourceRaw == %@ AND date >= %@ AND date <= %@",
+                                        household, (item.kind == .expense ? EntryKind.expense : .income).rawValue, account,
+                                        EntrySource.manual.rawValue,
+                                        item.date.addingTimeInterval(-86_400 * 1.5) as NSDate, item.date.addingTimeInterval(86_400 * 1.5) as NSDate)
+        return ((try? context.fetch(request)) ?? []).contains { $0.original.amount == item.amount && $0.original.currency == item.currency }
     }
 
     // MARK: Started dates (0.4.5)
@@ -154,15 +175,26 @@ enum RevolutImport {
                 if let to = entry.toAccount, to.kind.isLiability { AccountStore.splitDebtPayment(entry) }
             case .expense, .income:
                 entry.kind = item.kind == .expense ? .expense : .income
+                let bank = item.id.hasPrefix("sparkasse|") ? "Sparkasse" : "Revolut"
                 if item.isInterest {
                     entry.category = interestCategory
-                    entry.payee = "Revolut"
+                    entry.payee = bank
                     entry.note = item.description
+                } else if item.isFee {
+                    entry.place = PlaceStore.findOrCreate(named: bank, in: household, context: context)
+                    entry.payee = bank
+                    entry.note = item.description
+                    entry.category = household.categoryList.first { ["Fees & charges", "Bank fees"].contains($0.displayName) && $0.kind == .expense }
+                        ?? category(for: entry, household: household)
                 } else {
                     entry.place = PlaceStore.findOrCreate(named: item.payee, in: household, context: context)
                     entry.payee = entry.place?.name
                     if let code = entry.place?.countryCode { entry.countryCode = code }
                     entry.category = category(for: entry, household: household)
+                    if !item.description.isEmpty, item.id.hasPrefix("sparkasse|") { entry.note = item.description }
+                    if let mandate = item.mandate {
+                        entry.note = [entry.note, "Mandate \(mandate)"].compactMap { $0 }.joined(separator: " · ")
+                    }
                 }
                 if item.kind == .expense, item.isCardPayment, account.balanceAccount.collectsPoints {
                     entry.points = PointsStore.suggested(for: entry)

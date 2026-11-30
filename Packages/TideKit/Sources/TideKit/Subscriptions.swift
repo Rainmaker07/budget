@@ -5,11 +5,15 @@ public struct Charge: Hashable, Sendable, Identifiable {
     public var id: String
     public var date: Date
     public var amount: Decimal
+    /// A direct debit's mandate reference: charges with different mandates
+    /// are different subscriptions, whatever their amounts.
+    public var key: String?
 
-    public init(id: String, date: Date, amount: Decimal) {
+    public init(id: String, date: Date, amount: Decimal, key: String? = nil) {
         self.id = id
         self.date = date
         self.amount = amount
+        self.key = key
     }
 }
 
@@ -53,7 +57,10 @@ public enum SubscriptionDetector {
                 let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: last.date),
                                                    to: calendar.startOfDay(for: charge.date)).day ?? 0
                 guard days >= 5 else { continue }
-                let difference = relativeDifference(last.amount, charge.amount)
+                if let a = last.key, let b = charge.key, a != b { continue }
+                // Same mandate: the same subscription, even after a bigger price change.
+                let sameMandate = last.key != nil && last.key == charge.key
+                let difference = sameMandate ? 0 : relativeDifference(last.amount, charge.amount)
                 guard difference <= tolerance else { continue }
                 if best == nil || difference < best!.difference { best = (index, difference) }
             }

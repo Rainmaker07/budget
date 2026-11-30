@@ -28,6 +28,8 @@ struct ActivityView: View {
 
     @State private var mode: Mode = LaunchOptions.activityMode
     @State private var filter: Filter = .all
+    /// Only this month (from tapping the month summary on Home).
+    @State private var onlyMonth: MonthKey?
     @State private var search = ""
     @State private var period: StatsPeriod = .month
     @State private var editing: ObjectRef<LedgerEntry>?
@@ -84,6 +86,8 @@ struct ActivityView: View {
             .overlay { emptyState(groups) }
             .navigationTitle(isSelecting ? (selection.isEmpty ? "Select" : "\(selection.count) selected") : "Activity")
             .toolbar { toolbarContent }
+            .onAppear(perform: applyRequest)
+            .onChange(of: model.activityRequest) { applyRequest() }
             .safeAreaInset(edge: .bottom) {
                 if isSelecting { selectionBar }
             }
@@ -229,6 +233,9 @@ struct ActivityView: View {
             GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 8) {
                     filterButton
+                    if let onlyMonth {
+                        chip("\(onlyMonth.firstDay().formatted(.dateTime.month(.wide))) ✕", isOn: true) { self.onlyMonth = nil }
+                    }
                     chip("All", isOn: filter == .all) { filter = .all }
                     chip("Expenses", isOn: filter == .kind(.expense)) { filter = .kind(.expense) }
                     chip("Income", isOn: filter == .kind(.income)) { filter = .kind(.income) }
@@ -341,6 +348,22 @@ struct ActivityView: View {
         var spent: Decimal { entries.reduce(Decimal(0)) { $0 + $1.spendingAmount } }
     }
 
+    /// A card elsewhere asked for this month or open reimbursements.
+    private func applyRequest() {
+        guard let request = model.activityRequest else { return }
+        model.activityRequest = nil
+        mode = .transactions
+        search = ""
+        switch request {
+        case .month(let month):
+            onlyMonth = month
+            filter = .all
+        case .reimbursements:
+            onlyMonth = nil
+            filter = .reimbursements
+        }
+    }
+
     private var filteredEntries: [LedgerEntry] {
         let query = PlaceName.key(search)
         return entries.filter { entry in
@@ -350,6 +373,7 @@ struct ActivityView: View {
             case .member(let id): if entry.payer?.objectID != id { return false }
             case .reimbursements: if entry.reimbursement == nil { return false }
             }
+            if let onlyMonth, let date = entry.date, MonthKey(date: date) != onlyMonth { return false }
             if !advanced.matches(entry) { return false }
             guard !query.isEmpty else { return true }
             let haystack = [entry.title, entry.category?.path ?? "", entry.note ?? "",

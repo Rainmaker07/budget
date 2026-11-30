@@ -153,6 +153,10 @@ category symbols and new starter categories.
 ### ✅ v0.5.1 — Fix
 RevPoints rate editor stays open while typing.
 
+### ✅ v0.5.2 — Sparkasse import & tappable cards
+Sparkasse CSV import (IBAN matching, transfers, fees, duplicates, mandates),
+goal page, every summary card opens its details, Control Center symbol.
+
 ### v0.6 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your devices with end-to-end encrypted sensitive fields
 (amounts, places, notes, account names, balances), partner invite (CloudKit

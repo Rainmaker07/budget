@@ -174,14 +174,22 @@ struct OwedCard: View {
                 GlassCard(padding: 14) {
                     VStack(alignment: .leading, spacing: 10) {
                         if data.count > 0 {
-                            HStack {
-                                Label("Owed to you", systemImage: "arrow.uturn.backward.circle")
-                                    .font(.subheadline.weight(.semibold))
-                                Spacer()
-                                Text("\(model.money(data.owed).formatted(cents: false)) · \(data.count) open")
-                                    .font(.subheadline)
-                                    .monospacedDigit()
+                            Button {
+                                model.activityRequest = .reimbursements
+                                model.selectedTab = .activity
+                            } label: {
+                                HStack {
+                                    Label("Owed to you", systemImage: "arrow.uturn.backward.circle")
+                                        .font(.subheadline.weight(.semibold))
+                                    Spacer()
+                                    Text("\(model.money(data.owed).formatted(cents: false)) · \(data.count) open")
+                                        .font(.subheadline)
+                                        .monospacedDigit()
+                                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                                }
+                                .contentShape(.rect)
                             }
+                            .buttonStyle(.plain)
                         }
                         ForEach(data.suggestions) { suggestion in
                             VStack(alignment: .leading, spacing: 6) {

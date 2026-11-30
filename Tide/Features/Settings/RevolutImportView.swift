@@ -3,8 +3,9 @@ import SwiftUI
 import TideKit
 import UniformTypeIdentifiers
 
-/// Imports a Revolut statement: choose the Tide account for each Revolut
-/// product, say which names are your own accounts, check the preview, import.
+/// Imports a Revolut statement or a Sparkasse export: choose the Tide account
+/// for each Revolut product (or Sparkasse IBAN), say which names are your own
+/// accounts, check the preview, import.
 /// Nothing is matched by guessing: every product and name needs your choice
 /// once (Tide remembers it).
 struct RevolutImportView: View {
@@ -28,6 +29,8 @@ struct RevolutImportView: View {
     }
 
     @State private var rows: [Revolut.Row] = []
+    @State private var sparkasseRows: [Sparkasse.Row] = []
+    @State private var isSparkasse = false
     @State private var parseSkipped: [Revolut.Skipped] = []
     @State private var productChoice: [String: Choice] = [:]
     @State private var nameChoice: [String: Choice] = [:]
@@ -37,13 +40,15 @@ struct RevolutImportView: View {
 
     var body: some View {
         let household = model.household
-        let products = Revolut.products(in: rows)
-        let names = Revolut.names(in: rows)
+        let products = isSparkasse ? Sparkasse.accounts(in: sparkasseRows) : Revolut.products(in: rows)
+        let names = isSparkasse ? Sparkasse.names(in: sparkasseRows) : Revolut.names(in: rows)
+        let bank = isSparkasse ? "Sparkasse" : "Revolut"
         let undecided = products.filter { productChoice[$0] == nil } + names.filter { nameChoice[$0] == nil }
         let items = planned()
         let imported = RevolutImport.importedRowIDs(household, context: context)
         let isDuplicate: (Revolut.Item) -> Bool = { item in
             item.rowIDs.contains(where: imported.contains) || RevolutImport.hasMatchingTransfer(item, household: household, context: context)
+                || RevolutImport.matchesManualEntry(item, household: household, context: context)
         }
         let toImport = items.filter { $0.kind != .skip && $0.account != nil && ($0.kind != .transfer || $0.toAccount != nil) && !isDuplicate($0) }
         let duplicates = items.filter { $0.kind != .skip && isDuplicate($0) }.count
@@ -53,13 +58,15 @@ struct RevolutImportView: View {
             TideForm {
                 Section {
                     ForEach(products, id: \.self) { product in
-                        picker(product, choice: binding(product, in: $productChoice), allowsNotMine: false,
-                               createTitle: "New account “Revolut \(product)”")
+                        picker(isSparkasse ? masked(product) : product, choice: binding(product, in: $productChoice), allowsNotMine: false,
+                               createTitle: isSparkasse ? "New account “Sparkasse”" : "New account “Revolut \(product)”")
                     }
                 } header: {
-                    Text("Revolut accounts in this file")
+                    Text("\(bank) accounts in this file")
                 } footer: {
-                    Text("Revolut lists each of its accounts (\"products\") separately. Choose the Tide account for each one.")
+                    Text(isSparkasse
+                         ? "Choose the Tide account for your Sparkasse account (by its IBAN). Tide remembers it."
+                         : "Revolut lists each of its accounts (\"products\") separately. Choose the Tide account for each one.")
                 }
 
                 if !names.isEmpty {
@@ -93,7 +100,7 @@ struct RevolutImportView: View {
                     }
                 }
             }
-            .navigationTitle("Import from Revolut")
+            .navigationTitle("Import from \(bank)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -135,18 +142,30 @@ struct RevolutImportView: View {
     private func load() {
         guard !loaded else { return }
         loaded = true
-        let parsed = Revolut.parse(request.table)
-        rows = parsed.rows
-        parseSkipped = parsed.skipped
         let household = model.household
-        for product in Revolut.products(in: rows) {
-            if let key = RevolutImport.savedAccount(forProduct: product, in: household) {
-                productChoice[product] = .account(key)
+        let labeled = RevolutImport.labeledNames(household)
+        isSparkasse = Sparkasse.isExport(request.table)
+        if isSparkasse {
+            let parsed = Sparkasse.parse(request.table)
+            sparkasseRows = parsed.rows
+            parseSkipped = parsed.skipped
+            for iban in Sparkasse.accounts(in: sparkasseRows) {
+                if let key = RevolutImport.savedAccount(forProduct: productKey(iban), in: household) ?? labeled[Revolut.nameKey(iban)] {
+                    productChoice[iban] = .account(key)
+                }
+            }
+        } else {
+            let parsed = Revolut.parse(request.table)
+            rows = parsed.rows
+            parseSkipped = parsed.skipped
+            for product in Revolut.products(in: rows) {
+                if let key = RevolutImport.savedAccount(forProduct: product, in: household) {
+                    productChoice[product] = .account(key)
+                }
             }
         }
-        let labeled = RevolutImport.labeledNames(household)
         let notMine = RevolutImport.notMine
-        for name in Revolut.names(in: rows) {
+        for name in (isSparkasse ? Sparkasse.names(in: sparkasseRows) : Revolut.names(in: rows)) {
             let key = Revolut.nameKey(name)
             if let account = labeled[key] {
                 nameChoice[name] = .account(account)
@@ -161,12 +180,24 @@ struct RevolutImportView: View {
     /// Placeholder keys for accounts that will be created on import.
     private func newKey(_ title: String) -> String { "new|\(title)" }
 
+    /// Where a product's (or IBAN's) account is remembered.
+    private func productKey(_ product: String) -> String { isSparkasse ? "sparkasse:\(product)" : product }
+
+    /// "DE89 •••• 3000" for an IBAN.
+    private func masked(_ iban: String) -> String {
+        let clean = iban.replacingOccurrences(of: " ", with: "")
+        guard clean.count > 8 else { return clean.isEmpty ? "Sparkasse" : clean }
+        return "\(clean.prefix(4)) •••• \(clean.suffix(4))"
+    }
+
+    private func newProductTitle(_ product: String) -> String { isSparkasse ? "Sparkasse" : "Revolut \(product)" }
+
     private func planned() -> [Revolut.Item] {
         var byProduct: [String: String] = [:]
         for (product, choice) in productChoice {
             switch choice {
             case .account(let key): byProduct[product] = key
-            case .create: byProduct[product] = newKey("Revolut \(product)")
+            case .create: byProduct[product] = newKey(newProductTitle(product))
             case .notMine: break
             }
         }
@@ -180,7 +211,10 @@ struct RevolutImportView: View {
             }
         }
         let main = Revolut.products(in: rows).first { $0.lowercased() == "current" } ?? "Current"
-        return Revolut.plan(rows, accountForProduct: byProduct, accountForName: byName, mainProduct: main).map { item in
+        let base = isSparkasse
+            ? Sparkasse.plan(sparkasseRows, accountForIBAN: byProduct, accountForName: byName)
+            : Revolut.plan(rows, accountForProduct: byProduct, accountForName: byName, mainProduct: main)
+        return base.map { item in
             var item = item
             switch overrides[item.id] {
             case .kind(let kind)?:
@@ -277,7 +311,7 @@ struct RevolutImportView: View {
 
     private func detail(_ item: Revolut.Item, duplicate: Bool) -> String {
         let date = item.date.formatted(date: .abbreviated, time: .shortened)
-        if duplicate { return "\(date) · already imported" }
+        if duplicate { return "\(date) · already in Tide" }
         switch item.kind {
         case .skip: return "\(date) · skipped: \(item.note ?? "")"
         case .transfer: return "\(date) · \(name(of: item.account)) → \(name(of: item.toAccount))"
@@ -303,7 +337,7 @@ struct RevolutImportView: View {
             account.name = String(key.dropFirst(4))
             account.kind = kind
             account.icon = kind.defaultIcon
-            account.institution = "Revolut"
+            account.institution = isSparkasse ? "Sparkasse" : "Revolut"
             account.currencyCode = household.currency.rawValue
             account.household = household
             account.sortOrder = Int16(household.accountList.count)
@@ -314,6 +348,7 @@ struct RevolutImportView: View {
             return real
         }
         func kindFor(product: String) -> AccountKind {
+            if isSparkasse { return .current }
             let lower = product.lowercased()
             return lower.contains("saving") || lower.contains("deposit") || lower.contains("pocket") ? .savings : .current
         }
@@ -321,10 +356,10 @@ struct RevolutImportView: View {
         // Products.
         for (product, choice) in productChoice {
             switch choice {
-            case .account(let key): RevolutImport.remember(product: product, account: key)
+            case .account(let key): RevolutImport.remember(product: productKey(product), account: key)
             case .create:
-                if let key = ensure(newKey("Revolut \(product)"), kind: kindFor(product: product)) {
-                    RevolutImport.remember(product: product, account: key)
+                if let key = ensure(newKey(newProductTitle(product)), kind: kindFor(product: product)) {
+                    RevolutImport.remember(product: productKey(product), account: key)
                 }
             case .notMine: break
             }
@@ -385,7 +420,7 @@ struct BankCSVImporter: ViewModifier {
                         return
                     }
                     let request = CSVImportRequest(name: url.lastPathComponent, table: table)
-                    if Revolut.isExport(table) { revolut = request } else { generic = request }
+                    if Revolut.isExport(table) || Sparkasse.isExport(table) { revolut = request } else { generic = request }
                 } catch {
                     self.error = error.localizedDescription
                 }

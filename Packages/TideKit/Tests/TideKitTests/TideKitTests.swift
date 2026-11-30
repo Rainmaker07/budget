@@ -1302,3 +1302,79 @@ import Testing
         #expect(ReceiptParser.parse(["12.03.26 Kiosk"], calendar: calendar).date.map { calendar.component(.year, from: $0) } == 2026)
     }
 }
+
+@Suite struct SparkasseTests {
+    let csv = """
+    "Ordering account";"Booking";"Value date";"Booking text";"Reference";"Creditor ID";"Mandate reference";"Customer reference (end-to-end)";"Collector reference";"Debit original amount";"Returned payment fee reimbursement";"Beneficiary/Payer";"Account number/IBAN";"BIC (SWIFT code)";"Amount";"Currency";"Info";"Category"
+    "DE00111111111111111111";"11.11.26";"11.11.26";"ECHTZEIT-UEBERWEISUNG";"12345 DATUM 11.11.2026, 09.58 UHR";"";"";"";"";"";"";"Broker Example GmbH";"DE00222222222222222222";"TESTDEFFXXX";"-11000";"EUR";"Transaction booked";""
+    "DE00111111111111111111";"05.11.26";"05.11.26";"FOLGELASTSCHRIFT";"HAUSRAT 0001 05.11.2026";"DE99ZZZ0001";"MANDATE-1";"";"";"";"";"Example Versicherung AG";"DE00333333333333333333";"TESTDEFFXXX";"-1351";"EUR";"Transaction booked";""
+    "DE00111111111111111111";"02.11.26";"01.11.26";"ECHTZEIT-GUTSCHRIFT";"Rent";"";"";"";"";"";"";"Sam Example";"DE00444444444444444444";"TESTDEFFXXX";"198000";"EUR";"Transaction booked";""
+    "DE00111111111111111111";"02.11.26";"01.11.26";"ENTGELTABSCHLUSS";"Entgeltabrechnung          siehe Anlage";"";"";"";"";"";"";"";"";"";"-495";"EUR";"Transaction booked";""
+    "DE00111111111111111111";"02.11.26";"01.11.26";"ECHTZEIT-UEBERWEISUNG";"Miete DATUM 01.11.2026, 05.13 UHR";"";"";"";"";"";"";"Landlord Example";"DE00555555555555555555";"TESTDEFFXXX";"-198000";"EUR";"Transaction booked";""
+    "DE00111111111111111111";"30.10.26";"05.11.26";"FOLGELASTSCHRIFT";"HAUSRAT 0001 05.11.2026";"DE99ZZZ0001";"MANDATE-1";"";"";"";"";"Example Versicherung AG";"DE00333333333333333333";"TESTDEFFXXX";"-1351";"EUR";"Transaction booked";""
+    "DE00111111111111111111";"29.11.26";"29.11.26";"KARTENZAHLUNG";"REWE SAGT DANKE";"";"";"";"";"";"";"REWE SAGT DANKE 1234";"";"";"-2,40";"EUR";"Transaction not yet booked";""
+    """
+
+    @Test func readsTheExport() throws {
+        let table = try #require(CSVTable.parse(csv))
+        #expect(Sparkasse.isExport(table))
+        #expect(!Revolut.isExport(table))
+        let parsed = Sparkasse.parse(table, timeZone: TimeZone(identifier: "Europe/Berlin")!)
+        #expect(parsed.rows.count == 6)
+        #expect(parsed.skipped.first?.reason == "Not booked yet")
+        let broker = parsed.rows[0]
+        #expect(broker.amount == -110)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Berlin")!
+        let parts = calendar.dateComponents([.day, .hour, .minute], from: broker.date)
+        #expect(parts.day == 11 && parts.hour == 9 && parts.minute == 58)
+        #expect(parsed.rows[1].amount == Decimal(string: "-13.51"))
+        #expect(parsed.rows[1].isDirectDebit && parsed.rows[1].mandate == "MANDATE-1")
+        #expect(parsed.rows[2].amount == 1980)
+        #expect(parsed.rows[3].isFee && parsed.rows[3].amount == Decimal(string: "-4.95"))
+        // The two equal debits on different days stay two.
+        #expect(parsed.rows[1].id != parsed.rows[5].id)
+        #expect(Sparkasse.accounts(in: parsed.rows) == ["DE00111111111111111111"])
+        #expect(Set(Sparkasse.names(in: parsed.rows)) == ["Broker Example GmbH", "Sam Example", "Landlord Example"])
+        // The same file parsed twice gives the same IDs (duplicate check).
+        #expect(Sparkasse.parse(table).rows.map(\.id) == parsed.rows.map(\.id))
+    }
+
+    @Test func plansTransfersExpensesAndFees() throws {
+        let table = try #require(CSVTable.parse(csv))
+        let rows = Sparkasse.parse(table).rows
+        let items = Sparkasse.plan(rows, accountForIBAN: ["DE00111111111111111111": "giro"],
+                                   accountForName: [Revolut.nameKey("Broker Example GmbH"): "broker",
+                                                    Revolut.nameKey("DE00444444444444444444"): "revolut"])
+        #expect(items[0].kind == .transfer && items[0].account == "giro" && items[0].toAccount == "broker" && items[0].amount == 110)
+        #expect(items[1].kind == .expense && items[1].mandate == "MANDATE-1" && items[1].payee == "Example Versicherung")
+        // Matched by IBAN: money in from your own Revolut.
+        #expect(items[2].kind == .transfer && items[2].account == "revolut" && items[2].toAccount == "giro")
+        #expect(items[3].isFee && items[3].payee == "Sparkasse")
+        #expect(items[4].kind == .expense && items[4].payee == "Landlord Example")
+        #expect(Sparkasse.amount("-1.234,56") == Decimal(string: "-1234.56"))
+        #expect(Sparkasse.placeName("REWE SAGT DANKE 1234") == "Rewe")
+    }
+
+    @Test func mandatesKeepSubscriptionsApart() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        func day(_ m: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: m, day: 5, hour: 10))! }
+        let charges = (1...3).flatMap { m in
+            [Charge(id: "a\(m)", date: day(m), amount: 10, key: "HOME"), Charge(id: "b\(m)", date: day(m), amount: 10, key: "LIABILITY")]
+        } + [Charge(id: "a4", date: day(4), amount: 14, key: "HOME")]
+        let groups = SubscriptionDetector.group(charges, calendar: calendar)
+        #expect(groups.count == 2)
+        #expect(groups.first { $0.charges.first?.key == "HOME" }?.charges.count == 4) // a 40 % price rise, same mandate
+    }
+}
+
+@Suite struct SparkasseDateTests {
+    @Test func twoDigitYears() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let date = Sparkasse.date("30.10.26", timeZone: TimeZone(identifier: "UTC")!)
+        #expect(date.map { calendar.component(.year, from: $0) } == 2026)
+        #expect(Sparkasse.date("05.11.2026", timeZone: TimeZone(identifier: "UTC")!).map { calendar.component(.month, from: $0) } == 11)
+    }
+}

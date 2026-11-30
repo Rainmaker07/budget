@@ -22,8 +22,15 @@ enum SubscriptionStore {
     static func charges(_ entries: [LedgerEntry]) -> [Charge] {
         entries.compactMap { entry in
             guard entry.kind == .expense, let date = entry.date, entry.base > 0 else { return nil }
-            return Charge(id: key(entry), date: date, amount: entry.base)
+            return Charge(id: key(entry), date: date, amount: entry.base, key: mandate(in: entry.note))
         }
+    }
+
+    /// "… · Mandate FV10016805" (added by bank imports) → "FV10016805".
+    nonisolated static func mandate(in note: String?) -> String? {
+        guard let note, let range = note.range(of: "Mandate ", options: .backwards) else { return nil }
+        let value = note[range.upperBound...].split(separator: " ").first.map(String.init)
+        return value?.isEmpty == false ? value : nil
     }
 
     // MARK: Totals

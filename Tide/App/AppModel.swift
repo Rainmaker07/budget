@@ -23,6 +23,8 @@ final class AppModel {
     var selectedTab: AppTab = LaunchOptions.initialTab
     /// The Quick Add sheet is open.
     var showsQuickAdd = false
+    /// Something asked Activity to filter (a tapped card on Home).
+    var activityRequest: ActivityRequest?
     /// Quick Add opens with the receipt scanner (Control Center → Scan receipt).
     var startsWithScan = false
     /// A one-time message after an update (e.g. dates corrected).
@@ -149,4 +151,10 @@ final class AppModel {
     func money(_ amount: Decimal) -> Money {
         Money(amount, currency)
     }
+}
+
+/// Filters another screen can ask Activity to show.
+enum ActivityRequest: Equatable {
+    case month(MonthKey)
+    case reimbursements
 }

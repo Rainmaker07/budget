@@ -166,6 +166,10 @@ public enum Revolut {
         public var fee: Decimal = 0
         /// A card payment (these can collect RevPoints).
         public var isCardPayment = false
+        /// A bank fee (booked under Fees & charges).
+        public var isFee = false
+        /// Direct debits: the mandate reference (tells subscriptions at one company apart).
+        public var mandate: String? = nil
 
         public var id: String { rowIDs.joined(separator: " & ") }
     }

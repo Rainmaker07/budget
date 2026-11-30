@@ -15,6 +15,7 @@ struct PlanView: View {
     @State private var confirmingClear = false
     @State private var notice: String?
     @State private var opensSubscriptions = LaunchOptions.opensSubscriptions
+    @State private var showsBills = false
 
     private var snapshot: MonthSnapshot { model.snapshot }
     private var month: MonthKey { model.month }
@@ -24,7 +25,25 @@ struct PlanView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     MonthStepper()
-                    PlanHeader(summary: snapshot.summary, currency: model.currency)
+                    NavigationLink {
+                        BudgetHistoryReportView()
+                    } label: {
+                        PlanHeader(summary: snapshot.summary, currency: model.currency)
+                            .contentShape(.rect(cornerRadius: 28))
+                    }
+                    .buttonStyle(.plain)
+                    if snapshot.summary.mode == .limits, snapshot.summary.upcomingBills > 0 {
+                        Button { showsBills = true } label: {
+                            Label("\(model.money(snapshot.summary.upcomingBills).formatted(cents: false)) in bills still to come this month",
+                                  systemImage: "calendar.badge.clock")
+                                .font(.subheadline)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(14)
+                                .contentShape(.rect(cornerRadius: 24))
+                                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
+                        }
+                        .buttonStyle(.plain)
+                    }
 
                     if !hasBudgets {
                         quickStartCard
@@ -66,6 +85,7 @@ struct PlanView: View {
                 ToolbarItem(placement: .topBarTrailing) { planMenu }
             }
             .navigationDestination(isPresented: $opensSubscriptions) { SubscriptionsView() }
+            .sheet(isPresented: $showsBills) { UpcomingBillsSheet() }
             .sheet(item: $editingBudget) { ref in
                 BudgetEditorView(category: ref.object, month: month)
             }
@@ -163,8 +183,8 @@ struct PlanView: View {
                 GlassEffectContainer(spacing: 12) {
                     HStack(spacing: 12) {
                         ForEach(model.household.goalList, id: \.objectID) { goal in
-                            Button {
-                                goalTarget = .edit(goal)
+                            NavigationLink {
+                                GoalDetailView(goal: goal)
                             } label: {
                                 GoalCard(goal: goal, currency: model.currency)
                             }
@@ -301,13 +321,6 @@ private struct PlanHeader: View {
                     stat("Budgeted", summary.expenseBudgeted)
                     stat("Spent", summary.expenseSpent)
                     stat("Left", summary.expenseBudgeted - summary.expenseSpent)
-                }
-                if summary.upcomingBills > 0 {
-                    Label("\(Money(summary.upcomingBills, currency).formatted(cents: false)) in bills still to come this month",
-                          systemImage: "calendar.badge.clock")
-                        .font(.caption)
-                        .foregroundStyle(TidePalette.secondaryText)
-                        .padding(.top, 8)
                 }
             case .everyDollar:
                 VStack(alignment: .leading, spacing: 6) {

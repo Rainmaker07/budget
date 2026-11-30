@@ -4,6 +4,7 @@ import TideKit
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @State private var sheet: HomeSheet? = HomeSheet(launchValue: LaunchOptions.sheet)
+    @State private var showsReinstall = false
 
     private var snapshot: MonthSnapshot { model.snapshot }
 
@@ -21,7 +22,15 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
-                    HeroSummary(summary: snapshot.summary, currency: model.currency)
+                    Button {
+                        model.activityRequest = .month(model.month)
+                        model.selectedTab = .activity
+                    } label: {
+                        HeroSummary(summary: snapshot.summary, currency: model.currency)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Shows this month's transactions")
 
                     if !snapshot.pendingEntries.isEmpty {
                         PendingCard(entries: snapshot.pendingEntries)
@@ -58,6 +67,7 @@ struct HomeView: View {
                     }
 
                     if AppExpiry.isSoon(), let expiry = AppExpiry.date {
+                        Button { showsReinstall = true } label: {
                         GlassCard(padding: 14, tint: TidePalette.accent(for: .watch)) {
                             Label {
                                 VStack(alignment: .leading, spacing: 2) {
@@ -70,7 +80,11 @@ struct HomeView: View {
                             } icon: {
                                 Image(systemName: "hammer.fill").foregroundStyle(TidePalette.accent(for: .watch))
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
+                        .contentShape(.rect(cornerRadius: 28))
+                        }
+                        .buttonStyle(.plain)
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
@@ -103,6 +117,7 @@ struct HomeView: View {
                     HouseholdButton { sheet = .settings }
                 }
             }
+            .sheet(isPresented: $showsReinstall) { ReinstallSheet() }
             .sheet(item: $sheet) { sheet in
                 switch sheet {
                 case .settings:
@@ -294,7 +309,12 @@ private struct GoalStrip: View {
             GlassEffectContainer(spacing: 12) {
                 HStack(spacing: 12) {
                     ForEach(goals, id: \.objectID) { goal in
-                        GoalCard(goal: goal, currency: currency)
+                        NavigationLink {
+                            GoalDetailView(goal: goal)
+                        } label: {
+                            GoalCard(goal: goal, currency: currency)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }

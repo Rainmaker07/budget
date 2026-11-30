@@ -44,7 +44,13 @@ struct WealthView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    NetWorthCard(worth: worth, history: history, currency: model.currency)
+                    NavigationLink {
+                        SavingsTrendsView()
+                    } label: {
+                        NetWorthCard(worth: worth, history: history, currency: model.currency)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
 
                     if !pending.isEmpty, let month = AccountStore.checkInMonth() {
                         checkInCard(month: month, count: pending.count)
@@ -84,7 +90,13 @@ struct WealthView: View {
                     .buttonStyle(.glass)
                     .controlSize(.large)
 
-                    SavingsRateCard(rates: data.rates)
+                    NavigationLink {
+                        SavingsTrendsView()
+                    } label: {
+                        SavingsRateCard(rates: data.rates)
+                            .contentShape(.rect(cornerRadius: 28))
+                    }
+                    .buttonStyle(.plain)
 
                     if !MonthlyResultsStore.accounts(model.household).isEmpty {
                         NavigationLink {

@@ -1949,3 +1949,97 @@ struct MigrationV11Tests {
         for store in storeCoordinator.persistentStores { try storeCoordinator.remove(store) }
     }
 }
+
+@Suite("0.5.2: Sparkasse import, goal page, tappable cards")
+@MainActor
+struct Version052Tests {
+    let csv = """
+    "Ordering account";"Booking";"Value date";"Booking text";"Reference";"Creditor ID";"Mandate reference";"Customer reference (end-to-end)";"Collector reference";"Debit original amount";"Returned payment fee reimbursement";"Beneficiary/Payer";"Account number/IBAN";"BIC (SWIFT code)";"Amount";"Currency";"Info";"Category"
+    "DE00111111111111111111";"11.11.26";"11.11.26";"ECHTZEIT-UEBERWEISUNG";"12345 DATUM 11.11.2026, 09.58 UHR";"";"";"";"";"";"";"Broker Example GmbH";"DE00222222222222222222";"TESTDEFFXXX";"-11000";"EUR";"Transaction booked";""
+    "DE00111111111111111111";"05.11.26";"05.11.26";"FOLGELASTSCHRIFT";"HAUSRAT 0001 05.11.2026";"DE99ZZZ0001";"MANDATE-1";"";"";"";"";"Example Versicherung AG";"DE00333333333333333333";"TESTDEFFXXX";"-1351";"EUR";"Transaction booked";""
+    "DE00111111111111111111";"02.11.26";"01.11.26";"ECHTZEIT-GUTSCHRIFT";"Rent";"";"";"";"";"";"";"Sam Example";"DE00444444444444444444";"TESTDEFFXXX";"198000";"EUR";"Transaction booked";""
+    "DE00111111111111111111";"02.11.26";"01.11.26";"ENTGELTABSCHLUSS";"Entgeltabrechnung";"";"";"";"";"";"";"";"";"";"-495";"EUR";"Transaction booked";""
+    """
+
+    @Test func importsSparkasseWithTransfersFeesAndNoDuplicates() throws {
+        let f = Fixture()
+        let giro = Account(context: f.context)
+        giro.name = "Sparkasse"
+        giro.household = f.household
+        let broker = Account(context: f.context)
+        broker.name = "Trading212"
+        broker.kind = .investment
+        broker.household = f.household
+        broker.importNameList = ["Broker Example GmbH"]
+        let revolut = Account(context: f.context)
+        revolut.name = "Revolut"
+        revolut.household = f.household
+        revolut.importNameList = ["DE00444444444444444444"]
+        try f.context.save()
+
+        let table = try #require(CSVTable.parse(csv))
+        let rows = Sparkasse.parse(table).rows
+        let plan = Sparkasse.plan(rows, accountForIBAN: ["DE00111111111111111111": RevolutImport.key(giro)],
+                                  accountForName: RevolutImport.labeledNames(f.household))
+        #expect(RevolutImport.importItems(plan, household: f.household, context: f.context) == 4)
+
+        let entries = try f.context.fetch(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry"))
+        let toBroker = try #require(entries.first { $0.toAccount == broker })
+        #expect(toBroker.kind == .transfer && toBroker.base == 110 && toBroker.account == giro)
+        let fromRevolut = try #require(entries.first { $0.account == revolut })
+        #expect(fromRevolut.kind == .transfer && fromRevolut.toAccount == giro && fromRevolut.base == 1980)
+        let fee = try #require(entries.first { $0.payee == "Sparkasse" })
+        #expect(fee.category?.displayName == "Fees & charges")
+        let insurance = try #require(entries.first { $0.payee == "Example Versicherung" })
+        #expect(insurance.kind == .expense && insurance.base == Decimal(string: "13.51"))
+        #expect(SubscriptionStore.mandate(in: insurance.note) == "MANDATE-1")
+
+        // Importing the same file again finds everything.
+        let imported = RevolutImport.importedRowIDs(f.household, context: f.context)
+        #expect(plan.allSatisfy { $0.rowIDs.allSatisfy(imported.contains) })
+        // The Revolut side of the same transfer, a day later in Revolut's file, is a duplicate.
+        var revolutSide = plan[2]
+        revolutSide.rowIDs = ["revolut|Current|2026-11-01 05:13:00|-1980|To Sparkasse"]
+        revolutSide.date = revolutSide.date.addingTimeInterval(-86_400)
+        #expect(RevolutImport.hasMatchingTransfer(revolutSide, household: f.household, context: f.context))
+    }
+
+    @Test func manualEntriesAreNotImportedTwice() throws {
+        let f = Fixture()
+        let giro = Account(context: f.context)
+        giro.name = "Sparkasse"
+        giro.household = f.household
+        let typed = f.entry(Decimal(string: "13.51")!, place: "Example Versicherung", category: "Insurance",
+                            date: Sparkasse.date("05.11.26")!.addingTimeInterval(36_000))
+        typed.account = giro
+        try f.context.save()
+        let table = try #require(CSVTable.parse(csv))
+        let plan = Sparkasse.plan(Sparkasse.parse(table).rows, accountForIBAN: ["DE00111111111111111111": RevolutImport.key(giro)],
+                                  accountForName: [:])
+        let insurance = try #require(plan.first { $0.mandate == "MANDATE-1" })
+        #expect(RevolutImport.matchesManualEntry(insurance, household: f.household, context: f.context))
+        #expect(!RevolutImport.matchesManualEntry(plan[3], household: f.household, context: f.context))
+    }
+
+    @Test func goalPaymentsAndActivityRequests() throws {
+        let f = Fixture()
+        let goal = SavingsGoal(context: f.context)
+        goal.name = "UK Trip"
+        goal.targetAmount = Decimal(2000).number
+        goal.category = f.category("Travel fund")
+        goal.household = f.household
+        goal.createdAt = .now.addingTimeInterval(-86_400 * 30)
+        f.entry(150, category: "Travel fund", kind: .transfer, date: .now.addingTimeInterval(-86_400 * 3))
+        f.entry(100, category: "Travel fund", kind: .transfer, date: .now.addingTimeInterval(-86_400))
+        f.entry(80, category: "Travel fund", kind: .transfer, date: .now.addingTimeInterval(-86_400 * 60)) // before the goal
+        try f.context.save()
+        let payments = GoalStore.payments(for: goal)
+        #expect(payments.map(\.amount) == [100, 150])
+        #expect(GoalStore.progress(for: goal).saved == 250)
+
+        let model = AppModel(context: f.context)
+        model.activityRequest = .reimbursements
+        #expect(model.activityRequest == .reimbursements)
+        #expect(ActivityRequest.month(MonthKey(date: .now)) != .reimbursements)
+    }
+}

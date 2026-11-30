@@ -3,6 +3,30 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.5.2 — Sparkasse import & tappable cards
+
+### New
+- **Sparkasse import** (Settings → Export, import & backups → Import bank CSV,
+  recognized automatically): your Sparkasse account by its IBAN (remembered),
+  transfers to your own accounts (Revolut, Trading 212…) by name or IBAN,
+  card payment times from the reference, bank fees under Fees & charges, the
+  reference kept as the note, rows not booked yet skipped. Importing again, or
+  importing the other bank's side of a transfer, doesn't add anything twice;
+  transactions you typed in yourself are recognized too.
+- **Direct debits** keep their mandate reference, so two subscriptions at the
+  same company stay apart (and a price change doesn't split one).
+- **Goal page**: tap a goal (Home or Plan) for the jar, still to go, target
+  date, what's needed per month, pace and every payment into it, with Edit.
+- **More cards open something**: the month summary on Home (this month in
+  Activity), "Owed to you" (open reimbursements), the reinstall banner (exact
+  expiry and how to get a fresh 7 days), the Plan header (budget history),
+  bills still to come (the list), Net worth and Savings rate (Savings &
+  investing).
+
+### Changed
+- The Control Center "Add transaction" button uses a plus in a circle, the
+  same size as "Scan receipt" (re-add the control if it keeps the old one).
+
 ## 0.5.1 — Fix
 
 ### Fixed

@@ -41,6 +41,23 @@ enum GoalStore {
         return total
     }
 
+    /// Money moved into the goal's category since it was created, newest first.
+    static func payments(for goal: SavingsGoal) -> [(entry: LedgerEntry, amount: Decimal)] {
+        guard goal.kind != .netWorth, let category = goal.category else { return [] }
+        let since = goal.createdAt ?? .distantPast
+        let ids = Set(category.subtree.map(\.objectID))
+        let entries = category.subtree.flatMap { node in
+            ((node.entries as? Set<LedgerEntry>) ?? []).map { $0 } + ((node.splits as? Set<EntrySplit>) ?? []).compactMap(\.entry)
+        }
+        return Set(entries).compactMap { entry -> (entry: LedgerEntry, amount: Decimal)? in
+            guard !entry.isPending, entry.kind == .transfer, let date = entry.date, date >= since else { return nil }
+            let amount = entry.allocations.filter { $0.category.map { ids.contains($0.objectID) } ?? false }
+                .reduce(Decimal(0)) { $0 + $1.amount }
+            return amount == 0 ? nil : (entry, amount)
+        }
+        .sorted { ($0.entry.date ?? .distantPast) > ($1.entry.date ?? .distantPast) }
+    }
+
     /// Average monthly expenses over the last 3 full months (falls back to
     /// this month so far if there's no history yet).
     static func averageMonthlyExpenses(_ household: Household, context: NSManagedObjectContext, now: Date = .now) -> Decimal {

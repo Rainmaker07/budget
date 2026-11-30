@@ -17,7 +17,8 @@ struct AddTransactionControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "app.tide.Tide.Controls.add") {
             ControlWidgetButton(action: AddTransactionIntent()) {
-                Label("Add transaction", systemImage: "plus")
+                // A plain "plus" fills the whole button; the circle matches the receipt symbol's size.
+                Label("Add transaction", systemImage: "plus.circle")
             }
         }
         .displayName("Add transaction")
