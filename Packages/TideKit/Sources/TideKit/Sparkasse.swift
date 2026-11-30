@@ -64,8 +64,8 @@ public enum Sparkasse {
             let referenceText = collapse(table.value(cells, reference) ?? "")
             let label = payeeText.isEmpty ? (table.value(cells, text) ?? "") : payeeText
             let bookingText = table.value(cells, booking) ?? ""
-            guard let day = date(bookingText, timeZone: timeZone)
-                    ?? table.value(cells, value).flatMap({ date($0, timeZone: timeZone) }) else {
+            guard let day = Sparkasse.date(bookingText, timeZone: timeZone)
+                    ?? table.value(cells, value).flatMap({ Sparkasse.date($0, timeZone: timeZone) }) else {
                 skipped.append(.init(row: index + 2, description: label, reason: "No date"))
                 continue
             }
@@ -80,12 +80,12 @@ public enum Sparkasse {
                 continue
             }
             let ownAccount = table.value(cells, account) ?? ""
-            let date = time(in: referenceText, on: day, timeZone: timeZone)
+            let moment = time(in: referenceText, on: day, timeZone: timeZone)
                 ?? Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: day) ?? day
             let fingerprint = stableHash("\(payeeText)|\(referenceText)|\(table.value(cells, mandate) ?? "")")
             rows.append(Row(
                 id: "sparkasse|\(ownAccount)|\(bookingText)|\(amountText)|\(fingerprint)",
-                account: ownAccount, date: date, bookingText: table.value(cells, text) ?? "", reference: referenceText,
+                account: ownAccount, date: moment, bookingText: table.value(cells, text) ?? "", reference: referenceText,
                 creditorID: table.value(cells, creditor) ?? "", mandate: table.value(cells, mandate) ?? "",
                 payee: payeeText, iban: (table.value(cells, iban) ?? "").replacingOccurrences(of: " ", with: ""),
                 amount: signed, currency: CurrencyCode(table.value(cells, currency).flatMap { $0.isEmpty ? nil : $0 } ?? "EUR"),
