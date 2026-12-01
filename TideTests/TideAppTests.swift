@@ -2087,3 +2087,52 @@ struct ControlAndLogoTests {
         #expect(LogoAppearance(place: place).autoImageData == Data([9]))
     }
 }
+
+@Suite("0.5.4: fill in missing RevPoints")
+@MainActor
+struct FillPointsTests {
+    @Test func fillsPurchasesFromADateAtTheirRate() throws {
+        let f = Fixture()
+        let joint = Account(context: f.context)
+        joint.name = "Joint"
+        joint.household = f.household
+        joint.collectsPoints = true
+        joint.pointsPerEuro = NSDecimalNumber(string: "0.1")
+        let partner = Member(context: f.context)
+        partner.name = "Partner"
+        partner.household = f.household
+        PointsStore.setRate(Decimal(string: "0.25")!, on: joint, member: partner, place: nil, context: f.context)
+        let other = Account(context: f.context)
+        other.name = "Other bank"
+        other.household = f.household
+        let start = Date.now.addingTimeInterval(-86_400 * 30)
+
+        let old = f.entry(50, category: "Groceries", date: .now.addingTimeInterval(-86_400 * 60)) // before the date
+        let mine = f.entry(Decimal(string: "19.90")!, category: "Groceries", date: .now.addingTimeInterval(-86_400 * 10))
+        let theirs = f.entry(20, category: "Restaurants", date: .now.addingTimeInterval(-86_400 * 5))
+        theirs.payer = partner
+        let typed = f.entry(30, category: "Groceries", date: .now.addingTimeInterval(-86_400 * 3))
+        typed.pointsManual = true // a 0 typed on purpose
+        let fee = f.entry(5, category: "Fees & charges", date: .now.addingTimeInterval(-86_400 * 2))
+        let elsewhere = f.entry(40, category: "Groceries", date: .now.addingTimeInterval(-86_400 * 2))
+        elsewhere.account = other
+        for entry in [old, mine, theirs, typed, fee] { entry.account = joint }
+        try f.context.save()
+
+        let preview = PointsStore.missingPoints(f.household, context: f.context, from: start)
+        #expect(preview.changes.count == 2)
+        #expect(preview.after == Decimal(string: "6.99")) // 1,99 + 5,00
+        PointsStore.apply(preview, context: f.context)
+        #expect(mine.points == Decimal(string: "1.99"))
+        #expect(theirs.points == 5)
+        #expect(old.points == 0 && typed.points == 0 && fee.points == 0 && elsewhere.points == 0)
+        // Nothing left to fill.
+        #expect(PointsStore.missingPoints(f.household, context: f.context, from: start).changes.isEmpty)
+
+        // Bulk Edit "from rate" only fills what's missing.
+        mine.points = 9
+        mine.pointsManual = true
+        #expect(BulkEdit.fillPointsFromRate([old, mine, typed]) == 1)
+        #expect(old.points == 5 && mine.points == 9 && typed.points == 0)
+    }
+}

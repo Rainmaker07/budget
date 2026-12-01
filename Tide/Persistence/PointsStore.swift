@@ -156,8 +156,48 @@ enum PointsStore {
     }
 
     static func apply(_ recalculation: Recalculation, context: NSManagedObjectContext) {
-        for change in recalculation.changes { change.entry.points = change.points }
+        for change in recalculation.changes {
+            change.entry.points = change.points
+            change.entry.pointsManual = false
+        }
         try? context.save()
+    }
+
+    // MARK: - Fill in missing points (0.5.4)
+
+    /// Points a purchase earns at its rate, or nil when it can't earn any:
+    /// not an expense, its account doesn't collect points, or it's a fee.
+    static func pointsFromRate(for entry: LedgerEntry) -> Decimal? {
+        guard entry.kind == .expense, !entry.isExchange,
+              let rate = rate(account: entry.account, member: entry.payer, place: entry.place) else { return nil }
+        var top = entry.category
+        while let up = top?.parent { top = up }
+        let names = [entry.category?.displayName, top?.displayName].compactMap { $0 }
+        if names.contains(where: { ["Fees & charges", "Bank fees"].contains($0) }) { return nil }
+        let points = RevPoints.points(for: entry.base, rate: rate)
+        return points > 0 ? points : nil
+    }
+
+    /// Purchases from `start` on that have no points yet and weren't set by
+    /// hand (a 0 you typed stays 0), with the points their rate gives.
+    static func missingPoints(_ household: Household, context: NSManagedObjectContext, from start: Date) -> Recalculation {
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        request.predicate = NSPredicate(format: "household == %@ AND kindRaw == %@ AND pointsManual == NO AND isPending == NO AND date >= %@",
+                                        household, EntryKind.expense.rawValue, start as NSDate)
+        request.relationshipKeyPathsForPrefetching = ["account", "category", "place", "payer"]
+        var changes: [(entry: LedgerEntry, points: Decimal)] = []
+        var after: Decimal = 0
+        for entry in (try? context.fetch(request)) ?? [] where entry.points == 0 {
+            guard let points = pointsFromRate(for: entry) else { continue }
+            changes.append((entry, points))
+            after += points
+        }
+        return Recalculation(changes: changes, before: 0, after: after)
+    }
+
+    /// The first purchase that could get points filled in (to start the date picker).
+    static func earliestMissing(_ household: Household, context: NSManagedObjectContext) -> Date? {
+        missingPoints(household, context: context, from: .distantPast).changes.compactMap(\.entry.date).min()
     }
 
     // MARK: - Upgrade (0.4.9)

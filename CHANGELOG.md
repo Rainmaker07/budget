@@ -3,6 +3,16 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.5.4 — Fill in RevPoints
+
+### New
+- **Fill in missing points** (Settings → RevPoints): older purchases on
+  accounts that collect RevPoints get points at their rate (account, person or
+  place), from a date you choose, with a preview of how many and how many
+  points. Points you typed (also a 0) stay; fees don't earn points.
+- **Bulk Edit → "RevPoints from rate (where missing)"**: each selected
+  purchase gets its own points from its amount and rate.
+
 ## 0.5.3 — Faster
 
 ### Changed

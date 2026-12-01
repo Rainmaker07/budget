@@ -15,6 +15,8 @@ struct BulkEditView: View {
     @State private var type: BulkEdit.TypeChange?
     @State private var category: BudgetCategory?
     @State private var pointsText = ""
+    /// Give each purchase without points its points from its rate.
+    @State private var pointsFromRate = false
     @State private var counting: BulkEdit.CountingChange?
     @State private var account: Account?
     @State private var payer: Member?
@@ -70,13 +72,17 @@ struct BulkEditView: View {
                         Text("Keep").tag(BulkEdit.CountingChange?.none)
                         ForEach(BulkEdit.CountingChange.allCases) { Text($0.title).tag(Optional($0)) }
                     }
-                    HStack {
-                        Text("RevPoints")
-                        Spacer()
-                        TextField("Keep", text: $pointsText)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(maxWidth: 100)
+                    Toggle("RevPoints from rate (where missing)", isOn: $pointsFromRate)
+                        .onChange(of: pointsFromRate) { if pointsFromRate { pointsText = "" } }
+                    if !pointsFromRate {
+                        HStack {
+                            Text("RevPoints")
+                            Spacer()
+                            TextField("Keep", text: $pointsText)
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                                .frame(maxWidth: 100)
+                        }
                     }
                     if kinds.contains(.expense) {
                         Picker("Trip", selection: $tripChange) {
@@ -131,6 +137,9 @@ struct BulkEditView: View {
                                 }
                             }
                         }
+                        if pointsFromRate {
+                            BulkEdit.fillPointsFromRate(entries)
+                        }
                         if let points = RevPoints.parse(pointsText) {
                             for entry in entries {
                                 entry.points = points
@@ -143,7 +152,7 @@ struct BulkEditView: View {
                         dismiss()
                     }
                     .disabled(type == nil && category == nil && account == nil && payer == nil && country == nil && pointsText.isEmpty
-                              && counting == nil && tripChange == nil)
+                              && counting == nil && tripChange == nil && !pointsFromRate)
                 }
             }
             .task { plan = TripStore.plan(model.household, context: context) }
@@ -173,6 +182,19 @@ enum BulkEdit {
         case expense, income, exchange
         var id: String { rawValue }
         var title: String { rawValue.capitalized }
+    }
+
+    /// Each purchase without points (and not set by hand) gets the points
+    /// its rate gives. Returns how many got points.
+    @discardableResult
+    static func fillPointsFromRate(_ entries: [LedgerEntry]) -> Int {
+        var count = 0
+        for entry in entries where entry.points == 0 && !entry.pointsManual {
+            guard let points = PointsStore.pointsFromRate(for: entry) else { continue }
+            entry.points = points
+            count += 1
+        }
+        return count
     }
 
     /// Applies the chosen changes; nil means keep.

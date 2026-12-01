@@ -20,6 +20,7 @@ struct SettingsView: View {
     @AppStorage("settings.lock.after") private var lockAfter = 60
     @State private var recalculation: PointsStore.Recalculation?
     @State private var opensIcons = LaunchOptions.opensIcons
+    @State private var fillingPoints = false
 
     var body: some View {
         @Bindable var model = model
@@ -105,6 +106,7 @@ struct SettingsView: View {
                     Button("Recalculate points", systemImage: "arrow.triangle.2.circlepath") {
                         recalculation = PointsStore.recalculation(model.household, context: context)
                     }
+                    Button("Fill in missing points…", systemImage: "sparkle") { fillingPoints = true }
                 } header: {
                     Text("RevPoints")
                 } footer: {
@@ -198,6 +200,7 @@ struct SettingsView: View {
                 }
             }
             .navigationDestination(isPresented: $opensIcons) { AppIconView() }
+            .sheet(isPresented: $fillingPoints) { FillPointsView() }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
