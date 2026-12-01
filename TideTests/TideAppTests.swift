@@ -2180,10 +2180,10 @@ struct PointsRoundingTests {
         joint.pointsPerEuro = NSDecimalNumber(string: "0.5")
         let suggested = f.entry(Decimal(string: "15.45")!, category: "Groceries")
         suggested.account = joint
-        suggested.points = Decimal(string: "7.73") // rounded up before 0.5.5
+        suggested.points = Decimal(string: "7.73")! // rounded up before 0.5.5
         let typed = f.entry(Decimal(string: "15.45")!, category: "Groceries")
         typed.account = joint
-        typed.points = Decimal(string: "7.73")
+        typed.points = Decimal(string: "7.73")!
         typed.pointsManual = true
         let exact = f.entry(10, category: "Groceries")
         exact.account = joint
