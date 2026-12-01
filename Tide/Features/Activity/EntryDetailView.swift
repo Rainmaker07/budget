@@ -82,6 +82,14 @@ struct EntryDetailView: View {
         .alert("RevPoints", isPresented: $editingPoints) {
             TextField("Points", text: $pointsText).keyboardType(.decimalPad)
             Button("Cancel", role: .cancel) {}
+            if let rate = PointsStore.rate(account: entry.account, member: entry.payer, place: entry.place) {
+                let calculated = RevPoints.points(for: entry.base, rate: rate)
+                Button("Use \(RevPoints.format(calculated))") {
+                    entry.points = calculated
+                    entry.pointsManual = false
+                    try? context.save()
+                }
+            }
             Button("Save") {
                 let value = RevPoints.parse(pointsText) ?? 0
                 if value != entry.points {
@@ -95,7 +103,7 @@ struct EntryDetailView: View {
             }
         } message: {
             if let rate = PointsStore.rate(account: entry.account, member: entry.payer, place: entry.place) {
-                Text("\(RevPoints.describe(rate, currencySymbol: model.currency.symbol())) would be \(RevPoints.format(RevPoints.points(for: entry.base, rate: rate))).")
+                Text("\(RevPoints.describe(rate, currencySymbol: model.currency.symbol())) = \(RevPoints.format(RevPoints.points(for: entry.base, rate: rate))) points.")
             }
         }
         .alert("Turn on RevPoints for \(entry.account?.balanceAccount.displayName ?? "this account")?", isPresented: $offeringPoints) {

@@ -1378,3 +1378,12 @@ import Testing
         #expect(Sparkasse.date("05.11.2026", timeZone: TimeZone(identifier: "UTC")!).map { calendar.component(.month, from: $0) } == 11)
     }
 }
+
+@Suite struct RevPointsRoundingTests {
+    @Test func cutsLikeRevolut() {
+        #expect(RevPoints.points(for: Decimal(string: "15.45")!, rate: Decimal(string: "0.5")!) == Decimal(string: "7.72"))
+        #expect(RevPoints.points(for: Decimal(string: "19.99")!, rate: Decimal(string: "0.1")!) == Decimal(string: "1.99"))
+        #expect(RevPoints.points(for: 9, rate: 1 / Decimal(3)) == 3)
+        #expect(RevPoints.points(for: 10, rate: 1 / Decimal(3)) == Decimal(string: "3.33"))
+    }
+}

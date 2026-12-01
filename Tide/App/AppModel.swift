@@ -92,6 +92,10 @@ final class AppModel {
         PlaceStore.backfill(household, context: context)
         PointsStore.upgrade(household, context: context)
         StarterCategories.addNew050(household, context: context)
+        let fixedPoints = PointsStore.fixRounding055(household, context: context)
+        if fixedPoints > 0 {
+            notice = "Rounded \(fixedPoints) suggested RevPoints \(fixedPoints == 1 ? "amount" : "amounts") down by 0,01, the way Revolut counts them."
+        }
         if !LaunchOptions.isDemo, !UserDefaults.standard.bool(forKey: "fix.revolutStartedDates") {
             UserDefaults.standard.set(true, forKey: "fix.revolutStartedDates")
             let fixed = RevolutImport.fixStartedDates(household, context: context)

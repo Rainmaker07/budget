@@ -200,6 +200,31 @@ enum PointsStore {
         missingPoints(household, context: context, from: .distantPast).changes.compactMap(\.entry.date).min()
     }
 
+    // MARK: - Rounding fix (0.5.5)
+
+    /// Suggested points were rounded before 0.5.5 (7,725 → 7,73); Revolut cuts
+    /// them (7,72). Lowers suggested points that are exactly 0,01 too high;
+    /// typed points stay. Runs once; returns how many changed.
+    @discardableResult
+    static func fixRounding055(_ household: Household, context: NSManagedObjectContext) -> Int {
+        let key = "fix.points055"
+        guard !UserDefaults.standard.bool(forKey: key) else { return 0 }
+        UserDefaults.standard.set(true, forKey: key)
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        request.predicate = NSPredicate(format: "household == %@ AND pointsManual == NO AND pointsEarned != 0", household)
+        var changed = 0
+        for entry in (try? context.fetch(request)) ?? [] {
+            guard let rate = rate(account: entry.account, member: entry.payer, place: entry.place) else { continue }
+            let cut = RevPoints.points(for: entry.base, rate: rate)
+            if entry.points - cut == Decimal(string: "0.01")! {
+                entry.points = cut
+                changed += 1
+            }
+        }
+        if context.hasChanges { try? context.save() }
+        return changed
+    }
+
     // MARK: - Upgrade (0.4.9)
 
     /// Moves whole points into the decimal fields, marks points that weren't

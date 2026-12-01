@@ -30,8 +30,11 @@ struct AmountTextField: View {
     var title: String
     @Binding var value: Decimal
     var currency: CurrencyCode
+    /// Put the cursor here (keyboard up) when the field appears.
+    var focusOnAppear = false
 
     @State private var text = ""
+    @FocusState private var focused: Bool
 
     var body: some View {
         HStack {
@@ -44,8 +47,12 @@ struct AmountTextField: View {
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
                 .frame(maxWidth: 140)
+                .focused($focused)
                 .onChange(of: text) { value = AmountParser.parse(text) ?? 0 }
         }
-        .onAppear { text = AmountParser.string(value) }
+        .onAppear {
+            text = AmountParser.string(value)
+            if focusOnAppear { focused = true }
+        }
     }
 }

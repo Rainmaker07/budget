@@ -2167,3 +2167,35 @@ struct TransferPayerTests {
         #expect(purchase.payer != nil)
     }
 }
+
+@Suite("0.5.5: RevPoints rounded down")
+@MainActor
+struct PointsRoundingTests {
+    @Test func oldRoundedSuggestionsAreCorrectedOnce() throws {
+        let f = Fixture()
+        let joint = Account(context: f.context)
+        joint.name = "Joint"
+        joint.household = f.household
+        joint.collectsPoints = true
+        joint.pointsPerEuro = NSDecimalNumber(string: "0.5")
+        let suggested = f.entry(Decimal(string: "15.45")!, category: "Groceries")
+        suggested.account = joint
+        suggested.points = Decimal(string: "7.73") // rounded up before 0.5.5
+        let typed = f.entry(Decimal(string: "15.45")!, category: "Groceries")
+        typed.account = joint
+        typed.points = Decimal(string: "7.73")
+        typed.pointsManual = true
+        let exact = f.entry(10, category: "Groceries")
+        exact.account = joint
+        exact.points = 5
+        try f.context.save()
+        UserDefaults.standard.removeObject(forKey: "fix.points055")
+        #expect(PointsStore.fixRounding055(f.household, context: f.context) == 1)
+        #expect(suggested.points == Decimal(string: "7.72"))
+        #expect(typed.points == Decimal(string: "7.73"))
+        #expect(exact.points == 5)
+        #expect(PointsStore.fixRounding055(f.household, context: f.context) == 0) // only once
+        #expect(CategorySymbols.all.contains { $0.id == "tide.glasses" })
+        #expect(UIImage(named: "Symbol-glasses") != nil)
+    }
+}

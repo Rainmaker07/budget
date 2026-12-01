@@ -91,7 +91,7 @@ struct OriginalPriceSheet: View {
                 Section {
                     LabeledContent("Charged", value: model.money(entry.base).formatted())
                     HStack {
-                        AmountTextField(title: "Price", value: $amount, currency: currency)
+                        AmountTextField(title: "Price", value: $amount, currency: currency, focusOnAppear: true)
                         Button(currency.rawValue) { choosingCurrency = true }
                             .buttonStyle(.glass)
                     }

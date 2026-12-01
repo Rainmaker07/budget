@@ -3,6 +3,19 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.5.5 — RevPoints like Revolut
+
+### Changed
+- **RevPoints are cut, not rounded**, like Revolut: 15,45 € at 1 point per 2 €
+  is 7,72 (was 7,73). Suggested points from before are corrected once on
+  first launch; points you typed stay.
+- **"Use 7,72"** in a transaction's RevPoints window saves the calculated
+  points in one tap.
+- **The keyboard opens by itself** in Original price.
+
+### New
+- A **glasses** symbol in the category icon picker.
+
 ## 0.5.4 — Fill in RevPoints
 
 ### New

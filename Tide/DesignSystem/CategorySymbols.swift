@@ -9,7 +9,7 @@ enum CategorySymbols {
     /// id → title, in picker order.
     static let all: [(id: String, title: String)] = [
         ("tide.delivery", "Food delivery"), ("tide.taxi", "Taxi"), ("tide.toiletries", "Toiletries"), ("tide.stationery", "Stationery"),
-        ("tide.pets", "Pet supplies"), ("tide.donations", "Donations"), ("tide.official", "Official fees"),
+        ("tide.pets", "Pet supplies"), ("tide.donations", "Donations"), ("tide.official", "Official fees"), ("tide.glasses", "Glasses"),
         ("tide.subscriptions", "Subscriptions"), ("tide.cloud", "Cloud storage"), ("tide.videoplayer", "Video player"),
         ("tide.assistant", "AI assistant"), ("tide.video", "Video"), ("tide.puzzles", "Puzzles"),
     ]

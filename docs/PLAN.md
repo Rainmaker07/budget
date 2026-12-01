@@ -166,6 +166,10 @@ timing tests on CI.
 Missing points from a date at each purchase's rate; Bulk Edit from rate;
 transfers without a payer.
 
+### ✅ v0.5.5 — RevPoints like Revolut
+Points cut to two decimals (with a one-time fix), one-tap "Use" button,
+keyboard opens in Original price, glasses symbol.
+
 ### v0.6 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your devices with end-to-end encrypted sensitive fields
 (amounts, places, notes, account names, balances), partner invite (CloudKit

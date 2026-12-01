@@ -26,10 +26,14 @@ public enum RevPoints {
         return account
     }
 
-    /// Points for spending `amount` at `rate`, to two decimals.
+    /// Points for spending `amount` at `rate`, cut to two decimals like
+    /// Revolut (15,45 € at 1 per 2 € = 7,725 → 7,72).
     public static func points(for amount: Decimal, rate: Decimal) -> Decimal {
         guard amount > 0, rate > 0 else { return 0 }
-        return (amount * rate).rounded(scale: 2)
+        // A hair added first so repeating rates (1 per 3 € = 0,333…) don't
+        // lose a cent: 9 € × 0,333… is 3 points, not 2,99.
+        let tiny = Decimal(sign: .plus, exponent: -9, significand: 1)
+        return (amount * rate + tiny).rounded(scale: 2, mode: .down)
     }
 
     /// "1 point per 10 €" or "3 points per 1 €".
