@@ -49,28 +49,36 @@ public enum SubscriptionDetector {
     /// is closest and within `tolerance` (0.2 = 20 %). Two charges a few days
     /// apart never share a group, so two equal subscriptions stay separate.
     public static func group(_ charges: [Charge], tolerance: Double = 0.2, calendar: Calendar = .current) -> [ChargeGroup] {
-        var groups: [[Charge]] = []
-        for charge in charges.sorted(by: { $0.date < $1.date }) {
-            var best: (index: Int, difference: Double)?
-            for (index, group) in groups.enumerated() {
+        let sorted = charges.sorted { $0.date < $1.date }
+        // Worked out once per charge (calendar maths and Decimal → Double
+        // are the slow parts when comparing every charge with every group).
+        let days = sorted.map { Int((calendar.startOfDay(for: $0.date).timeIntervalSinceReferenceDate / 86_400).rounded()) }
+        let amounts = sorted.map { abs($0.amount.doubleValue) }
+        var groups: [[Int]] = []
+        for index in sorted.indices {
+            var best: (group: Int, difference: Double)?
+            for (position, group) in groups.enumerated() {
                 guard let last = group.last else { continue }
-                let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: last.date),
-                                                   to: calendar.startOfDay(for: charge.date)).day ?? 0
-                guard days >= 5 else { continue }
-                if let a = last.key, let b = charge.key, a != b { continue }
+                if let a = sorted[last].key, let b = sorted[index].key, a != b { continue }
                 // Same mandate: the same subscription, even after a bigger price change.
-                let sameMandate = last.key != nil && last.key == charge.key
-                let difference = sameMandate ? 0 : relativeDifference(last.amount, charge.amount)
-                guard difference <= tolerance else { continue }
-                if best == nil || difference < best!.difference { best = (index, difference) }
+                let sameMandate = sorted[last].key != nil && sorted[last].key == sorted[index].key
+                let difference = sameMandate ? 0 : relative(amounts[last], amounts[index])
+                guard difference <= tolerance, days[index] - days[last] >= 5 else { continue }
+                if best == nil || difference < best!.difference { best = (position, difference) }
             }
-            if let best { groups[best.index].append(charge) } else { groups.append([charge]) }
+            if let best { groups[best.group].append(index) } else { groups.append([index]) }
         }
-        return groups.map { group in
-            let schedule = cadence(of: group.map(\.date), calendar: calendar)
+        return groups.map { indexes in
+            let group = indexes.map { sorted[$0] }
+            let schedule = group.count >= 2 ? cadence(of: group.map(\.date), calendar: calendar) : nil
             return ChargeGroup(charges: group, cadence: schedule?.cadence, interval: schedule?.interval ?? 1)
         }
         .sorted { ($0.charges.count, $0.amount) > ($1.charges.count, $1.amount) }
+    }
+
+    static func relative(_ x: Double, _ y: Double) -> Double {
+        guard max(x, y) > 0 else { return 0 }
+        return abs(x - y) / max(x, 0.01)
     }
 
     /// The schedule that fits the gaps between dates, or nil when they don't
