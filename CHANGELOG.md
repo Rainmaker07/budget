@@ -12,6 +12,10 @@ version is shown in the app (Settings → About, and at the bottom of Home).
   points. Points you typed (also a 0) stay; fees don't earn points.
 - **Bulk Edit → "RevPoints from rate (where missing)"**: each selected
   purchase gets its own points from its amount and rate.
+- **Transfers without a payer**: "Paid by → No one (from the account)" on a
+  transfer (transaction page, Quick Add, Bulk Edit), for money moved from a
+  joint account rather than from either person's card. Imported transfers
+  from a joint account come in that way.
 
 ## 0.5.3 — Faster
 

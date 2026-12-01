@@ -163,7 +163,8 @@ subscriptions, places and Activity, prefetching, lighter launch and drawing,
 timing tests on CI.
 
 ### ✅ v0.5.4 — Fill in RevPoints
-Missing points from a date at each purchase's rate; Bulk Edit from rate.
+Missing points from a date at each purchase's rate; Bulk Edit from rate;
+transfers without a payer.
 
 ### v0.6 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your devices with end-to-end encrypted sensitive fields

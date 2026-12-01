@@ -17,6 +17,7 @@ struct BulkEditView: View {
     @State private var pointsText = ""
     /// Give each purchase without points its points from its rate.
     @State private var pointsFromRate = false
+    @State private var transfersWithoutPayer = false
     @State private var counting: BulkEdit.CountingChange?
     @State private var account: Account?
     @State private var payer: Member?
@@ -67,6 +68,10 @@ struct BulkEditView: View {
                         ForEach(model.household.memberList, id: \.objectID) { member in
                             Text(member.displayName).tag(Optional(member))
                         }
+                    }
+                    if kinds.contains(.transfer) {
+                        Toggle("Transfers: no one paid (from the account)", isOn: $transfersWithoutPayer)
+                            .onChange(of: transfersWithoutPayer) { if transfersWithoutPayer { payer = nil } }
                     }
                     Picker("Counts in budgets", selection: $counting) {
                         Text("Keep").tag(BulkEdit.CountingChange?.none)
@@ -140,6 +145,9 @@ struct BulkEditView: View {
                         if pointsFromRate {
                             BulkEdit.fillPointsFromRate(entries)
                         }
+                        if transfersWithoutPayer {
+                            for entry in entries where entry.kind == .transfer { entry.payer = nil }
+                        }
                         if let points = RevPoints.parse(pointsText) {
                             for entry in entries {
                                 entry.points = points
@@ -152,7 +160,7 @@ struct BulkEditView: View {
                         dismiss()
                     }
                     .disabled(type == nil && category == nil && account == nil && payer == nil && country == nil && pointsText.isEmpty
-                              && counting == nil && tripChange == nil && !pointsFromRate)
+                              && counting == nil && tripChange == nil && !pointsFromRate && !transfersWithoutPayer)
                 }
             }
             .task { plan = TripStore.plan(model.household, context: context) }

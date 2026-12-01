@@ -2136,3 +2136,34 @@ struct FillPointsTests {
         #expect(old.points == 5 && mine.points == 9 && typed.points == 0)
     }
 }
+
+@Suite("0.5.4: transfers without a payer")
+@MainActor
+struct TransferPayerTests {
+    @Test func importedTransfersFromAJointAccountHaveNoPayer() throws {
+        let f = Fixture()
+        let joint = Account(context: f.context)
+        joint.name = "Joint"
+        joint.household = f.household
+        let broker = Account(context: f.context)
+        broker.name = "Broker"
+        broker.kind = .investment
+        broker.household = f.household
+        broker.importNameList = ["Broker Example GmbH"]
+        try f.context.save()
+        let csv = """
+        "Ordering account";"Booking";"Value date";"Booking text";"Reference";"Creditor ID";"Mandate reference";"Customer reference (end-to-end)";"Collector reference";"Debit original amount";"Returned payment fee reimbursement";"Beneficiary/Payer";"Account number/IBAN";"BIC (SWIFT code)";"Amount";"Currency";"Info";"Category"
+        "DE00111111111111111111";"11.11.26";"11.11.26";"ECHTZEIT-UEBERWEISUNG";"12345";"";"";"";"";"";"";"Broker Example GmbH";"DE00222222222222222222";"TESTDEFFXXX";"-11000";"EUR";"Transaction booked";""
+        "DE00111111111111111111";"12.11.26";"12.11.26";"KARTENZAHLUNG";"Shop";"";"";"";"";"";"";"Shop";"";"";"-1000";"EUR";"Transaction booked";""
+        """
+        let table = try #require(CSVTable.parse(csv))
+        let plan = Sparkasse.plan(Sparkasse.parse(table).rows, accountForIBAN: ["DE00111111111111111111": RevolutImport.key(joint)],
+                                  accountForName: RevolutImport.labeledNames(f.household))
+        RevolutImport.importItems(plan, household: f.household, context: f.context)
+        let entries = try f.context.fetch(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry"))
+        let transfer = try #require(entries.first { $0.kind == .transfer })
+        #expect(transfer.payer == nil)
+        let purchase = try #require(entries.first { $0.kind == .expense })
+        #expect(purchase.payer != nil)
+    }
+}

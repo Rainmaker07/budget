@@ -563,10 +563,13 @@ struct EntryEditorView: View {
                                 lastPayerURI = member.objectID.uriRepresentation().absoluteString
                             }
                         }
+                        if kind == .transfer {
+                            Button("No one (from the account)", systemImage: "building.columns") { payer = nil }
+                        }
                     } label: {
                         HStack(spacing: 6) {
                             MemberAvatar(member: payer, size: 20)
-                            Text(payer?.displayName ?? "Who paid")
+                            Text(payer?.displayName ?? (kind == .transfer ? "No one" : "Who paid"))
                                 .lineLimit(1)
                         }
                         .detailChip()

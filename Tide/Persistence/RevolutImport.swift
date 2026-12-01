@@ -128,6 +128,8 @@ enum RevolutImport {
             entry.baseAmount = base(item, household: household).number
             entry.account = account
             entry.payer = account.owner ?? account.defaultForMembersList.first ?? household.memberList.first
+            // A transfer from a joint account wasn't paid by either person.
+            if item.kind == .transfer, account.owner == nil { entry.payer = nil }
             entry.household = household
             entry.sourceRaw = EntrySource.bankImport.rawValue
             entry.externalID = item.id

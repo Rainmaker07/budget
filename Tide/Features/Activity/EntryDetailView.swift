@@ -235,19 +235,12 @@ struct EntryDetailView: View {
                 }
 
                 divider
-                PopoverPicker(options: model.household.memberList.map { member in
-                    PickerOption(id: member.objectID.uriRepresentation().absoluteString, title: member.displayName,
-                                 systemImage: "person.crop.circle.fill", color: member.color,
-                                 isSelected: entry.payer == member) {
-                        entry.payer = member
-                        try? context.save()
-                    }
-                }) {
+                PopoverPicker(options: payerOptions) {
                     HStack(spacing: 12) {
                         MemberAvatar(member: entry.payer, size: 28)
                         Text(entry.kind == .income ? "Received by" : "Paid by").foregroundStyle(TidePalette.secondaryText)
                         Spacer()
-                        Text(entry.payer?.displayName ?? "Choose")
+                        Text(entry.payer?.displayName ?? (entry.kind == .transfer ? "No one" : "Choose"))
                         changeIndicator
                     }
                     .padding(12)
@@ -573,6 +566,26 @@ struct EntryDetailView: View {
             Text(value).multilineTextAlignment(.trailing)
         }
         .padding(12)
+    }
+
+    /// The people, plus "No one" for transfers (money moved from the account itself).
+    private var payerOptions: [PickerOption] {
+        var options = model.household.memberList.map { member in
+            PickerOption(id: member.objectID.uriRepresentation().absoluteString, title: member.displayName,
+                         systemImage: "person.crop.circle.fill", color: member.color,
+                         isSelected: entry.payer == member) {
+                entry.payer = member
+                try? context.save()
+            }
+        }
+        if entry.kind == .transfer {
+            options.append(PickerOption(id: "none", title: "No one (from the account)", systemImage: "building.columns",
+                                        isSelected: entry.payer == nil) {
+                entry.payer = nil
+                try? context.save()
+            })
+        }
+        return options
     }
 
     private var typeOptions: [PickerOption] {
