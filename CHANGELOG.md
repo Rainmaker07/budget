@@ -25,7 +25,10 @@ version is shown in the app (Settings → About, and at the bottom of Home).
 
 ### Under the hood
 - Timing tests on a big household (6,000 transactions, 300 places, 3 years)
-  run on CI with limits, so slowdowns are caught. See docs/PERFORMANCE.md.
+  run on CI with limits, so slowdowns are caught. Editing a transaction and
+  refreshing: 94 → 19 ms; trips and subscription suggestions opened again:
+  about 90 and 440 → 0 ms. See docs/PERFORMANCE.md.
+- Subscription grouping works out each charge's day and amount once.
 - Tests that the caches notice changes and give the same answers.
 
 ## 0.5.2 — Sparkasse import & tappable cards
