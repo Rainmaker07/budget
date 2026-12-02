@@ -186,9 +186,14 @@ CSV import, printing.
   a paid developer account for the shared data container)
 - Possible new app name (to be decided)
 - Receipt line items suggesting a split by category
+- On-device AI (Apple's Foundation Models; iPhone 15 Pro or newer with Apple
+  Intelligence, hidden elsewhere; private and offline): smarter categories and
+  place names for imports, asking questions about your money (Tide does the
+  sums, the model writes the answer), receipt items split by category, a short
+  monthly recap in plain words. Planned, not scheduled; check what iOS 27
+  changes in the framework first.
 - Nearby place suggestions from your location (Apple Maps)
 - Bank import via an EU open banking provider (small backend)
-- Receipt scanning
 - Apple Wallet import if FinanceKit comes to the EU
 - iPad layout
 - Current holdings as a performance bar chart with 1m / 1y / all periods
