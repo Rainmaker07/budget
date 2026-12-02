@@ -269,6 +269,16 @@ enum TripStore {
         return totals.sorted { $0.value.1 > $1.value.1 }
     }
 
+    /// The top-level category names a transaction is filed under (split
+    /// transactions can have several), as `byCategory` names them.
+    static func topCategoryName(_ entry: LedgerEntry) -> Set<String> {
+        Set(entry.allocations.map { part in
+            var top = part.category
+            while let up = top?.parent { top = up }
+            return top?.displayName ?? "Other"
+        })
+    }
+
     /// The currency used in a country (e.g. GB → GBP), from the system's locale data.
     static func localCurrency(for country: String) -> CurrencyCode? {
         let locale = Locale(components: Locale.Components(languageCode: "en", languageRegion: Locale.Region(country)))

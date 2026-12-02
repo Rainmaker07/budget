@@ -421,14 +421,23 @@ private struct TripBreakdowns: View {
                 GlassCard(padding: 4) {
                     VStack(spacing: 0) {
                         ForEach(categories, id: \.key) { item in
-                            HStack(spacing: 10) {
-                                IconBadge(systemName: item.value.0?.symbol ?? "questionmark", color: item.value.0?.color ?? .gray, size: 28)
-                                Text(item.key).font(.subheadline.weight(.semibold))
-                                Spacer()
-                                Text(model.money(item.value.1).formatted(cents: false)).font(.subheadline).monospacedDigit()
+                            NavigationLink {
+                                EntryListPage(title: item.key, subtitle: trip.name,
+                                              entries: entries.filter { TripStore.topCategoryName($0).contains(item.key) },
+                                              order: .largest)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    IconBadge(systemName: item.value.0?.symbol ?? "questionmark", color: item.value.0?.color ?? .gray, size: 28)
+                                    Text(item.key).font(.subheadline.weight(.semibold))
+                                    Spacer()
+                                    Text(model.money(item.value.1).formatted(cents: false)).font(.subheadline).monospacedDigit()
+                                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .contentShape(.rect)
                             }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -438,14 +447,22 @@ private struct TripBreakdowns: View {
                 GlassCard(padding: 4) {
                     VStack(spacing: 0) {
                         ForEach(trip.countries, id: \.self) { code in
-                            HStack {
-                                Text("\(Country.flag(code)) \(Country.name(code))").font(.subheadline.weight(.semibold))
-                                Spacer()
-                                Text(model.money(members.filter { $0.country == code }.reduce(Decimal(0)) { $0 + $1.counted }).formatted(cents: false))
-                                    .font(.subheadline).monospacedDigit()
+                            NavigationLink {
+                                EntryListPage(title: "\(Country.flag(code)) \(Country.name(code))", subtitle: trip.name,
+                                              entries: members.filter { $0.country == code }, order: .largest)
+                            } label: {
+                                HStack {
+                                    Text("\(Country.flag(code)) \(Country.name(code))").font(.subheadline.weight(.semibold))
+                                    Spacer()
+                                    Text(model.money(members.filter { $0.country == code }.reduce(Decimal(0)) { $0 + $1.counted }).formatted(cents: false))
+                                        .font(.subheadline).monospacedDigit()
+                                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .contentShape(.rect)
                             }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
+                            .buttonStyle(.plain)
                         }
                     }
                 }

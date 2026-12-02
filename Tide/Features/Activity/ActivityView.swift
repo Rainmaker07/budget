@@ -44,8 +44,9 @@ struct ActivityView: View {
 
     @State private var mode: Mode = LaunchOptions.activityMode
     @State private var filter: Filter = .all
-    /// Only this month (from tapping the month summary on Home).
-    @State private var onlyMonth: MonthKey?
+    /// Only these dates (a preset, a custom range, or the month tapped on Home).
+    @State private var timeFrame: TimeFrame = .any
+    @State private var choosingCustomFrame = false
     @State private var search = ""
     @State private var period: StatsPeriod = .month
     @State private var editing: ObjectRef<LedgerEntry>?
@@ -103,6 +104,9 @@ struct ActivityView: View {
             }
             .sheet(isPresented: $showsFilterSheet) {
                 ActivityFilterSheet(filter: $advanced)
+            }
+            .sheet(isPresented: $choosingCustomFrame) {
+                TimeFrameSheet(frame: $timeFrame)
             }
             .sheet(item: $editing) { ref in
                 EntryEditorView(mode: .edit(ref.object))
@@ -220,6 +224,11 @@ struct ActivityView: View {
                     filterChips
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets())
+                    if showsTotal {
+                        shownTotal(groups)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                    }
                 } else {
                     Picker("Period", selection: $period) {
                         ForEach(StatsPeriod.allCases) { Text($0.title).tag($0) }
@@ -253,9 +262,7 @@ struct ActivityView: View {
             GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 8) {
                     filterButton
-                    if let onlyMonth {
-                        chip("\(onlyMonth.firstDay().formatted(.dateTime.month(.wide))) ✕", isOn: true) { self.onlyMonth = nil }
-                    }
+                    timeFrameChip
                     chip("All", isOn: filter == .all) { filter = .all }
                     chip("Expenses", isOn: filter == .kind(.expense)) { filter = .kind(.expense) }
                     chip("Income", isOn: filter == .kind(.income)) { filter = .kind(.income) }
@@ -273,6 +280,54 @@ struct ActivityView: View {
             }
         }
         .scrollIndicators(.hidden)
+    }
+
+    private var timeFrameChip: some View {
+        Menu {
+            ForEach(TimeFrame.presets, id: \.self) { frame in
+                Button {
+                    withAnimation(.snappy) { timeFrame = frame }
+                } label: {
+                    if frame == timeFrame { Label(frame.title(), systemImage: "checkmark") } else { Text(frame.title()) }
+                }
+            }
+            Divider()
+            Button("Custom…", systemImage: "calendar") { choosingCustomFrame = true }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "calendar")
+                Text(timeFrame.isAny ? "Any time" : timeFrame.title())
+                if !timeFrame.isAny { Image(systemName: "chevron.down").font(.caption2.weight(.bold)) }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(timeFrame.isAny ? Color.primary : Color.white)
+            .padding(.horizontal, 14)
+            .frame(height: 34)
+            .glassEffect(timeFrame.isAny ? .regular.interactive() : .regular.tint(TidePalette.accent(for: model.snapshot.summary.health)).interactive(),
+                         in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Time frame, \(timeFrame.title())")
+    }
+
+    /// Whether a filter is narrowing the list (then its total is shown).
+    private var showsTotal: Bool {
+        !timeFrame.isAny || filter != .all || advanced.count > 0 || !search.isEmpty
+    }
+
+    private func shownTotal(_ groups: [DayGroup]) -> some View {
+        let shown = groups.flatMap(\.entries)
+        let out = shown.filter { $0.kind == .expense }.reduce(Decimal(0)) { $0 + $1.base }
+        let received = shown.filter { $0.kind == .income }.reduce(Decimal(0)) { $0 + $1.base }
+        let moved = shown.filter { $0.kind == .transfer }.reduce(Decimal(0)) { $0 + $1.base }
+        var parts = ["\(shown.count) \(shown.count == 1 ? "transaction" : "transactions")"]
+        if out != 0 { parts.append("spent \(model.money(out).formatted())") }
+        if received != 0 { parts.append("received \(model.money(received).formatted())") }
+        if moved != 0, out == 0, received == 0 { parts.append("moved \(model.money(moved).formatted())") }
+        return Text(parts.joined(separator: " · "))
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(TidePalette.secondaryText)
+            .monospacedDigit()
     }
 
     private var filterButton: some View {
@@ -376,16 +431,17 @@ struct ActivityView: View {
         search = ""
         switch request {
         case .month(let month):
-            onlyMonth = month
+            timeFrame = .month(month)
             filter = .all
         case .reimbursements:
-            onlyMonth = nil
+            timeFrame = .any
             filter = .reimbursements
         }
     }
 
     private var filteredEntries: [LedgerEntry] {
         let query = PlaceName.key(search)
+        let interval = timeFrame.interval()
         return entries.filter { entry in
             switch filter {
             case .all: break
@@ -393,7 +449,7 @@ struct ActivityView: View {
             case .member(let id): if entry.payer?.objectID != id { return false }
             case .reimbursements: if entry.reimbursement == nil { return false }
             }
-            if let onlyMonth, let date = entry.date, MonthKey(date: date) != onlyMonth { return false }
+            if let interval, let date = entry.date, date < interval.start || date >= interval.end { return false }
             if !advanced.matches(entry) { return false }
             guard !query.isEmpty else { return true }
             let haystack = [entry.title, entry.category?.path ?? "", entry.note ?? "",
@@ -405,7 +461,7 @@ struct ActivityView: View {
     }
 
     private var days: [DayGroup] {
-        let key = "\(DataStamp.value)|\(entries.count)|\(filter)|\(search)|\(advanced)|\(onlyMonth?.id ?? "")"
+        let key = "\(DataStamp.value)|\(entries.count)|\(filter)|\(search)|\(advanced)|\(timeFrame)|\(MonthKey(date: .now).id)"
         if dayCache.key == key { return dayCache.groups }
         let groups = makeDays()
         dayCache.key = key
@@ -557,5 +613,65 @@ struct ActivityFilterSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+/// A custom time frame: from one day to another (either can be left open).
+struct TimeFrameSheet: View {
+    @Binding var frame: TimeFrame
+    @Environment(\.dismiss) private var dismiss
+    @State private var usesFrom = true
+    @State private var usesTo = true
+    @State private var from = Calendar.current.date(byAdding: .month, value: -1, to: .now) ?? .now
+    @State private var to = Date.now
+    @State private var loaded = false
+
+    var body: some View {
+        NavigationStack {
+            TideForm {
+                Section {
+                    Toggle("From", isOn: $usesFrom.animation())
+                    if usesFrom {
+                        DatePicker("From", selection: $from, displayedComponents: .date)
+                            .datePickerStyle(.compact)
+                    }
+                    Toggle("To", isOn: $usesTo.animation())
+                    if usesTo {
+                        DatePicker("To", selection: $to, in: (usesFrom ? from : .distantPast)..., displayedComponents: .date)
+                            .datePickerStyle(.compact)
+                    }
+                } footer: {
+                    Text("Both days are included.")
+                }
+            }
+            .navigationTitle("Time frame")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Apply", systemImage: "checkmark") {
+                        frame = .custom(from: usesFrom ? from : nil, to: usesTo ? to : nil)
+                        dismiss()
+                    }
+                    .disabled(!usesFrom && !usesTo)
+                }
+            }
+            .onAppear {
+                guard !loaded else { return }
+                loaded = true
+                if case .custom(let start, let end) = frame {
+                    usesFrom = start != nil
+                    usesTo = end != nil
+                    if let start { from = start }
+                    if let end { to = end }
+                } else if let interval = frame.interval() {
+                    from = interval.start
+                    to = Calendar.current.date(byAdding: .day, value: -1, to: interval.end) ?? interval.end
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 }

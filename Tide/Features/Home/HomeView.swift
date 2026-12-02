@@ -37,6 +37,7 @@ struct HomeView: View {
                     }
 
                     ComparisonCard()
+                        .monthSwipe(latest: MonthKey(date: .now))
 
                     OwedCard()
 

@@ -22,6 +22,8 @@ struct BreakdownReportView: View {
     @State private var style: Style = .donut
     @State private var compares = false
     @State private var didSetUp = false
+    @State private var drill: ReportDrill?
+    @State private var tappedBar: String?
 
     var body: some View {
         let household = model.household
@@ -85,6 +87,7 @@ struct BreakdownReportView: View {
                             }
                         }
                         .chartLegend(.hidden)
+                        .chartYSelection(value: $tappedBar)
                         .frame(height: CGFloat(min(slices.count, 12)) * 30 + 20)
                     }
                 }
@@ -109,7 +112,12 @@ struct BreakdownReportView: View {
                             }
                             .buttonStyle(.plain)
                         } else {
-                            row(slice, total: total, previous: previousByKey[slice.key], drills: false)
+                            Button {
+                                drill = transactions(for: slice)
+                            } label: {
+                                row(slice, total: total, previous: previousByKey[slice.key], drills: true)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -120,6 +128,22 @@ struct BreakdownReportView: View {
             didSetUp = true
             period = initialPeriod
         }
+        .onChange(of: tappedBar) {
+            guard let label = tappedBar else { return }
+            tappedBar = nil
+            let slices = ReportsStore.breakdown(model.household, context: context, in: period.interval(),
+                                                by: parent == nil ? grouping : .category, within: parent)
+            if let slice = slices.first(where: { $0.label == label }) { drill = transactions(for: slice) }
+        }
+        .reportDrill($drill)
+    }
+
+    /// The transactions behind a slice.
+    private func transactions(for slice: ReportSlice) -> ReportDrill {
+        let by: ReportGrouping = parent == nil ? grouping : .category
+        let entries = ReportsStore.entries(forSlice: slice.key, model.household, context: context, in: period.interval(),
+                                           by: by, within: parent)
+        return ReportDrill(title: slice.label, subtitle: period.title, entries: entries, order: .largest)
     }
 
     private func row(_ slice: ReportSlice, total: Decimal, previous: Decimal?, drills: Bool) -> some View {

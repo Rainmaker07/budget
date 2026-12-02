@@ -303,6 +303,8 @@ struct MonthStepper: View {
             .buttonBorderShape(.circle)
             .accessibilityLabel("Next month")
         }
+        .contentShape(.rect)
+        .monthSwipe()
     }
 }
 

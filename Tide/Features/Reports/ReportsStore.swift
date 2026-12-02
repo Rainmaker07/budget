@@ -202,6 +202,54 @@ enum ReportsStore {
         return totals.values.filter { $0.amount > 0 }.sorted { ($0.amount, $0.label) > ($1.amount, $1.label) }
     }
 
+    // MARK: - Transactions behind a number
+
+    /// The key `breakdown` files one part of a transaction under.
+    static func sliceKey(_ entry: LedgerEntry, category: BudgetCategory?, by grouping: ReportGrouping,
+                         within parent: BudgetCategory? = nil) -> String {
+        switch grouping {
+        case .category:
+            guard var shown = category else { return "none" }
+            if let parent {
+                if shown != parent {
+                    while let up = shown.parent, up != parent { shown = up }
+                }
+            } else {
+                while let up = shown.parent { shown = up }
+            }
+            return shown.objectID.uriRepresentation().absoluteString
+        case .place:
+            return PlaceName.key(entry.placeName ?? "No place")
+        case .person:
+            return entry.payer?.objectID.uriRepresentation().absoluteString ?? "none"
+        case .account:
+            return entry.account?.balanceAccount.objectID.uriRepresentation().absoluteString ?? "none"
+        case .country:
+            return entry.country
+        }
+    }
+
+    /// Spending behind one slice of a breakdown.
+    static func entries(forSlice key: String, _ household: Household, context: NSManagedObjectContext, in interval: DateInterval,
+                        by grouping: ReportGrouping, within parent: BudgetCategory? = nil) -> [LedgerEntry] {
+        let parentIDs = parent.map { Set($0.subtree.map(\.objectID)) }
+        return entries(household, context: context, in: interval, kinds: [.expense]).filter { entry in
+            entry.allocations.contains { part in
+                if let parentIDs, !(part.category.map { parentIDs.contains($0.objectID) } ?? false) { return false }
+                return sliceKey(entry, category: part.category, by: grouping, within: parent) == key
+            }
+        }
+    }
+
+    /// Spending in a category (and its subcategories) in an interval.
+    static func entries(in category: BudgetCategory, _ household: Household, context: NSManagedObjectContext,
+                        in interval: DateInterval) -> [LedgerEntry] {
+        let ids = Set(category.subtree.map(\.objectID))
+        return entries(household, context: context, in: interval, kinds: [.expense]).filter { entry in
+            entry.allocations.contains { part in part.category.map { ids.contains($0.objectID) } ?? false }
+        }
+    }
+
     // MARK: - Cash flow
 
     /// Income and spending per month, oldest first, for `count` months ending with `last`.

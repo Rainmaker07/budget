@@ -1,3 +1,4 @@
+import CoreData
 import SwiftUI
 import TideKit
 
@@ -89,5 +90,40 @@ struct EntryListPage: View {
         case .largest: entries.sorted { abs($0.base) > abs($1.base) }
         case .mostPoints: entries.sorted { ($0.points, $0.date ?? .distantPast) > ($1.points, $1.date ?? .distantPast) }
         }
+    }
+}
+
+/// Transactions to open from a report (a tapped bar or row).
+struct ReportDrill: Identifiable, Hashable {
+    var title: String
+    var subtitle: String?
+    var ids: [NSManagedObjectID]
+    var order: EntryListPage.Order = .newest
+
+    init(title: String, subtitle: String? = nil, entries: [LedgerEntry], order: EntryListPage.Order = .newest) {
+        self.title = title
+        self.subtitle = subtitle
+        self.ids = entries.map(\.objectID)
+        self.order = order
+    }
+
+    var id: String { "\(title)|\(subtitle ?? "")|\(ids.count)|\(ids.first?.uriRepresentation().absoluteString ?? "")" }
+}
+
+private struct ReportDrillPage: View {
+    var drill: ReportDrill
+    @Environment(\.managedObjectContext) private var context
+
+    var body: some View {
+        EntryListPage(title: drill.title, subtitle: drill.subtitle,
+                      entries: drill.ids.compactMap { try? context.existingObject(with: $0) as? LedgerEntry },
+                      order: drill.order)
+    }
+}
+
+extension View {
+    /// Opens a report drill's transactions when it's set.
+    func reportDrill(_ drill: Binding<ReportDrill?>) -> some View {
+        navigationDestination(item: drill) { ReportDrillPage(drill: $0) }
     }
 }

@@ -170,6 +170,12 @@ transfers without a payer.
 Points cut to two decimals (with a one-time fix), one-tap "Use" button,
 keyboard opens in Original price, glasses symbol.
 
+### ✅ v0.5.6 — Rewards, RevPoints for each of you & tap-through reports
+RevPoints per person (who paid, Not assigned, redemptions per person),
+Rewards (Amazon, Apple Store Online, your own shops), shop pages, place rates
+per person, tappable reports and charts, swipe through months, merge
+accounts, Activity time frame filter, steadier ⋯ menus.
+
 ### v0.6 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your devices with end-to-end encrypted sensitive fields
 (amounts, places, notes, account names, balances), partner invite (CloudKit

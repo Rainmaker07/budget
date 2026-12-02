@@ -250,6 +250,8 @@ struct CashFlowBars: View {
     var months: [ReportMath.FlowMonth]
     var height: CGFloat = 200
     var compact = false
+    /// Tapping a month's bars (not forecast months).
+    var onMonth: ((MonthKey) -> Void)?
 
     var body: some View {
         Chart {
@@ -272,6 +274,19 @@ struct CashFlowBars: View {
             }
         }
         .chartYAxis(compact ? .hidden : .automatic)
+        .chartOverlay { proxy in
+            if let onMonth {
+                GeometryReader { geometry in
+                    Rectangle().fill(.clear).contentShape(.rect)
+                        .onTapGesture { location in
+                            guard let frame = proxy.plotFrame.map({ geometry[$0] }),
+                                  let date: Date = proxy.value(atX: location.x - frame.origin.x) else { return }
+                            let month = MonthKey(date: date)
+                            if months.contains(where: { $0.month == month && !$0.isForecast }) { onMonth(month) }
+                        }
+                }
+            }
+        }
         .frame(height: height)
     }
 }

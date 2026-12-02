@@ -10,6 +10,7 @@ struct CashFlowReportView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
     @State private var months = 6
+    @State private var drill: ReportDrill?
 
     var body: some View {
         let household = model.household
@@ -40,7 +41,11 @@ struct CashFlowReportView: View {
                         amount("Out", spending, color: TidePalette.accent(for: .over))
                         amount("Left over", income - spending, color: .primary, signed: true)
                     }
-                    CashFlowBars(months: all, height: 220)
+                    CashFlowBars(months: all, height: 220) { month in
+                        drill = ReportDrill(title: month.firstDay().formatted(.dateTime.month(.wide).year()),
+                                            entries: ReportsStore.entries(household, context: context, in: month.interval(),
+                                                                          kinds: [.income, .expense]))
+                    }
                     HStack(spacing: 14) {
                         legend("In", TidePalette.income)
                         legend("Out", TidePalette.accent(for: .over))
@@ -63,10 +68,20 @@ struct CashFlowReportView: View {
             SectionHeader(title: "By month", detail: nil)
             GlassCard(padding: 4) {
                 VStack(spacing: 0) {
-                    ForEach(history.reversed()) { month in monthRow(month) }
+                    ForEach(history.reversed()) { month in
+                        Button {
+                            drill = ReportDrill(title: month.month.firstDay().formatted(.dateTime.month(.wide).year()),
+                                                entries: ReportsStore.entries(household, context: context, in: month.month.interval(),
+                                                                              kinds: [.income, .expense]))
+                        } label: {
+                            monthRow(month).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
         }
+        .reportDrill($drill)
     }
 
     private func amount(_ title: String, _ value: Decimal, color: Color, signed: Bool = false) -> some View {
@@ -246,6 +261,7 @@ struct TrendsReportView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
     @State private var yearOverYear = false
+    @State private var drill: ReportDrill?
 
     var body: some View {
         let household = model.household
@@ -289,13 +305,29 @@ struct TrendsReportView: View {
             .pickerStyle(.segmented)
 
             SectionHeader(title: "Biggest increases", detail: "\(lastName) vs. \(beforeName)")
-            moverList(movers.up, increase: true)
+            moverList(movers.up, increase: true, month: last, before: compareMonth)
             SectionHeader(title: "Biggest decreases", detail: nil)
-            moverList(movers.down, increase: false)
+            moverList(movers.down, increase: false, month: last, before: compareMonth)
         }
+        .reportDrill($drill)
     }
 
-    private func moverList(_ movers: [ReportMath.Mover], increase: Bool) -> some View {
+    /// Both months' transactions in the category a mover is about.
+    private func openMover(_ mover: ReportMath.Mover, month: MonthKey, before: MonthKey) {
+        let household = model.household
+        var found: [LedgerEntry] = []
+        for item in [month, before] {
+            let interval = item.interval()
+            guard let slice = ReportsStore.breakdown(household, context: context, in: interval, by: .category)
+                .first(where: { $0.label == mover.key }) else { continue }
+            found += ReportsStore.entries(forSlice: slice.key, household, context: context, in: interval, by: .category)
+        }
+        drill = ReportDrill(title: mover.key,
+                            subtitle: "\(before.firstDay().formatted(.dateTime.month(.wide).year())) and \(month.firstDay().formatted(.dateTime.month(.wide).year()))",
+                            entries: found)
+    }
+
+    private func moverList(_ movers: [ReportMath.Mover], increase: Bool, month: MonthKey, before: MonthKey) -> some View {
         GlassCard(padding: 4) {
             VStack(spacing: 0) {
                 if movers.isEmpty {
@@ -303,6 +335,9 @@ struct TrendsReportView: View {
                         .font(.subheadline).foregroundStyle(TidePalette.secondaryText).padding(14)
                 }
                 ForEach(movers) { mover in
+                    Button {
+                        openMover(mover, month: month, before: before)
+                    } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(mover.key).font(.subheadline.weight(.semibold))
@@ -324,6 +359,9 @@ struct TrendsReportView: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 9)
+                    .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -381,6 +419,7 @@ struct BudgetHistoryReportView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
     @State private var months = 6
+    @State private var drill: ReportDrill?
 
     var body: some View {
         let current = MonthKey(date: .now)
@@ -412,46 +451,13 @@ struct BudgetHistoryReportView: View {
             }
 
             ForEach(rows) { row in
-                GlassCard {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 10) {
-                            IconBadge(systemName: row.category.symbol, color: row.category.color, size: 28)
-                            Text(row.category.displayName).font(.subheadline.weight(.semibold))
-                            Spacer()
-                            let summary = ReportMath.withinBudget(row.months.map(\.record))
-                            if summary.budgeted > 0 {
-                                Text("\(summary.within)/\(summary.budgeted) within")
-                                    .font(.caption).foregroundStyle(TidePalette.secondaryText)
-                            }
-                        }
-                        Chart {
-                            ForEach(row.months, id: \.month) { item in
-                                BarMark(x: .value("Month", item.month.firstDay(), unit: .month),
-                                        y: .value("Spent", item.record.actual.doubleValue))
-                                    .foregroundStyle(item.record.isOver ? TidePalette.accent(for: .over) : row.category.color)
-                                    .cornerRadius(3)
-                                if item.record.budgeted > 0 {
-                                    RuleMark(xStart: .value("Start", item.month.firstDay(), unit: .month),
-                                             xEnd: .value("End", item.month.next.firstDay(), unit: .month),
-                                             y: .value("Budget", item.record.budgeted.doubleValue))
-                                        .foregroundStyle(Color.primary.opacity(0.6))
-                                        .lineStyle(StrokeStyle(lineWidth: 2, dash: [3, 2]))
-                                }
-                            }
-                        }
-                        .chartXAxis {
-                            AxisMarks(values: .stride(by: .month, count: months > 6 ? 2 : 1)) { _ in
-                                AxisValueLabel(format: .dateTime.month(.narrow), centered: true)
-                            }
-                        }
-                        .frame(height: 110)
-                    }
-                }
+                BudgetHistoryCard(row: row, months: months) { drill = $0 }
             }
-            Text("Bars are what was spent; the dashed line is the budget.")
+            Text("Bars are what was spent; the dashed line is the budget. Tap a category or a bar to see its transactions.")
                 .font(.caption)
                 .foregroundStyle(TidePalette.secondaryText)
         }
+        .reportDrill($drill)
     }
 
     private func document(_ rows: [ReportsStore.BudgetHistoryRow], months: [MonthKey]) -> ReportDocument {
@@ -469,12 +475,87 @@ struct BudgetHistoryReportView: View {
     }
 }
 
+/// One category's months in Budget history. The name opens every month's
+/// transactions, a bar opens that month's.
+private struct BudgetHistoryCard: View {
+    var row: ReportsStore.BudgetHistoryRow
+    var months: Int
+    var open: (ReportDrill) -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(\.managedObjectContext) private var context
+
+    var body: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Button {
+                    guard let first = row.months.first?.month, let last = row.months.last?.month else { return }
+                    let interval = DateInterval(start: first.firstDay(), end: last.next.firstDay())
+                    open(ReportDrill(title: row.category.displayName, subtitle: "Last \(months) months",
+                                     entries: ReportsStore.entries(in: row.category, model.household, context: context, in: interval)))
+                } label: {
+                    HStack(spacing: 10) {
+                        IconBadge(systemName: row.category.symbol, color: row.category.color, size: 28)
+                        Text(row.category.displayName).font(.subheadline.weight(.semibold))
+                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                        Spacer()
+                        let summary = ReportMath.withinBudget(row.months.map(\.record))
+                        if summary.budgeted > 0 {
+                            Text("\(summary.within)/\(summary.budgeted) within")
+                                .font(.caption).foregroundStyle(TidePalette.secondaryText)
+                        }
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                Chart {
+                    ForEach(row.months, id: \.month) { item in
+                        BarMark(x: .value("Month", item.month.firstDay(), unit: .month),
+                                y: .value("Spent", item.record.actual.doubleValue))
+                            .foregroundStyle(item.record.isOver ? TidePalette.accent(for: .over) : row.category.color)
+                            .cornerRadius(3)
+                        if item.record.budgeted > 0 {
+                            RuleMark(xStart: .value("Start", item.month.firstDay(), unit: .month),
+                                     xEnd: .value("End", item.month.next.firstDay(), unit: .month),
+                                     y: .value("Budget", item.record.budgeted.doubleValue))
+                                .foregroundStyle(Color.primary.opacity(0.6))
+                                .lineStyle(StrokeStyle(lineWidth: 2, dash: [3, 2]))
+                        }
+                    }
+                }
+                .chartXAxis {
+                    AxisMarks(values: .stride(by: .month, count: months > 6 ? 2 : 1)) { _ in
+                        AxisValueLabel(format: .dateTime.month(.narrow), centered: true)
+                    }
+                }
+                .chartOverlay { proxy in
+                    GeometryReader { geometry in
+                        Rectangle().fill(.clear).contentShape(.rect)
+                            .onTapGesture { location in
+                                guard let frame = proxy.plotFrame.map({ geometry[$0] }),
+                                      let date: Date = proxy.value(atX: location.x - frame.origin.x) else { return }
+                                openMonth(MonthKey(date: date))
+                            }
+                    }
+                }
+                .frame(height: 110)
+            }
+        }
+    }
+
+    private func openMonth(_ month: MonthKey) {
+        guard row.months.contains(where: { $0.month == month }) else { return }
+        open(ReportDrill(title: row.category.displayName, subtitle: month.firstDay().formatted(.dateTime.month(.wide).year()),
+                         entries: ReportsStore.entries(in: row.category, model.household, context: context, in: month.interval())))
+    }
+}
+
 // MARK: - Year overview
 
 struct YearOverviewView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
     @State private var year = Calendar.current.component(.year, from: .now)
+    @State private var drill: ReportDrill?
 
     var body: some View {
         let household = model.household
@@ -526,7 +607,11 @@ struct YearOverviewView: View {
             GlassCard {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Month by month").font(.headline)
-                    CashFlowBars(months: months, height: 170)
+                    CashFlowBars(months: months, height: 170) { month in
+                        drill = ReportDrill(title: month.firstDay().formatted(.dateTime.month(.wide).year()),
+                                            entries: ReportsStore.entries(household, context: context, in: month.interval(),
+                                                                          kinds: [.income, .expense]))
+                    }
                     if let best = summary.bestMonth, let worst = summary.worstMonth {
                         Label("Best: \(best.firstDay().formatted(.dateTime.month(.wide)))", systemImage: "hand.thumbsup.fill")
                             .font(.caption).foregroundStyle(TidePalette.income)
@@ -539,10 +624,11 @@ struct YearOverviewView: View {
             }
 
             SectionHeader(title: "Top categories", detail: nil)
-            topList(categories)
+            topList(categories, by: .category, in: interval)
             SectionHeader(title: "Top places", detail: nil)
-            topList(places)
+            topList(places, by: .place, in: interval)
         }
+        .reportDrill($drill)
     }
 
     private func stat(_ title: String, _ value: Decimal, color: Color = .primary, signed: Bool = false) -> some View {
@@ -554,22 +640,32 @@ struct YearOverviewView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func topList(_ slices: [ReportSlice]) -> some View {
+    private func topList(_ slices: [ReportSlice], by grouping: ReportGrouping, in interval: DateInterval) -> some View {
         GlassCard(padding: 4) {
             VStack(spacing: 0) {
                 if slices.isEmpty {
                     Text("Nothing yet.").font(.subheadline).foregroundStyle(TidePalette.secondaryText).padding(14)
                 }
                 ForEach(Array(slices.prefix(5).enumerated()), id: \.element.id) { index, slice in
-                    HStack(spacing: 10) {
-                        Text("\(index + 1)").font(.caption.weight(.bold)).foregroundStyle(TidePalette.secondaryText).frame(width: 18)
-                        Circle().fill(slice.color).frame(width: 10, height: 10)
-                        Text(slice.label).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Spacer()
-                        Text(model.money(slice.amount).formatted(cents: false)).font(.subheadline).monospacedDigit()
+                    Button {
+                        drill = ReportDrill(title: slice.label, subtitle: String(year),
+                                            entries: ReportsStore.entries(forSlice: slice.key, model.household, context: context,
+                                                                          in: interval, by: grouping),
+                                            order: .largest)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Text("\(index + 1)").font(.caption.weight(.bold)).foregroundStyle(TidePalette.secondaryText).frame(width: 18)
+                            Circle().fill(slice.color).frame(width: 10, height: 10)
+                            Text(slice.label).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            Spacer()
+                            Text(model.money(slice.amount).formatted(cents: false)).font(.subheadline).monospacedDigit()
+                            Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .contentShape(.rect)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
+                    .buttonStyle(.plain)
                 }
             }
         }

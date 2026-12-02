@@ -3,6 +3,49 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.5.6 — Rewards, RevPoints for each of you & tap-through reports
+
+### New
+- **RevPoints for each of you**: the RevPoints page has a tab per person and
+  Both. Points count for whoever paid; with no payer, for the card's or
+  account's owner. Joint-account purchases with nobody as the payer wait in
+  **Not assigned**, where one tap (or "All to …") gives them to a person.
+  Each tab shows its balance, months, shops and points per account.
+- **Redemptions belong to a person**; earlier ones are asked about once
+  ("Whose points were these?"). Touch and hold a redemption to change it.
+- **Rewards**: Amazon and Apple Store Online vouchers (5–100 €, 140 points
+  per €). Shows what your balance is worth; vouchers you can afford are
+  bright, the best one highlighted, the rest show the points still missing.
+  Tap one you've redeemed to take its points off. Add, edit or remove shops.
+- **RevPoints shop pages**: tap a shop to see the purchases that earned
+  points there, most first; "Show all" lists every shop.
+- **RevPoints rate for one person at a place**: on joint accounts, "RevPoints
+  rate here" lists Everyone and each of you, and the rate window has a
+  "For" choice.
+- **Tap through reports**: trip categories and countries, Year overview top
+  categories, top places and months, Budget history categories and bars,
+  Cash flow bars and months, breakdown rows and bars, and Trends movers open
+  their transactions.
+- **Swipe through months**: swipe the Home comparison chart (Home follows,
+  up to this month) or the Plan month header.
+- **Merge accounts**: Wealth → account → ⋯ → Merge with…. Transactions,
+  cards, recurring items, subscriptions, goals, defaults, RevPoints rates,
+  bank-export names, opening balances and month-end balances move to the
+  account you keep; transfers between the two are removed. Same currency
+  only; a backup is saved first.
+- **Time frame filter in Activity**: Any time, This month, Last month,
+  Last 3 months, This year, Last year or Custom (from / to), with the total
+  of what's shown. Tapping the month on Home opens Activity on that month.
+
+### Fixed
+- The **⋯ menus** (place, account, trip, Activity, Plan) sometimes didn't
+  open when the page redrew at the same moment; they now only rebuild when
+  what they show changes.
+- **Points per 100 €** uses the last month that earned points.
+
+### Under the hood
+- Database version 13 (reward shops; who a redemption was for).
+
 ## 0.5.5 — RevPoints like Revolut
 
 ### Changed
