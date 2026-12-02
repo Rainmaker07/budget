@@ -1,5 +1,6 @@
 import CoreData
 import Foundation
+import SwiftUI
 import Testing
 import TideKit
 @testable import Tide
@@ -9,6 +10,7 @@ import TideKit
 @Suite("0.5.6")
 @MainActor
 struct Release056Tests {
+    @MainActor
     private struct Setup {
         let controller = PersistenceController(inMemory: true)
         var context: NSManagedObjectContext { controller.viewContext }
