@@ -34,23 +34,57 @@ enum PointsStore {
         var perHundred: Double? { spent > 0 ? earned.doubleValue / spent.doubleValue * 100 : nil }
     }
 
+    // MARK: - Whose points
+
+    /// Whose points to count: both of you, one person, or joint-account
+    /// purchases with nobody set as the payer.
+    enum Scope: Hashable {
+        case both
+        case person(Member)
+        case unassigned
+    }
+
+    /// Who earned a purchase's points: whoever paid, else the card's or
+    /// account's owner. nil = a joint account with no payer.
+    static func owner(of entry: LedgerEntry) -> Member? {
+        entry.payer ?? entry.account?.owner ?? entry.account?.balanceAccount.owner
+    }
+
+    static func matches(_ entry: LedgerEntry, _ scope: Scope) -> Bool {
+        switch scope {
+        case .both: true
+        case .person(let member): owner(of: entry) == member
+        case .unassigned: owner(of: entry) == nil
+        }
+    }
+
+    /// Redemptions without a person only count for both of you.
+    static func matches(_ redemption: PointsRedemption, _ scope: Scope) -> Bool {
+        switch scope {
+        case .both: true
+        case .person(let member): redemption.member == member
+        case .unassigned: false
+        }
+    }
+
     /// Earned, redeemed and spending per month, oldest first.
-    static func months(_ household: Household, context: NSManagedObjectContext, last: MonthKey, count: Int) -> [Month] {
+    static func months(_ household: Household, context: NSManagedObjectContext, last: MonthKey, count: Int,
+                       scope: Scope = .both) -> [Month] {
         let first = last.adding(months: -(count - 1))
         let interval = DateInterval(start: first.firstDay(), end: last.next.firstDay())
         var earned: [MonthKey: Decimal] = [:]
-        for entry in earningEntries(household, context: context, in: interval) {
+        for entry in earningEntries(household, context: context, in: interval) where matches(entry, scope) {
             guard let date = entry.date else { continue }
             earned[MonthKey(date: date), default: 0] += entry.points
         }
         var redeemed: [MonthKey: Decimal] = [:]
-        for redemption in redemptions(household, context: context) {
+        for redemption in redemptions(household, context: context) where matches(redemption, scope) {
             guard let date = redemption.date, interval.contains(date) else { continue }
             redeemed[MonthKey(date: date), default: 0] += redemption.spent
         }
         var spent: [MonthKey: Decimal] = [:]
         for entry in ReportsStore.entries(household, context: context, in: interval, kinds: [.expense])
-        where entry.points != 0 || entry.account?.balanceAccount.collectsPoints == true {
+        where (entry.points != 0 || entry.account?.balanceAccount.collectsPoints == true) && matches(entry, scope) {
             guard let date = entry.date else { continue }
             spent[MonthKey(date: date), default: 0] += entry.base
         }
@@ -60,17 +94,57 @@ enum PointsStore {
         }
     }
 
-    static func totals(_ household: Household, context: NSManagedObjectContext) -> (earned: Decimal, redeemed: Decimal) {
-        let earned = earningEntries(household, context: context).reduce(Decimal(0)) { $0 + $1.points }
-        let redeemed = redemptions(household, context: context).reduce(Decimal(0)) { $0 + $1.spent }
+    /// The latest month that earned points, for "points per 100 €" (the
+    /// current month often has spending but no points yet).
+    static func latestRate(_ months: [Month]) -> Month? {
+        months.last { $0.earned > 0 && $0.perHundred != nil }
+    }
+
+    static func totals(_ household: Household, context: NSManagedObjectContext, scope: Scope = .both) -> (earned: Decimal, redeemed: Decimal) {
+        let earned = earningEntries(household, context: context).filter { matches($0, scope) }.reduce(Decimal(0)) { $0 + $1.points }
+        let redeemed = redemptions(household, context: context).filter { matches($0, scope) }.reduce(Decimal(0)) { $0 + $1.spent }
         return (earned, redeemed)
     }
 
+    static func balance(_ household: Household, context: NSManagedObjectContext, scope: Scope = .both) -> Decimal {
+        let totals = totals(household, context: context, scope: scope)
+        return totals.earned - totals.redeemed
+    }
+
+    /// Points per account, most first ("Joint 412,35 · Personal 1.020,10").
+    static func byAccount(_ entries: [LedgerEntry]) -> [(name: String, points: Decimal)] {
+        Dictionary(grouping: entries) { $0.account?.balanceAccount.displayName ?? "No account" }
+            .map { (name: $0.key, points: $0.value.reduce(Decimal(0)) { $0 + $1.points }) }
+            .sorted { $0.points > $1.points }
+    }
+
+    /// Joint-account purchases that earned points with nobody as the payer.
+    static func unassigned(_ household: Household, context: NSManagedObjectContext) -> [LedgerEntry] {
+        earningEntries(household, context: context)
+            .filter { owner(of: $0) == nil }
+            .sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+    }
+
+    /// Gives purchases' points to a person by making them the payer.
+    static func assign(_ entries: [LedgerEntry], to member: Member, context: NSManagedObjectContext) {
+        for entry in entries { entry.payer = member }
+        try? context.save()
+    }
+
+    /// Redemptions from before 0.5.6 that don't say whose points they used.
+    static func redemptionsWithoutPerson(_ household: Household, context: NSManagedObjectContext) -> [PointsRedemption] {
+        redemptions(household, context: context).filter { $0.member == nil }
+    }
+
     @discardableResult
-    static func redeem(_ points: Decimal, note: String?, on date: Date, household: Household, context: NSManagedObjectContext) -> PointsRedemption {
+    static func redeem(_ points: Decimal, note: String?, on date: Date, member: Member? = nil, shop: RewardShop? = nil,
+                       voucher: Decimal? = nil, household: Household, context: NSManagedObjectContext) -> PointsRedemption {
         let redemption = PointsRedemption(context: context)
         redemption.spent = points
         redemption.note = note
+        redemption.member = member
+        redemption.shop = shop
+        redemption.voucher = voucher.map { NSDecimalNumber(decimal: $0) }
         redemption.date = date
         redemption.household = household
         try? context.save()
@@ -249,5 +323,58 @@ enum PointsStore {
             account.pointsPerEuro = NSDecimalNumber(decimal: defaultRate)
         }
         if context.hasChanges { try? context.save() }
+    }
+}
+
+/// Shops RevPoints can be redeemed at, and what they cost there.
+@MainActor
+enum RewardStore {
+    static func shops(_ household: Household, context: NSManagedObjectContext) -> [RewardShop] {
+        let request = NSFetchRequest<RewardShop>(entityName: "RewardShop")
+        request.predicate = NSPredicate(format: "household == %@", household)
+        request.sortDescriptors = [NSSortDescriptor(key: "sortOrder", ascending: true)]
+        return (try? context.fetch(request)) ?? []
+    }
+
+    private static func seededKey(_ household: Household) -> String {
+        "rewards.seeded.\(household.id?.uuidString ?? "default")"
+    }
+
+    /// Amazon and Apple Store Online the first time (not again once you've
+    /// removed them).
+    @discardableResult
+    static func seedIfNeeded(_ household: Household, context: NSManagedObjectContext) -> [RewardShop] {
+        let existing = shops(household, context: context)
+        guard existing.isEmpty, !UserDefaults.standard.bool(forKey: seededKey(household)) else { return existing }
+        UserDefaults.standard.set(true, forKey: seededKey(household))
+        for (index, name) in ["Amazon", "Apple Store Online"].enumerated() {
+            save(nil, name: name, pointsPerEuro: RevRewards.defaultPointsPerEuro, amounts: RevRewards.defaultAmounts,
+                 sortOrder: index, household: household, context: context)
+        }
+        try? context.save()
+        return shops(household, context: context)
+    }
+
+    @discardableResult
+    static func save(_ shop: RewardShop?, name: String, pointsPerEuro: Decimal, amounts: [Decimal], sortOrder: Int? = nil,
+                     household: Household, context: NSManagedObjectContext) -> RewardShop {
+        let item = shop ?? RewardShop(context: context)
+        if shop == nil {
+            item.household = household
+            item.sortOrder = Int16(sortOrder ?? shops(household, context: context).count)
+        }
+        item.name = name.trimmingCharacters(in: .whitespaces)
+        item.pointsPerEuro = NSDecimalNumber(decimal: pointsPerEuro)
+        item.amountList = amounts
+        return item
+    }
+
+    /// Records a voucher as redeemed points.
+    @discardableResult
+    static func redeem(_ voucher: RevRewards.Voucher, at shop: RewardShop, member: Member?, household: Household,
+                       context: NSManagedObjectContext) -> PointsRedemption {
+        let amount = Money(voucher.amount, household.currency).formatted(cents: voucher.amount != voucher.amount.rounded(scale: 0))
+        return PointsStore.redeem(voucher.points, note: "\(shop.displayName) \(amount)", on: .now, member: member, shop: shop,
+                                  voucher: voucher.amount, household: household, context: context)
     }
 }

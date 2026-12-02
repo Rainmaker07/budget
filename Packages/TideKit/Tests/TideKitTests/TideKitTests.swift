@@ -1387,3 +1387,54 @@ import Testing
         #expect(RevPoints.points(for: 10, rate: 1 / Decimal(3)) == Decimal(string: "3.33"))
     }
 }
+
+@Suite struct RevRewardsTests {
+    @Test func vouchersShowWhatsAffordableAndMissing() {
+        let vouchers = RevRewards.vouchers(amounts: [10, 5, 25], pointsPerEuro: 140, balance: 2000)
+        #expect(vouchers.map(\.amount) == [5, 10, 25])
+        #expect(vouchers.map(\.points) == [700, 1400, 3500])
+        #expect(vouchers.map(\.missing) == [0, 0, 1500])
+        #expect(RevRewards.best(vouchers)?.amount == 10)
+        #expect(RevRewards.best(RevRewards.vouchers(amounts: [5], pointsPerEuro: 140, balance: 10)) == nil)
+    }
+
+    @Test func worthIsCutToCents() {
+        #expect(RevRewards.worth(1000, pointsPerEuro: 140) == Decimal(string: "7.14"))
+        #expect(RevRewards.worth(-5, pointsPerEuro: 140) == 0)
+    }
+}
+
+@Suite struct TimeFrameTests {
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Berlin")!
+        return calendar
+    }
+
+    private func day(_ year: Int, _ month: Int, _ day: Int) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12))!
+    }
+
+    @Test func presetsCoverTheRightDays() {
+        let now = day(2026, 3, 15)
+        #expect(TimeFrame.thisMonth.contains(day(2026, 3, 1), now: now, calendar: calendar))
+        #expect(!TimeFrame.thisMonth.contains(day(2026, 2, 28), now: now, calendar: calendar))
+        #expect(TimeFrame.lastMonth.contains(day(2026, 2, 28), now: now, calendar: calendar))
+        #expect(TimeFrame.lastThreeMonths.contains(day(2026, 1, 1), now: now, calendar: calendar))
+        #expect(!TimeFrame.lastThreeMonths.contains(day(2025, 12, 31), now: now, calendar: calendar))
+        #expect(TimeFrame.thisYear.contains(day(2026, 12, 31), now: now, calendar: calendar))
+        #expect(TimeFrame.lastYear.contains(day(2025, 6, 1), now: now, calendar: calendar))
+        #expect(!TimeFrame.lastYear.contains(day(2026, 1, 1), now: now, calendar: calendar))
+        #expect(TimeFrame.any.interval(now: now, calendar: calendar) == nil)
+        #expect(TimeFrame.month(MonthKey(year: 2025, month: 11)).contains(day(2025, 11, 30), now: now, calendar: calendar))
+    }
+
+    @Test func customIncludesBothEnds() {
+        let frame = TimeFrame.custom(from: day(2026, 3, 1), to: day(2026, 3, 10))
+        #expect(frame.contains(calendar.startOfDay(for: day(2026, 3, 1)), calendar: calendar))
+        #expect(frame.contains(day(2026, 3, 10).addingTimeInterval(11 * 3600), calendar: calendar))
+        #expect(!frame.contains(day(2026, 3, 11), calendar: calendar))
+        #expect(TimeFrame.custom(from: day(2026, 3, 1), to: nil).contains(day(2030, 1, 1), calendar: calendar))
+        #expect(TimeFrame.custom(from: nil, to: nil).interval(calendar: calendar) == nil)
+    }
+}

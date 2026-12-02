@@ -128,6 +128,8 @@ struct PointsRateSheet: View {
     var removable: Bool
     var removeTitle = "Remove"
     var choosesPlace = false
+    /// Lets you pick who the rate is for (a joint account's place rate).
+    var choosesMember = false
     var member: Member?
     var place: Place?
     /// nil rate = removed.
@@ -150,12 +152,14 @@ struct PointsRateSheet: View {
     var body: some View {
         NavigationStack {
             TideForm {
-                if choosesPlace {
+                if choosesPlace || choosesMember {
                     Section {
-                        NavigationLink {
-                            PlaceChooser(selection: $chosenPlace)
-                        } label: {
-                            LabeledContent("Place", value: chosenPlace?.displayName ?? "Choose")
+                        if choosesPlace {
+                            NavigationLink {
+                                PlaceChooser(selection: $chosenPlace)
+                            } label: {
+                                LabeledContent("Place", value: chosenPlace?.displayName ?? "Choose")
+                            }
                         }
                         Picker("For", selection: $chosenMember) {
                             Text("Everyone").tag(Member?.none)
@@ -189,7 +193,7 @@ struct PointsRateSheet: View {
                 if removable {
                     Section {
                         Button(removeTitle, role: .destructive) {
-                            onSave(nil, nil, nil)
+                            onSave(nil, chosenMember, chosenPlace)
                             dismiss()
                         }
                     }

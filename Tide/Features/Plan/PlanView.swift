@@ -126,7 +126,7 @@ struct PlanView: View {
 
     private var planMenu: some View {
         @Bindable var model = model
-        return Menu {
+        return StableMenu(key: model.budgetMode, accessibilityLabel: "Plan options") {
             Section {
                 Button("Copy last month", systemImage: "doc.on.doc", action: copyLastMonth)
                 Button("Fill with 3-month averages", systemImage: "chart.bar.fill", action: fillAverages)
@@ -140,10 +140,8 @@ struct PlanView: View {
             Section {
                 Button("Clear this month", systemImage: "trash", role: .destructive) { confirmingClear = true }
             }
-        } label: {
-            Image(systemName: "ellipsis")
         }
-        .accessibilityLabel("Plan options")
+        .equatable()
     }
 
     private var quickStartCard: some View {

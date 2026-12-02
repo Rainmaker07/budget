@@ -112,7 +112,7 @@ struct PlaceDetailView: View {
     @State private var choosingCategoryForAll = false
     @State private var categoryResult: String?
     @State private var separating = false
-    @State private var pointsAccount: Account?
+    @State private var pointsLine: PlaceOptionsMenu.RateLine?
 
     var body: some View {
         let currency = model.currency
@@ -221,54 +221,8 @@ struct PlaceDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button("Change logo", systemImage: "photo.circle") { editingLogo = true }
-                    Button("Change category for all…", systemImage: "folder") { choosingCategoryForAll = true }
-                    Button("Subscriptions here…", systemImage: "repeat.circle") { separating = true }
-                    let collecting = model.household.accountList.filter(\.collectsPoints)
-                    if !collecting.isEmpty {
-                        Menu {
-                            ForEach(collecting, id: \.objectID) { account in
-                                let rule = account.pointsRateList.first { $0.place == place && $0.member == nil }
-                                Button("\(account.displayName): \(rule.map { RevPoints.describe($0.rate, currencySymbol: model.currency.symbol()) } ?? "account rate")") {
-                                    pointsAccount = account
-                                }
-                            }
-                        } label: {
-                            Label("RevPoints rate here", systemImage: "sparkle")
-                        }
-                    }
-                    Button("Rename", systemImage: "pencil") {
-                        newName = place.displayName
-                        renaming = true
-                    }
-                    Button("Merge with…", systemImage: "arrow.triangle.merge") { choosingMergeTarget = true }
-                    Button(place.website == nil ? "Set website…" : "Website: \(place.website ?? "")", systemImage: "globe.europe.africa") {
-                        websiteText = place.website ?? ""
-                        editingWebsite = true
-                    }
-                    if place.autoLogoClearData != nil, !place.autoLogoDisabled, place.logoData == nil {
-                        Toggle(isOn: Binding(get: { place.autoLogoUseOriginal },
-                                             set: { place.autoLogoUseOriginal = $0; try? context.save() })) {
-                            Label("Logo: original background", systemImage: "square.on.circle")
-                        }
-                    }
-                    if place.autoLogoData != nil, !place.autoLogoDisabled {
-                        Button("Remove automatic logo", systemImage: "xmark.circle") {
-                            place.autoLogoDisabled = true
-                            try? context.save()
-                        }
-                    } else if LogoService.hasKey {
-                        Button("Find logo", systemImage: "sparkles") {
-                            Task { await LogoService.refetch(place, context: context) }
-                        }
-                    }
-                    Button("Country: \(Country.flag(place.countryCode ?? model.household.home)) \(Country.name(place.countryCode ?? model.household.home))",
-                           systemImage: "globe") { choosingCountry = true }
-                } label: {
-                    Image(systemName: "ellipsis")
-                }
-                .accessibilityLabel("Place options")
+                PlaceOptionsMenu(state: menuState, perform: perform)
+                    .equatable()
             }
         }
         .sheet(isPresented: $editingLogo) {
@@ -277,17 +231,23 @@ struct PlaceDetailView: View {
         .sheet(isPresented: $separating) {
             SubscriptionSeparateView(place: place) {}
         }
-        .sheet(item: Binding(get: { pointsAccount.map { ObjectRef(object: $0) } }, set: { pointsAccount = $0?.object })) { ref in
-            let account = ref.object
-            let rule = account.pointsRateList.first { $0.place == place && $0.member == nil }
-            PointsRateSheet(title: "\(place.displayName) on \(account.displayName)", rate: rule?.rate ?? PointsStore.accountRate(account),
-                            removable: rule != nil, removeTitle: "Use the account rate") { new, _, _ in
-                if let new {
-                    PointsStore.setRate(new, on: account, member: nil, place: place, context: context)
-                } else if let rule {
-                    context.delete(rule)
+        .sheet(item: $pointsLine) { line in
+            if let account = PlaceDetailView.object(line.account, context: context) as? Account {
+                let member = line.member.flatMap { PlaceDetailView.object($0, context: context) } as? Member
+                let rule = account.pointsRateList.first { $0.place == place && $0.member == member }
+                let fallback = PointsStore.rate(account: account, member: member, place: place) ?? PointsStore.accountRate(account)
+                PointsRateSheet(title: "\(place.displayName) on \(account.displayName)", rate: rule?.rate ?? fallback,
+                                removable: rule != nil,
+                                removeTitle: member == nil ? "Use the account rate" : "Use the rate for everyone",
+                                choosesMember: account.owner == nil && model.household.memberList.count > 1,
+                                member: member) { new, chosen, _ in
+                    if let new {
+                        PointsStore.setRate(new, on: account, member: chosen, place: place, context: context)
+                    } else if let existing = account.pointsRateList.first(where: { $0.place == place && $0.member == chosen }) {
+                        context.delete(existing)
+                    }
+                    try? context.save()
                 }
-                try? context.save()
             }
         }
         .sheet(isPresented: $choosingCategoryForAll) {
@@ -347,6 +307,69 @@ struct PlaceDetailView: View {
         }
     }
 
+    // MARK: - Options menu
+
+    static func object(_ uri: String, context: NSManagedObjectContext) -> NSManagedObject? {
+        guard let url = URL(string: uri),
+              let id = context.persistentStoreCoordinator?.managedObjectID(forURIRepresentation: url) else { return nil }
+        return try? context.existingObject(with: id)
+    }
+
+    /// What the ⋯ menu shows, as plain values: the menu only redraws when
+    /// one of these changes, so the page updating (logo, stats, saves)
+    /// doesn't cancel the menu while it opens.
+    private var menuState: PlaceOptionsMenu.State {
+        let home = model.household.home
+        let members = model.household.memberList
+        var lines: [PlaceOptionsMenu.RateLine] = []
+        for account in model.household.accountList where account.collectsPoints {
+            let isJoint = account.owner == nil && members.count > 1
+            let people: [Member?] = isJoint ? [nil] + members.map { Optional($0) } : [nil]
+            for member in people {
+                let rule = account.pointsRateList.first { $0.place == place && $0.member == member }
+                let value = rule.map { RevPoints.describe($0.rate, currencySymbol: model.currency.symbol()) }
+                    ?? (member == nil ? "account rate" : "same as everyone")
+                let who = isJoint ? " · \(member?.displayName ?? "Everyone")" : ""
+                lines.append(.init(account: PointsStore.key(account) ?? "", member: PointsStore.key(member),
+                                   title: "\(account.displayName)\(who): \(value)"))
+            }
+        }
+        return PlaceOptionsMenu.State(
+            rateLines: lines,
+            website: place.website,
+            showsOriginalToggle: place.autoLogoClearData != nil && !place.autoLogoDisabled && place.logoData == nil,
+            usesOriginal: place.autoLogoUseOriginal,
+            removesAutoLogo: place.autoLogoData != nil && !place.autoLogoDisabled,
+            findsLogo: LogoService.hasKey,
+            country: "\(Country.flag(place.countryCode ?? home)) \(Country.name(place.countryCode ?? home))"
+        )
+    }
+
+    private func perform(_ action: PlaceOptionsMenu.Action) {
+        switch action {
+        case .logo: editingLogo = true
+        case .categoryForAll: choosingCategoryForAll = true
+        case .subscriptions: separating = true
+        case .rate(let line): pointsLine = line
+        case .rename:
+            newName = place.displayName
+            renaming = true
+        case .merge: choosingMergeTarget = true
+        case .website:
+            websiteText = place.website ?? ""
+            editingWebsite = true
+        case .useOriginal(let on):
+            place.autoLogoUseOriginal = on
+            try? context.save()
+        case .removeAutoLogo:
+            place.autoLogoDisabled = true
+            try? context.save()
+        case .findLogo:
+            Task { await LogoService.refetch(place, context: context) }
+        case .country: choosingCountry = true
+        }
+    }
+
     private func statTile(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
@@ -361,6 +384,74 @@ struct PlaceDetailView: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(.regular, in: .rect(cornerRadius: 20))
+    }
+}
+
+/// A place's ⋯ menu. Built from plain values and compared by them, so it
+/// isn't rebuilt (and its opening cancelled) when the page redraws.
+struct PlaceOptionsMenu: View, Equatable {
+    struct RateLine: Hashable, Identifiable {
+        /// Object URIs (plain strings, so the menu compares by value).
+        var account: String
+        var member: String?
+        var title: String
+        var id: String { "\(account)-\(member ?? "all")" }
+    }
+
+    struct State: Equatable {
+        var rateLines: [RateLine]
+        var website: String?
+        var showsOriginalToggle: Bool
+        var usesOriginal: Bool
+        var removesAutoLogo: Bool
+        var findsLogo: Bool
+        var country: String
+    }
+
+    enum Action {
+        case logo, categoryForAll, subscriptions, rate(RateLine), rename, merge, website
+        case useOriginal(Bool), removeAutoLogo, findLogo, country
+    }
+
+    let state: State
+    let perform: (Action) -> Void
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.state == rhs.state }
+
+    var body: some View {
+        Menu {
+            Button("Change logo", systemImage: "photo.circle") { perform(.logo) }
+            Button("Change category for all…", systemImage: "folder") { perform(.categoryForAll) }
+            Button("Subscriptions here…", systemImage: "repeat.circle") { perform(.subscriptions) }
+            if !state.rateLines.isEmpty {
+                Menu {
+                    ForEach(state.rateLines) { line in
+                        Button(line.title) { perform(.rate(line)) }
+                    }
+                } label: {
+                    Label("RevPoints rate here", systemImage: "sparkle")
+                }
+            }
+            Button("Rename", systemImage: "pencil") { perform(.rename) }
+            Button("Merge with…", systemImage: "arrow.triangle.merge") { perform(.merge) }
+            Button(state.website == nil ? "Set website…" : "Website: \(state.website ?? "")", systemImage: "globe.europe.africa") {
+                perform(.website)
+            }
+            if state.showsOriginalToggle {
+                Toggle(isOn: Binding(get: { state.usesOriginal }, set: { perform(.useOriginal($0)) })) {
+                    Label("Logo: original background", systemImage: "square.on.circle")
+                }
+            }
+            if state.removesAutoLogo {
+                Button("Remove automatic logo", systemImage: "xmark.circle") { perform(.removeAutoLogo) }
+            } else if state.findsLogo {
+                Button("Find logo", systemImage: "sparkles") { perform(.findLogo) }
+            }
+            Button("Country: \(state.country)", systemImage: "globe") { perform(.country) }
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .accessibilityLabel("Place options")
     }
 }
 

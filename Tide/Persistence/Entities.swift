@@ -750,6 +750,40 @@ final class PointsRedemption: TideObject {
     }
     @NSManaged var note: String?
     @NSManaged var household: Household?
+    /// Whose points were used (nil = not said; counts only for both of you).
+    @NSManaged var member: Member?
+    @NSManaged var shop: RewardShop?
+    /// The voucher's value in euros, when redeemed from a shop.
+    @NSManaged var voucher: NSDecimalNumber?
+}
+
+/// A shop RevPoints can be redeemed at (Amazon, Apple Store Online…).
+@objc(TDRewardShop)
+final class RewardShop: TideObject {
+    @NSManaged var name: String?
+    /// What one euro of voucher costs in points (140).
+    @NSManaged var pointsPerEuro: NSDecimalNumber?
+    /// Voucher values, "5,10,15,25,50,100".
+    @NSManaged var amounts: String?
+    @NSManaged var sortOrder: Int16
+    @NSManaged var household: Household?
+    @NSManaged var redemptions: NSSet?
+
+    var displayName: String { name ?? "Shop" }
+    var rate: Decimal { pointsPerEuro?.decimalValue ?? 0 }
+
+    var amountList: [Decimal] {
+        get {
+            (amounts ?? "").split(separator: ",")
+                .compactMap { RevPoints.parse(String($0)) }
+                .filter { $0 > 0 }
+                .sorted()
+        }
+        set {
+            amounts = Array(Set(newValue.filter { $0 > 0 })).sorted()
+                .map { NSDecimalNumber(decimal: $0).stringValue }.joined(separator: ",")
+        }
+    }
 }
 
 /// A trip the user created or changed. Detected trips aren't stored.

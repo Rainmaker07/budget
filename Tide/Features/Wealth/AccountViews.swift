@@ -272,10 +272,44 @@ struct AccountDetailView: View {
     @State private var importingT212 = false
     @State private var t212Table: T212Request?
     @State private var importError: String?
+    @State private var merging = false
+    @Environment(\.dismiss) private var dismiss
 
     private struct T212Request: Identifiable {
         let id = UUID()
         let table: CSVTable
+    }
+
+    @ViewBuilder
+    private var accountMenu: some View {
+        switch account.kind {
+        case .metals:
+            Button("Add item", systemImage: "plus") { addingMetal = true }
+            Button("Update prices", systemImage: "arrow.clockwise") {
+                for holding in account.holdingList where holding.isMetal { holding.manualPrice = false }
+                Task { await MarketData.shared.refreshMetals(model.household, context: context, force: true) }
+            }
+            Button("Set price…", systemImage: "eurosign") { settingMetalPrice = true }
+            Divider()
+            Button("Edit account", systemImage: "pencil") { editing = .edit(account) }
+        case .investment:
+            Button("Add holding", systemImage: "plus") { addingHolding = true }
+            Button("Import from Trading 212…", systemImage: "square.and.arrow.down") { importingT212 = true }
+            Button("Correct cash…", systemImage: "eurosign.circle") {
+                cashText = ""
+                correctingCash = true
+            }
+            Button("Update prices", systemImage: "arrow.clockwise") {
+                Task { await MarketData.shared.refresh(model.household, context: context, force: true) }
+            }
+            Divider()
+            Button("Edit account", systemImage: "pencil") { editing = .edit(account) }
+        default:
+            Button("Edit account", systemImage: "pencil") { editing = .edit(account) }
+            if account.kind != .debitCard {
+                Button("Merge with…", systemImage: "arrow.triangle.merge") { merging = true }
+            }
+        }
     }
 
     var body: some View {
@@ -368,41 +402,14 @@ struct AccountDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                if account.kind == .metals {
-                    Menu {
-                        Button("Add item", systemImage: "plus") { addingMetal = true }
-                        Button("Update prices", systemImage: "arrow.clockwise") {
-                            for holding in account.holdingList where holding.isMetal { holding.manualPrice = false }
-                            Task { await MarketData.shared.refreshMetals(model.household, context: context, force: true) }
-                        }
-                        Button("Set price…", systemImage: "eurosign") { settingMetalPrice = true }
-                        Divider()
-                        Button("Edit account", systemImage: "pencil") { editing = .edit(account) }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                    }
-                    .accessibilityLabel("Account options")
-                } else if account.kind == .investment {
-                    Menu {
-                        Button("Add holding", systemImage: "plus") { addingHolding = true }
-                        Button("Import from Trading 212…", systemImage: "square.and.arrow.down") { importingT212 = true }
-                        Button("Correct cash…", systemImage: "eurosign.circle") {
-                            cashText = ""
-                            correctingCash = true
-                        }
-                        Button("Update prices", systemImage: "arrow.clockwise") {
-                            Task { await MarketData.shared.refresh(model.household, context: context, force: true) }
-                        }
-                        Divider()
-                        Button("Edit account", systemImage: "pencil") { editing = .edit(account) }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                    }
-                    .accessibilityLabel("Account options")
-                } else {
-                    Button("Edit") { editing = .edit(account) }
+                StableMenu(key: [account.kindRaw ?? "", account.displayName], accessibilityLabel: "Account options") {
+                    accountMenu
                 }
+                .equatable()
             }
+        }
+        .sheet(isPresented: $merging) {
+            MergeAccountSheet(source: account) { dismiss() }
         }
         .refreshable {
             if account.kind == .investment { await MarketData.shared.refresh(model.household, context: context, force: true) }

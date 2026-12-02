@@ -31,8 +31,10 @@ import CoreData
 ///   RevPoints with decimals and rates per account, person and place,
 ///   subscriptions with the charges that belong to them
 /// - v12 (0.5.0): receipt photos on transactions
+/// - v13 (0.5.6): RevPoints reward shops; whose points a redemption used,
+///   and the shop and voucher it was for
 enum TideModel {
-    static let currentVersion = 12
+    static let currentVersion = 13
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -378,6 +380,21 @@ enum TideModel {
 
         if version >= 12 {
             entry.properties += [AttributeSpec.binary("receiptData")].map(makeAttribute)
+        }
+
+        if version >= 13, let redemption = entities.first(where: { $0.name == "PointsRedemption" }) {
+            let shop = entity("RewardShop", RewardShop.self)
+            shop.attributes(common + [
+                .string("name"),
+                .decimal("pointsPerEuro"),
+                .string("amounts"),
+                .int16("sortOrder"),
+            ])
+            relate(household, "rewardShops", .toMany, .cascadeDeleteRule, shop, "household", .toOne, .nullifyDeleteRule)
+            relate(shop, "redemptions", .toMany, .nullifyDeleteRule, redemption, "shop", .toOne, .nullifyDeleteRule)
+            relate(member, "pointsRedemptions", .toMany, .nullifyDeleteRule, redemption, "member", .toOne, .nullifyDeleteRule)
+            redemption.properties += [AttributeSpec.decimal("voucher", optionalNoDefault: true)].map(makeAttribute)
+            entities.append(shop)
         }
 
         let model = NSManagedObjectModel()

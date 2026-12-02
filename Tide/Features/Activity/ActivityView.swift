@@ -154,14 +154,12 @@ struct ActivityView: View {
         }
         if !isSelecting, mode == .transactions {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu {
+                StableMenu(key: entries.isEmpty, accessibilityLabel: "Activity options") {
                     Button("Select", systemImage: "checkmark.circle") { withAnimation { editMode = .active } }
                         .disabled(entries.isEmpty)
                     Button("Import from bank (CSV)…", systemImage: "square.and.arrow.down") { importingCSV = true }
-                } label: {
-                    Image(systemName: "ellipsis")
                 }
-                .accessibilityLabel("Activity options")
+                .equatable()
             }
         }
     }

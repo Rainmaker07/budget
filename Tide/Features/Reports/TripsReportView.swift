@@ -82,7 +82,7 @@ struct TripsReportView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Menu {
+                StableMenu(key: gap, accessibilityLabel: "Trip options") {
                     Button("Add trip", systemImage: "plus") { adding = true }
                     Button("Select to merge", systemImage: "checkmark.circle") { selecting = true }
                     Picker(selection: $gap) {
@@ -93,10 +93,8 @@ struct TripsReportView: View {
                         Label("Join trips with up to \(gap) days in between", systemImage: "calendar.badge.clock")
                     }
                     .pickerStyle(.menu)
-                } label: {
-                    Image(systemName: "ellipsis")
                 }
-                .accessibilityLabel("Trip options")
+                .equatable()
             }
         }
         .onChange(of: gap) { TripStore.maxGap = gap; model.scheduleRefresh(dataChanged: true) }
@@ -278,7 +276,9 @@ struct TripDetailView: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu {
+                StableMenu(key: [trip.id, neighbors.previous?.id ?? "", neighbors.previous?.name ?? "", neighbors.next?.id ?? "",
+                                 neighbors.next?.name ?? "", "\(trip.days())", "\(trip.isSaved)"],
+                           accessibilityLabel: "Trip options") {
                     Button("Edit trip", systemImage: "pencil") { editing = true }
                     Button("Add transactions…", systemImage: "plus") { addingBookings = true }
                     if let previous = neighbors.previous {
@@ -302,10 +302,8 @@ struct TripDetailView: View {
                     if trip.isSaved {
                         Button("Remove my changes", systemImage: "arrow.uturn.backward", role: .destructive) { confirmingReset = true }
                     }
-                } label: {
-                    Image(systemName: "ellipsis")
                 }
-                .accessibilityLabel("Trip options")
+                .equatable()
             }
         }
         .sheet(item: $addingPrice) { ref in

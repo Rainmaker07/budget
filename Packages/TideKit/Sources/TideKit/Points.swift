@@ -75,3 +75,41 @@ public enum RevPoints {
         return Decimal(string: cleaned, locale: Locale(identifier: "en_US_POSIX"))
     }
 }
+
+/// What RevPoints buy at a shop: vouchers of fixed euro values at a points
+/// price per euro (Amazon: 140 points per 1 €).
+public enum RevRewards {
+    public struct Voucher: Hashable, Sendable, Identifiable {
+        public var amount: Decimal
+        public var points: Decimal
+        /// Points still needed (0 when it's affordable).
+        public var missing: Decimal
+        public var id: Decimal { amount }
+        public var isAffordable: Bool { missing == 0 }
+    }
+
+    public static let defaultAmounts: [Decimal] = [5, 10, 15, 25, 50, 100]
+    public static let defaultPointsPerEuro: Decimal = 140
+
+    public static func cost(of amount: Decimal, pointsPerEuro: Decimal) -> Decimal {
+        amount * pointsPerEuro
+    }
+
+    public static func vouchers(amounts: [Decimal], pointsPerEuro: Decimal, balance: Decimal) -> [Voucher] {
+        amounts.sorted().map { amount in
+            let points = cost(of: amount, pointsPerEuro: pointsPerEuro)
+            return Voucher(amount: amount, points: points, missing: max(0, points - max(0, balance)))
+        }
+    }
+
+    /// The biggest voucher the balance pays for.
+    public static func best(_ vouchers: [Voucher]) -> Voucher? {
+        vouchers.filter(\.isAffordable).max { $0.amount < $1.amount }
+    }
+
+    /// What the balance is worth in euros at a shop, cut to cents.
+    public static func worth(_ balance: Decimal, pointsPerEuro: Decimal) -> Decimal {
+        guard balance > 0, pointsPerEuro > 0 else { return 0 }
+        return (balance / pointsPerEuro).rounded(scale: 2, mode: .down)
+    }
+}

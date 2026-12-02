@@ -436,7 +436,7 @@ enum DemoData {
             entry.points = RevPoints.points(for: entry.base, rate: Decimal(string: "0.1")!)
         }
         PointsStore.redeem(30, note: "Hotel discount", on: calendar.date(byAdding: .month, value: -1, to: now) ?? now,
-                           household: household, context: context)
+                           member: sam, household: household, context: context)
 
         // Automatic logos (drawn here, as demo mode never downloads): plain
         // backgrounds get removed like real ones.
