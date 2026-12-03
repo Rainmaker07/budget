@@ -33,8 +33,10 @@ import CoreData
 /// - v12 (0.5.0): receipt photos on transactions
 /// - v13 (0.5.6): RevPoints reward shops; whose points a redemption used,
 ///   and the shop and voucher it was for
+/// - v14 (0.5.7): payments made by someone else (who paid), and the list of
+///   people outside the household who pay for things
 enum TideModel {
-    static let currentVersion = 13
+    static let currentVersion = 14
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -395,6 +397,14 @@ enum TideModel {
             relate(member, "pointsRedemptions", .toMany, .nullifyDeleteRule, redemption, "member", .toOne, .nullifyDeleteRule)
             redemption.properties += [AttributeSpec.decimal("voucher", optionalNoDefault: true)].map(makeAttribute)
             entities.append(shop)
+        }
+
+        if version >= 14 {
+            entry.properties += [
+                AttributeSpec.bool("paidByOther"),
+                AttributeSpec.string("otherPayer"),
+            ].map(makeAttribute)
+            household.properties += [AttributeSpec.string("otherPeople")].map(makeAttribute)
         }
 
         let model = NSManagedObjectModel()

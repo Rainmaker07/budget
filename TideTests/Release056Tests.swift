@@ -150,7 +150,7 @@ struct Release056Tests {
     }
 
     @Test func schemaVersion13HasRewardShops() {
-        #expect(TideModel.currentVersion == 13)
+        #expect(TideModel.currentVersion >= 13)
         let model = TideModel.shared
         #expect(model.entitiesByName["RewardShop"] != nil)
         let redemption = model.entitiesByName["PointsRedemption"]

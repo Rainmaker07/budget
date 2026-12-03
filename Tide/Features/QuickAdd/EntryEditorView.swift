@@ -12,10 +12,13 @@ struct EntryEditorView: View {
         case new
         case edit(LedgerEntry)
         case duplicate(LedgerEntry)
+        /// A payment into `account` by someone outside the household (0.5.7).
+        case paymentByOther(Account)
 
         var id: String {
             switch self {
             case .new: "new"
+            case .paymentByOther(let account): "other-\(account.objectID.uriRepresentation().absoluteString)"
             case .edit(let entry): "edit-\(entry.objectID.uriRepresentation().absoluteString)"
             case .duplicate(let entry): "duplicate-\(entry.objectID.uriRepresentation().absoluteString)"
             }
@@ -23,7 +26,7 @@ struct EntryEditorView: View {
 
         var source: LedgerEntry? {
             switch self {
-            case .new: nil
+            case .new, .paymentByOther: nil
             case .edit(let entry), .duplicate(let entry): entry
             }
         }
@@ -54,6 +57,9 @@ struct EntryEditorView: View {
     @State private var account: Account?
     @State private var accountChosenByUser = false
     @State private var toAccount: Account?
+    /// Paid by someone outside the household (nil: by you).
+    @State private var otherPayer: String?
+    @State private var addingOtherPayer = false
     @State private var country = "DE"
     @State private var countryChosenByUser = false
     @State private var splits: [SplitDraft] = []
@@ -228,6 +234,9 @@ struct EntryEditorView: View {
             input.setMaxFractionDigits(currency.fractionDigits)
             if !countryChosenByUser { suggestCountry() }
         }
+        .addOtherPayer(isPresented: $addingOtherPayer, household: household) { name in
+            otherPayer = name
+        }
         .onChange(of: payer) {
             if !accountChosenByUser, let preferred = payer?.defaultAccount, !preferred.isArchived { account = preferred }
         }
@@ -265,6 +274,7 @@ struct EntryEditorView: View {
         switch mode {
         case .edit: "Edit \(kind.title.lowercased())"
         case .new, .duplicate: "New \(kind.title.lowercased())"
+        case .paymentByOther(let account): account.kind.isLiability ? "Payment by someone else" : "Paid in by someone else"
         }
     }
 
@@ -560,22 +570,38 @@ struct EntryEditorView: View {
                         ForEach(household.memberList, id: \.objectID) { member in
                             Button(member.displayName) {
                                 payer = member
+                                otherPayer = nil
                                 lastPayerURI = member.objectID.uriRepresentation().absoluteString
                             }
                         }
                         if kind == .transfer {
-                            Button("No one (from the account)", systemImage: "building.columns") { payer = nil }
+                            Button("No one (from the account)", systemImage: "building.columns") {
+                                payer = nil
+                                otherPayer = nil
+                            }
+                        }
+                        Section("Someone else") {
+                            ForEach(OtherPayerStore.names(household), id: \.self) { name in
+                                Button(name, systemImage: "gift") { otherPayer = name }
+                            }
+                            Button("Add name…", systemImage: "person.badge.plus") { addingOtherPayer = true }
                         }
                     } label: {
                         HStack(spacing: 6) {
-                            MemberAvatar(member: payer, size: 20)
-                            Text(payer?.displayName ?? (kind == .transfer ? "No one" : "Who paid"))
-                                .lineLimit(1)
+                            if let otherPayer {
+                                Image(systemName: "gift.fill").foregroundStyle(TidePalette.accent(for: .calm))
+                                Text(kind == .transfer ? "From \(otherPayer)" : otherPayer).lineLimit(1)
+                            } else {
+                                MemberAvatar(member: payer, size: 20)
+                                Text(payer?.displayName ?? (kind == .transfer ? "No one" : "Who paid"))
+                                    .lineLimit(1)
+                            }
                         }
                         .detailChip()
                     }
-                    .accessibilityLabel("Paid by \(payer?.displayName ?? "nobody")")
+                    .accessibilityLabel("Paid by \(otherPayer ?? payer?.displayName ?? "nobody")")
 
+                    if otherPayer == nil {
                     Menu {
                         ForEach(spendingAccounts, id: \.objectID) { option in
                             Button(option.shortLabel, systemImage: option.symbol) {
@@ -593,6 +619,7 @@ struct EntryEditorView: View {
                         .detailChip()
                     }
                     .accessibilityLabel("\(kind == .transfer ? "From" : "Account") \(account?.shortLabel ?? "none")")
+                    }
 
                     if kind == .transfer {
                         Image(systemName: "arrow.right")
@@ -899,6 +926,7 @@ struct EntryEditorView: View {
             placeText = source.placeName ?? ""
             note = source.note ?? ""
             toAccount = source.toAccount
+            otherPayer = source.paidByOther ? source.paidByName : nil
             country = source.country
             countryChosenByUser = true
             accountChosenByUser = true
@@ -915,6 +943,14 @@ struct EntryEditorView: View {
         } else {
             currency = baseCurrency
             input = AmountInput(currency: baseCurrency, centsFirst: centsFirst)
+            if case .paymentByOther(let target) = mode {
+                kind = .transfer
+                toAccount = target
+                category = target.category
+                categoryChosenByUser = target.category != nil
+                otherPayer = OtherPayerStore.names(household).first
+                if otherPayer == nil { addingOtherPayer = true }
+            }
             payer = household.memberList.first { $0.objectID.uriRepresentation().absoluteString == lastPayerURI }
                 ?? household.memberList.first
             account = payer?.defaultAccount ?? spendingAccounts.first
@@ -986,6 +1022,12 @@ struct EntryEditorView: View {
                 split.sortOrder = Int16(index)
                 split.entry = entry
             }
+        }
+        if let otherPayer {
+            OtherPayerStore.mark(entry, paidBy: otherPayer)
+            entry.points = 0
+        } else if entry.paidByOther {
+            OtherPayerStore.mark(entry, paidBy: nil)
         }
         AccountStore.splitDebtPayment(entry)
 

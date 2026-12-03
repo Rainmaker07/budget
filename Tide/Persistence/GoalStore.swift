@@ -35,7 +35,7 @@ enum GoalStore {
         }
         for entry in Set(entries) where !entry.isPending && entry.kind == .transfer {
             guard let date = entry.date, date >= since else { continue }
-            total += entry.allocations.filter { $0.category.map { ids.contains($0.objectID) } ?? false }
+            total += entry.fullAllocations.filter { $0.category.map { ids.contains($0.objectID) } ?? false }
                 .reduce(Decimal(0)) { $0 + $1.amount }
         }
         return total
@@ -51,7 +51,7 @@ enum GoalStore {
         }
         return Set(entries).compactMap { entry -> (entry: LedgerEntry, amount: Decimal)? in
             guard !entry.isPending, entry.kind == .transfer, let date = entry.date, date >= since else { return nil }
-            let amount = entry.allocations.filter { $0.category.map { ids.contains($0.objectID) } ?? false }
+            let amount = entry.fullAllocations.filter { $0.category.map { ids.contains($0.objectID) } ?? false }
                 .reduce(Decimal(0)) { $0 + $1.amount }
             return amount == 0 ? nil : (entry, amount)
         }

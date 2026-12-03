@@ -273,6 +273,7 @@ struct AccountDetailView: View {
     @State private var t212Table: T212Request?
     @State private var importError: String?
     @State private var merging = false
+    @State private var otherPayment: EntryEditorView.Mode?
     @Environment(\.dismiss) private var dismiss
 
     private struct T212Request: Identifiable {
@@ -295,6 +296,7 @@ struct AccountDetailView: View {
         case .investment:
             Button("Add holding", systemImage: "plus") { addingHolding = true }
             Button("Import from Trading 212…", systemImage: "square.and.arrow.down") { importingT212 = true }
+            Button("Paid in by someone else…", systemImage: "gift") { otherPayment = .paymentByOther(account) }
             Button("Correct cash…", systemImage: "eurosign.circle") {
                 cashText = ""
                 correctingCash = true
@@ -305,6 +307,11 @@ struct AccountDetailView: View {
             Divider()
             Button("Edit account", systemImage: "pencil") { editing = .edit(account) }
         default:
+            if account.kind.hasOwnBalance {
+                Button(account.kind.isLiability ? "Payment by someone else…" : "Paid in by someone else…", systemImage: "gift") {
+                    otherPayment = .paymentByOther(account)
+                }
+            }
             Button("Edit account", systemImage: "pencil") { editing = .edit(account) }
             if account.kind != .debitCard {
                 Button("Merge with…", systemImage: "arrow.triangle.merge") { merging = true }
@@ -366,6 +373,9 @@ struct AccountDetailView: View {
                 if account.kind == .metals {
                     MetalsSection(account: account)
                 }
+                if account.kind != .metals {
+                    PaidByOthersCard(account: account)
+                }
 
                 // Investment accounts list their deposits, dividends and trades
                 // under Cash instead; metals have no transactions.
@@ -408,6 +418,7 @@ struct AccountDetailView: View {
                 .equatable()
             }
         }
+        .sheet(item: $otherPayment) { EntryEditorView(mode: $0) }
         .sheet(isPresented: $merging) {
             MergeAccountSheet(source: account) { dismiss() }
         }

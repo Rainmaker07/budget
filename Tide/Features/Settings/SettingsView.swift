@@ -33,6 +33,11 @@ struct SettingsView: View {
                     }
                     .onDelete(perform: deleteMembers)
                     Button("Add person", systemImage: "person.badge.plus", action: addMember)
+                    NavigationLink {
+                        OtherPeopleView()
+                    } label: {
+                        Label("Paid by others", systemImage: "gift.fill")
+                    }
                 }
 
                 Section {

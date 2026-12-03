@@ -132,7 +132,9 @@ enum InvestmentStore {
             guard let when = entry.date, when <= date else { continue }
             let flow = AccountStore.flow(of: entry, for: account)
             switch entry.kind {
-            case .transfer: result.putIn += flow
+            case .transfer:
+                result.putIn += flow
+                if entry.paidByOther { result.fromOthers += flow }
             case .income where entry.holding != nil: result.dividends += flow
             case .income: result.interest += flow
             case .expense: result.other += flow
@@ -168,6 +170,7 @@ enum InvestmentStore {
             let flow = AccountStore.flow(of: entry, for: account)
             guard flow != 0 else { continue }
             let (title, symbol): (String, String) = switch entry.kind {
+            case .transfer where entry.paidByOther: ("From \(entry.paidByName ?? "someone else")", "gift")
             case .transfer: flow > 0 ? ("Deposit", "arrow.down.to.line") : ("Withdrawal", "arrow.up.to.line")
             case .income where entry.holding != nil: ("Dividend", "leaf")
             case .income: ("Interest", "percent")

@@ -31,6 +31,8 @@ final class Household: TideObject {
     @NSManaged var places: NSSet?
     @NSManaged var recurringRules: NSSet?
     @NSManaged var homeCountry: String?
+    /// People outside the household who pay for things, one per line (0.5.7).
+    @NSManaged var otherPeople: String?
 
     var currency: CurrencyCode { CurrencyCode(baseCurrency ?? "EUR") }
     var home: String { (homeCountry?.isEmpty == false ? homeCountry : nil) ?? "DE" }
@@ -338,6 +340,10 @@ final class LedgerEntry: TideObject {
     }
     /// How much counts in budgets and reports (nil = all of it).
     @NSManaged var countedAmount: NSDecimalNumber?
+    /// Paid by someone outside the household (0.5.7): it changes the balance
+    /// of the account it went to, but isn't your spending or cash flow.
+    @NSManaged var paidByOther: Bool
+    @NSManaged var otherPayer: String?
     /// "open" or "settled" for expenses you'll get back (e.g. paid for work).
     @NSManaged var reimbursementRaw: String?
     /// The refund that settled this expense, and the expenses a refund settles.
@@ -413,6 +419,7 @@ final class LedgerEntry: TideObject {
     /// What counts in budgets, reports and the savings rate: all of it,
     /// a part, or nothing (excluded, or waiting to be reimbursed).
     var counted: Decimal {
+        if paidByOther { return 0 }
         if let part = countedAmount?.decimalValue { return min(max(part, 0), base) }
         if reimbursement != nil { return 0 }
         return base
@@ -421,7 +428,38 @@ final class LedgerEntry: TideObject {
     var countFactor: Decimal { base > 0 ? counted / base : 1 }
 
     /// Counted fully, the usual case.
-    var countsFully: Bool { countedAmount == nil && reimbursement == nil }
+    var countsFully: Bool { countedAmount == nil && reimbursement == nil && !paidByOther }
+
+    /// Who paid, when it was someone outside the household.
+    var paidByName: String? {
+        guard paidByOther else { return nil }
+        let name = otherPayer?.trimmingCharacters(in: .whitespaces) ?? ""
+        return name.isEmpty ? "Someone else" : name
+    }
+
+    /// What a payment by someone else does (shown on the transaction).
+    var paidByOtherNote: String {
+        let name = paidByName ?? "Someone else"
+        guard kind == .transfer, let target = toAccount?.balanceAccount else {
+            return "Paid by \(name). It isn't part of your spending, budgets or cash flow."
+        }
+        if target.kind.isLiability {
+            return "Paid by \(name). It lowers what's owed on \(target.displayName), but isn't part of your transfers or cash flow."
+        }
+        if target.kind == .investment {
+            return "Paid in by \(name). It counts as money put in (not as a gain), but isn't your income or cash flow."
+        }
+        return "Paid in by \(name). It raises the balance of \(target.displayName) and your net worth, but isn't your income or cash flow."
+    }
+
+    /// Category parts of the whole amount, including payments by others
+    /// (savings goals count those too).
+    var fullAllocations: [(category: BudgetCategory?, amount: Decimal)] {
+        guard paidByOther else { return allocations }
+        let lines = splitList
+        if lines.isEmpty { return [(category, base)] }
+        return lines.map { ($0.category, $0.value) }
+    }
 
     /// Whether any part of this transaction is in `category` or its subcategories.
     func touches(_ categoryIDs: Set<NSManagedObjectID>) -> Bool {

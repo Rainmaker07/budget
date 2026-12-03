@@ -292,6 +292,24 @@ enum DemoData {
             }
         }
 
+        // Someone outside the household helping out: Mum pays part of the car loan.
+        household.otherPeople = "Mum"
+        if let loanCategory = categories["Car loan"] {
+            let gift = LedgerEntry(context: context)
+            gift.household = household
+            gift.kind = .transfer
+            gift.date = min(now, month.firstDay().addingTimeInterval(8 * 86_400))
+            gift.payee = "Car loan"
+            gift.note = "Birthday help"
+            gift.category = loanCategory
+            gift.toAccount = carLoan
+            gift.baseAmount = Decimal(200).number
+            gift.originalAmount = Decimal(200).number
+            gift.originalCurrency = "EUR"
+            OtherPayerStore.mark(gift, paidBy: "Mum")
+            AccountStore.splitDebtPayment(gift)
+        }
+
         // Five earlier months so reports have history: the usual salaries and
         // bills, groceries and eating out that vary a little, and two trips.
         func addEntry(_ row: Row, on date: Date, country: String? = nil) {

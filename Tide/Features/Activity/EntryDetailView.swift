@@ -23,6 +23,7 @@ struct EntryDetailView: View {
     @State private var tripName: String?
     @State private var assigningTrip = false
     @State private var showsReceipt = false
+    @State private var addingOtherPayer = false
 
     var body: some View {
         let currency = model.currency
@@ -54,6 +55,10 @@ struct EntryDetailView: View {
         }
         .sheet(item: $editorMode) { mode in
             EntryEditorView(mode: mode)
+        }
+        .addOtherPayer(isPresented: $addingOtherPayer, household: model.household) { name in
+            OtherPayerStore.mark(entry, paidBy: name)
+            try? context.save()
         }
         .sheet(isPresented: $editingExchange) {
             ExchangeEditorView(entry: entry)
@@ -209,6 +214,9 @@ struct EntryDetailView: View {
                 }
 
                 divider
+                if let name = entry.paidByName {
+                    row(entry.kind == .transfer ? "From" : "Account", value: "\(name)'s money", icon: "gift")
+                } else {
                 PopoverPicker(options: model.household.accountList.map { account in
                     PickerOption(id: account.objectID.uriRepresentation().absoluteString, title: account.shortLabel,
                                  subtitle: "\(account.kind.title) · \(account.ownerLabel)", systemImage: account.symbol,
@@ -230,6 +238,7 @@ struct EntryDetailView: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                }
 
                 if entry.kind == .transfer, let to = entry.toAccount {
                     divider
@@ -245,10 +254,16 @@ struct EntryDetailView: View {
                 divider
                 PopoverPicker(options: payerOptions) {
                     HStack(spacing: 12) {
-                        MemberAvatar(member: entry.payer, size: 28)
+                        if entry.paidByOther {
+                            Image(systemName: "gift.fill")
+                                .foregroundStyle(TidePalette.accent(for: .calm))
+                                .frame(width: 28)
+                        } else {
+                            MemberAvatar(member: entry.payer, size: 28)
+                        }
                         Text(entry.kind == .income ? "Received by" : "Paid by").foregroundStyle(TidePalette.secondaryText)
                         Spacer()
-                        Text(entry.payer?.displayName ?? (entry.kind == .transfer ? "No one" : "Choose"))
+                        Text(entry.paidByName ?? entry.payer?.displayName ?? (entry.kind == .transfer ? "No one" : "Choose"))
                         changeIndicator
                     }
                     .padding(12)
@@ -289,7 +304,14 @@ struct EntryDetailView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                if entry.kind != .transfer {
+                if entry.paidByOther {
+                    divider
+                    Text(entry.paidByOtherNote)
+                        .font(.caption)
+                        .foregroundStyle(TidePalette.secondaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                } else if entry.kind != .transfer {
                     divider
                     Button { editingCounting = true } label: {
                         HStack(spacing: 12) {
@@ -581,17 +603,24 @@ struct EntryDetailView: View {
         var options = model.household.memberList.map { member in
             PickerOption(id: member.objectID.uriRepresentation().absoluteString, title: member.displayName,
                          systemImage: "person.crop.circle.fill", color: member.color,
-                         isSelected: entry.payer == member) {
+                         isSelected: !entry.paidByOther && entry.payer == member) {
+                OtherPayerStore.mark(entry, paidBy: nil)
                 entry.payer = member
                 try? context.save()
             }
         }
         if entry.kind == .transfer {
             options.append(PickerOption(id: "none", title: "No one (from the account)", systemImage: "building.columns",
-                                        isSelected: entry.payer == nil) {
+                                        isSelected: !entry.paidByOther && entry.payer == nil) {
+                OtherPayerStore.mark(entry, paidBy: nil)
                 entry.payer = nil
                 try? context.save()
             })
+        }
+        options += OtherPayerOptions.options(household: model.household, selected: entry.paidByOther ? entry.otherPayer : nil,
+                                             onAdd: { addingOtherPayer = true }) { name in
+            OtherPayerStore.mark(entry, paidBy: name)
+            try? context.save()
         }
         return options
     }

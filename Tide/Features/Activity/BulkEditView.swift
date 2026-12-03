@@ -223,7 +223,10 @@ enum BulkEdit {
                 entry.category = category
             }
             if let account, entry.toAccount != account { entry.account = account }
-            if let payer { entry.payer = payer }
+            if let payer {
+                OtherPayerStore.mark(entry, paidBy: nil)
+                entry.payer = payer
+            }
             if let country { entry.countryCode = country }
         }
     }

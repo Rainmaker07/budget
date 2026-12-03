@@ -16,6 +16,7 @@ struct ActivityView: View {
         case kind(EntryKind)
         case member(NSManagedObjectID)
         case reimbursements
+        case paidByOthers
     }
 
     @Environment(AppModel.self) private var model
@@ -268,6 +269,9 @@ struct ActivityView: View {
                     chip("Income", isOn: filter == .kind(.income)) { filter = .kind(.income) }
                     chip("Transfers", isOn: filter == .kind(.transfer)) { filter = .kind(.transfer) }
                     chip("Reimbursements", isOn: filter == .reimbursements) { filter = .reimbursements }
+                    if !OtherPayerStore.names(model.household).isEmpty || filter == .paidByOthers {
+                        chip("Paid by others", isOn: filter == .paidByOthers) { filter = .paidByOthers }
+                    }
                     if model.household.memberList.count > 1 {
                         ForEach(model.household.memberList, id: \.objectID) { member in
                             chip(member.displayName, isOn: filter == .member(member.objectID), member: member) {
@@ -316,14 +320,18 @@ struct ActivityView: View {
     }
 
     private func shownTotal(_ groups: [DayGroup]) -> some View {
-        let shown = groups.flatMap(\.entries)
+        let all = groups.flatMap(\.entries)
+        // Paid by someone else isn't your money: shown apart.
+        let shown = all.filter { !$0.paidByOther }
+        let byOthers = all.filter(\.paidByOther).reduce(Decimal(0)) { $0 + $1.base }
         let out = shown.filter { $0.kind == .expense }.reduce(Decimal(0)) { $0 + $1.base }
         let received = shown.filter { $0.kind == .income }.reduce(Decimal(0)) { $0 + $1.base }
         let moved = shown.filter { $0.kind == .transfer }.reduce(Decimal(0)) { $0 + $1.base }
-        var parts = ["\(shown.count) \(shown.count == 1 ? "transaction" : "transactions")"]
+        var parts = ["\(all.count) \(all.count == 1 ? "transaction" : "transactions")"]
         if out != 0 { parts.append("spent \(model.money(out).formatted())") }
         if received != 0 { parts.append("received \(model.money(received).formatted())") }
         if moved != 0, out == 0, received == 0 { parts.append("moved \(model.money(moved).formatted())") }
+        if byOthers != 0 { parts.append("paid by others \(model.money(byOthers).formatted())") }
         return Text(parts.joined(separator: " · "))
             .font(.caption.weight(.semibold))
             .foregroundStyle(TidePalette.secondaryText)
@@ -448,12 +456,13 @@ struct ActivityView: View {
             case .kind(let kind): if entry.kind != kind { return false }
             case .member(let id): if entry.payer?.objectID != id { return false }
             case .reimbursements: if entry.reimbursement == nil { return false }
+            case .paidByOthers: if !entry.paidByOther { return false }
             }
             if let interval, let date = entry.date, date < interval.start || date >= interval.end { return false }
             if !advanced.matches(entry) { return false }
             guard !query.isEmpty else { return true }
             let haystack = [entry.title, entry.category?.path ?? "", entry.note ?? "",
-                            entry.base.formatted(), entry.original.currency.rawValue]
+                            entry.base.formatted(), entry.original.currency.rawValue, entry.otherPayer ?? ""]
                 .map(PlaceName.key)
                 .joined(separator: " ")
             return haystack.contains(query)

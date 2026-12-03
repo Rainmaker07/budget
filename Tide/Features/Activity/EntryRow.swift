@@ -12,7 +12,14 @@ struct EntryRow: View {
         HStack(spacing: 12) {
             EntryLogo(entry: entry, size: 44)
                 .overlay(alignment: .bottomTrailing) {
-                    if let payer = entry.payer, (entry.household?.memberList.count ?? 0) > 1 {
+                    if entry.paidByOther {
+                        Image(systemName: "gift.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 18, height: 18)
+                            .background(TidePalette.accent(for: .calm), in: .circle)
+                            .offset(x: 3, y: 3)
+                    } else if let payer = entry.payer, (entry.household?.memberList.count ?? 0) > 1 {
                         MemberAvatar(member: payer, size: 18)
                             .offset(x: 3, y: 3)
                     }
@@ -70,6 +77,7 @@ struct EntryRow: View {
             parts.append(account.shortLabel)
         }
         if entry.isPending { parts.append("To confirm") }
+        if let name = entry.paidByName { parts.insert("Paid by \(name)", at: min(1, parts.count)) }
         if let counting = EntryCountingLabel.text(for: entry, currency: currency) { parts.insert(counting, at: min(1, parts.count)) }
         if entry.isAbroad { parts.insert(Country.flag(entry.country), at: 0) }
         return parts.joined(separator: " · ")
@@ -86,6 +94,7 @@ struct EntryRow: View {
     }
 
     private var amountColor: Color {
+        if entry.paidByOther { return TidePalette.secondaryText }
         switch entry.kind {
         case .income: TidePalette.income
         case .expense: .primary

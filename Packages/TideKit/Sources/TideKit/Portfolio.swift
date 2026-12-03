@@ -96,6 +96,8 @@ public struct PortfolioSummary: Hashable, Sendable {
     public var costBasis: Decimal = 0
     /// Deposits minus withdrawals (including any opening balance).
     public var putIn: Decimal = 0
+    /// The part of `putIn` paid in by someone else (a gift isn't a gain).
+    public var fromOthers: Decimal = 0
     public var dividends: Decimal = 0
     public var interest: Decimal = 0
     /// Gains locked in by selling.

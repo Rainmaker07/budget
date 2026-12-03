@@ -3,6 +3,36 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.5.7 — Paid by someone else
+
+### New
+- **Paid by someone else**: any transaction can be paid by someone outside
+  the household. Pick them under **Paid by** (transaction page) or in Quick
+  Add's who-paid chip ("Someone else"; a transfer then reads "From Mum").
+  "Add name…" adds a new person on the spot.
+- **Debt payments by others** (e.g. Mum pays the car loan) lower what's owed,
+  raise net worth and feed the payoff planner and debt goals. Interest and
+  principal are split like your own payments. They aren't part of your
+  transfers, "Saving & paying off" or Cash flow.
+- **Expenses paid by others** keep their place and category but stay out of
+  your spending, budgets, safe to spend, breakdowns and savings rate.
+- **Gifts into savings** raise the balance, net worth and savings goals, but
+  aren't income, Cash flow or savings rate.
+- **Gifts into investments** raise balance and cash and count as money put in
+  (so they aren't a gain). The portfolio shows them as "from others", apart
+  from what you put in.
+- **Settings → Paid by others**: add, rename (also on their payments) and
+  remove names; each shows what they paid and opens their payments.
+- **Account and debt pages**: "Payment by someone else…" / "Paid in by
+  someone else…" in the ⋯ menu, and a **Paid by others** card with a total
+  per person that opens their payments.
+- **Activity**: these payments are marked "Paid by …" with a gift badge, the
+  **Paid by others** filter lists them, and filtered totals show them apart.
+
+### Data
+- Database version 14 (who paid, when it was someone else, and the list of
+  names). Existing data is upgraded automatically.
+
 ## 0.5.6 — Rewards, RevPoints for each of you & tap-through reports
 
 ### New

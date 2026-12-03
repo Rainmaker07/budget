@@ -176,6 +176,12 @@ Rewards (Amazon, Apple Store Online, your own shops), shop pages, place rates
 per person, tappable reports and charts, swipe through months, merge
 accounts, Activity time frame filter, steadier ⋯ menus.
 
+### ✅ v0.5.7 — Paid by someone else
+Payments by people outside the household (a parent paying the car loan, a
+gift into savings or investments): they change the account they went to but
+aren't your spending, income or cash flow. Names in Settings, "Paid by
+others" on accounts and in Activity.
+
 ### v0.6 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your devices with end-to-end encrypted sensitive fields
 (amounts, places, notes, account names, balances), partner invite (CloudKit

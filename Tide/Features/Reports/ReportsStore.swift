@@ -459,7 +459,7 @@ enum ReportsStore {
         var saved: [MonthKey: Decimal] = [:]
         var invested: [MonthKey: Decimal] = [:]
         for entry in entries(household, context: context, in: interval, kinds: [.transfer]) {
-            guard let date = entry.date else { continue }
+            guard let date = entry.date, !entry.paidByOther else { continue }
             let target = entry.toAccount?.balanceAccount.kind
             if target == .savings { saved[MonthKey(date: date), default: 0] += entry.base }
             if target == .investment { invested[MonthKey(date: date), default: 0] += entry.base }

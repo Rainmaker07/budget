@@ -36,7 +36,15 @@ struct PortfolioSection: View {
                         stat("Cash", Money(summary.cash, currency).formatted(cents: false))
                     }
                     HStack(alignment: .top) {
-                        stat("You put in", Money(summary.putIn, currency).formatted(cents: false))
+                        VStack(alignment: .leading, spacing: 2) {
+                            stat("You put in", Money(summary.putIn - summary.fromOthers, currency).formatted(cents: false))
+                            if summary.fromOthers != 0 {
+                                Label("\(Money(summary.fromOthers, currency).formatted(cents: false)) from others", systemImage: "gift")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(TidePalette.secondaryText)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         VStack(alignment: .leading, spacing: 2) {
                             stat("Total return", Money(summary.totalReturn, currency).formatted(cents: false, signed: true),
                                  color: summary.totalReturn >= 0 ? TidePalette.income : over)

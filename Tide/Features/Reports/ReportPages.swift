@@ -767,7 +767,14 @@ struct SavingsTrendsView: View {
                         HStack {
                             Text("You put in").foregroundStyle(TidePalette.secondaryText)
                             Spacer()
-                            Text(Money(summary.putIn, account.currency).formatted(cents: false))
+                            Text(Money(summary.putIn - summary.fromOthers, account.currency).formatted(cents: false))
+                        }
+                        if summary.fromOthers != 0 {
+                            HStack {
+                                Text("From others").foregroundStyle(TidePalette.secondaryText)
+                                Spacer()
+                                Text(Money(summary.fromOthers, account.currency).formatted(cents: false))
+                            }
                         }
                         HStack {
                             Text("Growth and income").foregroundStyle(TidePalette.secondaryText)

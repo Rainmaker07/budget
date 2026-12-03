@@ -12,7 +12,8 @@ enum AccountStore {
     static func flow(of entry: LedgerEntry, for account: Account) -> Decimal {
         guard !entry.isPending else { return 0 }
         var change: Decimal = 0
-        if entry.account?.balanceAccount == account {
+        // Paid by someone else: nothing left your account, only what it paid into counts.
+        if !entry.paidByOther, entry.account?.balanceAccount == account {
             let amount = value(of: entry, in: account)
             switch entry.kind {
             case .income: change += amount
