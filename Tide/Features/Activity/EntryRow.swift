@@ -96,9 +96,9 @@ struct EntryRow: View {
     private var amountColor: Color {
         if entry.paidByOther { return TidePalette.secondaryText }
         switch entry.kind {
-        case .income: TidePalette.income
-        case .expense: .primary
-        case .transfer: entry.category?.color ?? .secondary
+        case .income: return TidePalette.income
+        case .expense: return .primary
+        case .transfer: return entry.category?.color ?? .secondary
         }
     }
 }
