@@ -156,7 +156,9 @@ struct Release056Tests {
         let redemption = model.entitiesByName["PointsRedemption"]
         #expect(redemption?.relationshipsByName["member"] != nil)
         #expect(redemption?.relationshipsByName["shop"] != nil)
-        #expect(TideModel.history.first?.entitiesByName["RewardShop"] == nil) // v12 stays as it was
+        let v12 = TideModel.history.first { $0.versionIdentifiers.contains("12") }
+        #expect(v12 != nil)
+        #expect(v12?.entitiesByName["RewardShop"] == nil) // v12 stays as it was
     }
 
     // MARK: - Merging accounts
