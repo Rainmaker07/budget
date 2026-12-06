@@ -79,6 +79,7 @@ struct EntryRow: View {
         if let account = entry.account, (entry.household?.spendingAccounts.count ?? 0) > 1 {
             parts.append(account.shortLabel)
         }
+        if !PocketStore.isPocketMove(entry), let pockets = PocketStore.label(for: entry) { parts.append(pockets) }
         if entry.isPending { parts.append("To confirm") }
         if let name = entry.paidByName { parts.insert("Paid by \(name)", at: min(1, parts.count)) }
         if let counting = EntryCountingLabel.text(for: entry, currency: currency) { parts.insert(counting, at: min(1, parts.count)) }

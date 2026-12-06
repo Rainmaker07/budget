@@ -14,6 +14,48 @@ enum RevolutImport {
         return household.accountList.first { self.key($0) == key }
     }
 
+    // MARK: Pockets (0.5.10)
+
+    static func key(_ pocket: Pocket) -> String { pocket.objectID.uriRepresentation().absoluteString }
+
+    static func pocket(forKey key: String?, in household: Household) -> Pocket? {
+        guard let key else { return nil }
+        return household.accountList.lazy.flatMap { $0.pocketList }.first { self.key($0) == key }
+    }
+
+    /// The pocket a product was imported into last time, if it is one.
+    static func savedPocket(forProduct product: String, in household: Household) -> String? {
+        guard let key = defaults.string(forKey: "revolut.pocket.\(product)"), pocket(forKey: key, in: household) != nil else { return nil }
+        return key
+    }
+
+    static func rememberPocket(product: String, pocket key: String?) {
+        if let key { defaults.set(key, forKey: "revolut.pocket.\(product)") } else { defaults.removeObject(forKey: "revolut.pocket.\(product)") }
+    }
+
+    /// `Revolut.nameKey` of every label on every pocket → pocket key.
+    static func labeledPocketNames(_ household: Household) -> [String: String] {
+        var result: [String: String] = [:]
+        for account in household.accountList {
+            for pocket in account.pocketList {
+                for name in pocket.importNameList { result[Revolut.nameKey(name)] = key(pocket) }
+            }
+        }
+        return result
+    }
+
+    /// An account that became a pocket: products that went to it go to the
+    /// pocket now (Revolut products only).
+    static func moveMemory(fromAccount accountKey: String, toPocket pocket: Pocket) {
+        guard let target = pocket.account else { return }
+        for (name, value) in defaults.dictionaryRepresentation() where name.hasPrefix("revolut.product.") {
+            let product = String(name.dropFirst("revolut.product.".count))
+            guard !product.contains(":"), value as? String == accountKey else { continue }
+            defaults.set(key(target), forKey: name)
+            defaults.set(key(pocket), forKey: "revolut.pocket.\(product)")
+        }
+    }
+
     // MARK: Remembered choices
 
     private static var defaults: UserDefaults { .standard }
@@ -49,8 +91,8 @@ enum RevolutImport {
     /// Revolut row IDs already imported.
     static func importedRowIDs(_ household: Household, context: NSManagedObjectContext) -> Set<String> {
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
-        request.predicate = NSPredicate(format: "household == %@ AND (externalID BEGINSWITH %@ OR externalID BEGINSWITH %@)",
-                                        household, "revolut|", "sparkasse|")
+        request.predicate = NSPredicate(format: "household == %@ AND (externalID BEGINSWITH %@ OR externalID BEGINSWITH %@ OR externalID BEGINSWITH %@)",
+                                        household, "revolut|", "sparkasse|", "comdirect|")
         var ids = Set<String>()
         for entry in (try? context.fetch(request)) ?? [] {
             for part in (entry.externalID ?? "").components(separatedBy: " & ") { ids.insert(part) }
@@ -63,18 +105,21 @@ enum RevolutImport {
     /// or within 3 days when one side came from Sparkasse (booking dates
     /// have no time).
     static func hasMatchingTransfer(_ item: Revolut.Item, household: Household, context: NSManagedObjectContext) -> Bool {
-        guard item.kind == .transfer, let from = account(forKey: item.account, in: household),
+        guard item.kind == .transfer, item.paidBy == nil, let from = account(forKey: item.account, in: household),
               let to = account(forKey: item.toAccount, in: household) else { return false }
         let window: TimeInterval = 3 * 86_400
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         request.predicate = NSPredicate(format: "household == %@ AND kindRaw == %@ AND account == %@ AND toAccount == %@ AND date >= %@ AND date <= %@",
                                         household, EntryKind.transfer.rawValue, from, to,
                                         item.date.addingTimeInterval(-window) as NSDate, item.date.addingTimeInterval(window) as NSDate)
-        let itemIsSparkasse = item.id.hasPrefix("sparkasse|")
+        // German banks list booking days without a time.
+        func dateOnly(_ id: String?) -> Bool { (id ?? "").hasPrefix("sparkasse|") || (id ?? "").hasPrefix("comdirect|") }
+        let itemIsDateOnly = dateOnly(item.id)
         return ((try? context.fetch(request)) ?? []).contains { entry in
-            guard entry.original.amount == item.amount, let date = entry.date else { return false }
+            guard entry.original.amount == item.amount, let date = entry.date,
+                  entry.pocket.map({ key($0) }) == item.pocket, entry.toPocket.map({ key($0) }) == item.toPocket else { return false }
             let close = abs(date.timeIntervalSince(item.date)) <= 600
-            return close || itemIsSparkasse || (entry.externalID ?? "").hasPrefix("sparkasse|")
+            return close || itemIsDateOnly || dateOnly(entry.externalID)
         }
     }
 
@@ -120,8 +165,11 @@ enum RevolutImport {
         var count = 0
         let interestCategory = household.categoryList.first { $0.displayName == "Interest & dividends" && $0.kind == .income }
         for item in items where item.kind != .skip {
-            guard let account = account(forKey: item.account, in: household) else { continue }
+            // Paid by someone else: the money went into `toAccount`, from none of yours.
+            guard let account = account(forKey: item.account ?? (item.paidBy != nil ? item.toAccount : nil), in: household) else { continue }
             let entry = LedgerEntry(context: context)
+            entry.pocket = self.pocket(forKey: item.pocket, in: household)
+            entry.toPocket = self.pocket(forKey: item.toPocket, in: household)
             entry.date = item.date
             entry.originalAmount = item.amount.number
             entry.originalCurrency = item.currency.rawValue
@@ -171,13 +219,18 @@ enum RevolutImport {
             case .transfer:
                 entry.kind = .transfer
                 entry.toAccount = self.account(forKey: item.toAccount, in: household)
-                entry.category = entry.toAccount?.category
+                // Between pockets of one account it's neither saving nor spending.
+                entry.category = entry.account == entry.toAccount ? nil : entry.toAccount?.category
                 entry.payee = item.payee
                 entry.note = item.description
                 if let to = entry.toAccount, to.kind.isLiability { AccountStore.splitDebtPayment(entry) }
+                if let person = item.paidBy {
+                    OtherPayerStore.add(person, to: household)
+                    OtherPayerStore.mark(entry, paidBy: person)
+                }
             case .expense, .income:
                 entry.kind = item.kind == .expense ? .expense : .income
-                let bank = item.id.hasPrefix("sparkasse|") ? "Sparkasse" : "Revolut"
+                let bank = bankName(for: item.id)
                 if item.isInterest {
                     entry.category = interestCategory
                     entry.payee = bank
@@ -193,7 +246,7 @@ enum RevolutImport {
                     entry.payee = entry.place?.name
                     if let code = entry.place?.countryCode { entry.countryCode = code }
                     entry.category = category(for: entry, household: household)
-                    if !item.description.isEmpty, item.id.hasPrefix("sparkasse|") { entry.note = item.description }
+                    if !item.description.isEmpty, bank != "Revolut" { entry.note = item.description }
                     if let mandate = item.mandate {
                         entry.note = [entry.note, "Mandate \(mandate)"].compactMap { $0 }.joined(separator: " · ")
                     }
@@ -208,6 +261,13 @@ enum RevolutImport {
         }
         try? context.save()
         return count
+    }
+
+    /// The bank an imported row came from, by its ID.
+    static func bankName(for id: String) -> String {
+        if id.hasPrefix("sparkasse|") { return "Sparkasse" }
+        if id.hasPrefix("comdirect|") { return "comdirect" }
+        return "Revolut"
     }
 
     private static func base(_ item: Revolut.Item, household: Household) -> Decimal {

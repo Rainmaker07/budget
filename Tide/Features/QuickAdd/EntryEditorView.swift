@@ -57,6 +57,9 @@ struct EntryEditorView: View {
     @State private var account: Account?
     @State private var accountChosenByUser = false
     @State private var toAccount: Account?
+    /// Pockets inside the account(s) (0.5.10).
+    @State private var pocket: Pocket?
+    @State private var toPocket: Pocket?
     /// Paid by someone outside the household (nil: by you).
     @State private var otherPayer: String?
     @State private var addingOtherPayer = false
@@ -236,6 +239,12 @@ struct EntryEditorView: View {
         }
         .addOtherPayer(isPresented: $addingOtherPayer, household: household) { name in
             otherPayer = name
+        }
+        .onChange(of: account) {
+            if pocket?.account != account?.balanceAccount { pocket = nil }
+        }
+        .onChange(of: toAccount) {
+            if toPocket?.account != toAccount?.balanceAccount { toPocket = nil }
         }
         .onChange(of: payer) {
             if !accountChosenByUser, let preferred = payer?.defaultAccount, !preferred.isArchived { account = preferred }
@@ -619,6 +628,7 @@ struct EntryEditorView: View {
                         .detailChip()
                     }
                     .accessibilityLabel("\(kind == .transfer ? "From" : "Account") \(account?.shortLabel ?? "none")")
+                    PocketChip(account: account, selection: $pocket, title: kind == .transfer ? "From pocket" : "Pocket")
                     }
 
                     if kind == .transfer {
@@ -639,6 +649,7 @@ struct EntryEditorView: View {
                             .detailChip()
                         }
                         .accessibilityLabel("To \(toAccount?.shortLabel ?? "none")")
+                        PocketChip(account: toAccount, selection: $toPocket, title: "To pocket")
                     }
 
                     Button {
@@ -926,6 +937,8 @@ struct EntryEditorView: View {
             placeText = source.placeName ?? ""
             note = source.note ?? ""
             toAccount = source.toAccount
+            pocket = source.pocket
+            toPocket = source.toPocket
             otherPayer = source.paidByOther ? source.paidByName : nil
             country = source.country
             countryChosenByUser = true
@@ -999,6 +1012,8 @@ struct EntryEditorView: View {
         entry.note = trimmedNote.isEmpty ? nil : trimmedNote
         if let receiptData { entry.receiptData = receiptData }
         entry.toAccount = kind == .transfer ? (toAccount ?? linkedAccount(for: category)) : nil
+        entry.pocket = otherPayer == nil && pocket?.account == account?.balanceAccount ? pocket : nil
+        entry.toPocket = kind == .transfer && toPocket?.account == entry.toAccount?.balanceAccount ? toPocket : nil
         entry.countryCode = country
         if let points {
             if points != entry.points { entry.pointsManual = true }
@@ -1111,6 +1126,33 @@ private struct CategoryChips: View {
             Button("Edit categories…", systemImage: "slider.horizontal.3", action: onManage)
         }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// Picks a pocket inside an account, when it has any (0.5.10).
+private struct PocketChip: View {
+    let account: Account?
+    @Binding var selection: Pocket?
+    var title: String
+
+    var body: some View {
+        let pockets = account?.balanceAccount.pocketList ?? []
+        if !pockets.isEmpty {
+            Menu {
+                Button("No pocket", systemImage: "tray") { selection = nil }
+                ForEach(pockets, id: \.objectID) { option in
+                    Button(option.displayName, systemImage: option.symbol) { selection = option }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: selection?.symbol ?? "tray")
+                        .foregroundStyle(selection?.color ?? .secondary)
+                    Text(selection?.displayName ?? title).lineLimit(1)
+                }
+                .detailChip()
+            }
+            .accessibilityLabel("\(title) \(selection?.displayName ?? "none")")
+        }
     }
 }
 

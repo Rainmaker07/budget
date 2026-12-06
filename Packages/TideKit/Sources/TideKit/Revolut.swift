@@ -170,6 +170,13 @@ public enum Revolut {
         public var isFee = false
         /// Direct debits: the mandate reference (tells subscriptions at one company apart).
         public var mandate: String? = nil
+        /// Pockets (0.5.10): the pocket inside `account` the money left
+        /// (or arrived in), and for transfers the one inside `toAccount`.
+        /// A transfer inside one account is a move between pockets.
+        public var pocket: String? = nil
+        public var toPocket: String? = nil
+        /// Paid by someone outside the household (a transfer into `toAccount`).
+        public var paidBy: String? = nil
 
         public var id: String { rowIDs.joined(separator: " & ") }
     }
@@ -180,9 +187,13 @@ public enum Revolut {
     ///   - accountForName: `nameKey` of a name used in descriptions → account key
     ///     (your own accounts, labeled in Tide).
     ///   - mainProduct: the product that funds pockets when a row names only itself.
+    ///   - pocketForProduct: product → pocket key, for products that are a pocket
+    ///     inside the account `accountForProduct` gives (0.5.10).
+    ///   - pocketForName: `nameKey` → pocket key, for names that are a pocket.
     public static func plan(_ rows: [Row], accountForProduct: [String: String], accountForName: [String: String],
                             mainProduct: String = "Current", homeCurrency: CurrencyCode = .eur,
-                            pairWindow: TimeInterval = 600) -> [Item] {
+                            pairWindow: TimeInterval = 600,
+                            pocketForProduct: [String: String] = [:], pocketForName: [String: String] = [:]) -> [Item] {
         var items: [Item] = []
         var used = Set<String>()
 
@@ -200,6 +211,8 @@ public enum Revolut {
                               payee: counterparty(out.description) ?? out.description,
                               account: accountForProduct[out.product], toAccount: accountForProduct[partner.product],
                               isInterest: false, note: nil))
+            items[items.count - 1].pocket = pocketForProduct[out.product]
+            items[items.count - 1].toPocket = pocketForProduct[partner.product]
             let missing = [out.product, partner.product].filter { accountForProduct[$0] == nil }
             if !missing.isEmpty {
                 items[items.count - 1].note = "Choose an account for “\(missing.joined(separator: "”, “"))”"
@@ -224,6 +237,8 @@ public enum Revolut {
             item.toAmount = partner.amount
             item.toCurrency = partner.currency
             item.fee = out.fee + partner.fee
+            item.pocket = pocketForProduct[out.product]
+            item.toPocket = item.pocket
             if accountForProduct[out.product] == nil { item.note = "Choose an account for “\(out.product)”" }
             items.append(item)
         }
@@ -231,12 +246,14 @@ public enum Revolut {
         // 2. Everything else, one row at a time.
         for row in rows where !used.contains(row.id) {
             let own = accountForProduct[row.product]
+            let ownPocket = pocketForProduct[row.product]
             let name = counterparty(row.description)
             var item = Item(rowIDs: [row.id], kind: row.amount < 0 ? .expense : .income, date: row.date,
                             amount: row.amount < 0 ? abs(row.amount) + row.fee : max(0, row.amount - row.fee),
                             currency: row.currency, description: row.description, payee: name ?? row.description,
                             account: own, toAccount: nil, isInterest: false, note: nil)
             item.isCardPayment = row.typeKey == "cardpayment"
+            item.pocket = ownPocket
             if !row.isCompleted {
                 item.kind = .skip
                 item.note = "Not completed (\(row.state.lowercased()))"
@@ -253,6 +270,7 @@ public enum Revolut {
                 }
                 item.kind = .exchange
                 item.toAccount = own
+                item.toPocket = ownPocket
                 item.fee = row.fee
                 if row.amount < 0 {
                     item.amount = abs(row.amount)
@@ -274,19 +292,26 @@ public enum Revolut {
                 item.isInterest = true
                 item.payee = "Revolut"
             } else if row.typeKey != "cardpayment", var other = name.flatMap({ accountForName[nameKey($0)] }) {
-                // A move to or from one of your own accounts.
-                if other == own, let main = accountForProduct[mainProduct], main != own {
+                // A move to or from one of your own accounts (or pockets).
+                var otherPocket = name.flatMap { pocketForName[nameKey($0)] }
+                if other == own, otherPocket == ownPocket, let main = accountForProduct[mainProduct],
+                   main != own || pocketForProduct[mainProduct] != ownPocket {
                     // A pocket naming itself: the money came from (or went to) the main account.
                     other = main
+                    otherPocket = pocketForProduct[mainProduct]
                 }
-                if other != own {
+                if other != own || otherPocket != ownPocket {
                     item.kind = .transfer
                     if row.amount < 0 {
                         item.account = own
+                        item.pocket = ownPocket
                         item.toAccount = other
+                        item.toPocket = otherPocket
                     } else {
                         item.account = other
+                        item.pocket = otherPocket
                         item.toAccount = own
+                        item.toPocket = ownPocket
                     }
                 }
             }
@@ -301,7 +326,7 @@ public enum Revolut {
         for item in items.sorted(by: { $0.date < $1.date }) {
             if item.kind == .transfer, let index = result.firstIndex(where: { existing in
                 existing.kind == .transfer && existing.account == item.account && existing.toAccount == item.toAccount
-                    && existing.amount == item.amount && abs(existing.date.timeIntervalSince(item.date)) <= pairWindow
+                    && existing.pocket == item.pocket && existing.toPocket == item.toPocket && existing.amount == item.amount && abs(existing.date.timeIntervalSince(item.date)) <= pairWindow
                     && existing.rowIDs.count == 1
             }) {
                 result[index].rowIDs += item.rowIDs

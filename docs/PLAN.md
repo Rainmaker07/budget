@@ -194,6 +194,13 @@ planned income still to come counts toward ready to assign until the month
 ends), an Income report with a summary per month, a net worth projection
 from past income and spending; the 0.5.8 income cards removed.
 
+### ✅ v0.5.10 — Pockets & comdirect import
+Pockets inside accounts (balances, moves between pockets with a warning
+below zero, tags on transactions and in bulk edit, Revolut products mapped to
+pockets, turning an account into a pocket), and comdirect CSV import (card
+dates, cash withdrawals, transfers to your own accounts, "money from people"
+you decide on each import).
+
 ### v0.6 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your devices with end-to-end encrypted sensitive fields
 (amounts, places, notes, account names, balances), partner invite (CloudKit

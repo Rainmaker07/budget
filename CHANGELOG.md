@@ -3,6 +3,44 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.5.10 — Pockets & comdirect import
+
+### New
+- **Pockets**: sub-accounts inside a current, savings or cash account to keep
+  money apart for different things. Wealth → account → **Pockets**: add a
+  pocket with a starting balance, see each balance and what's **Unassigned**,
+  open a pocket for its transactions, rename, recolor, or delete it (its
+  money goes back to Unassigned). Pockets only split the account's balance,
+  so net worth never changes.
+- **Move money** between pockets (or to and from Unassigned). It's a
+  transfer inside one account: no change to the balance, spending, budgets or
+  "Saving & paying off". Tide **warns** when a move would take a pocket below
+  zero, but lets you do it.
+- **Tag transactions** with a pocket in Quick Add and the editor (a Pocket
+  chip, and From/To pocket for transfers), on the transaction page, and for
+  many at once in Bulk Edit.
+- **Revolut imports** can map a Revolut product (or a name in a description)
+  to a **pocket of an account**, not only to an account. Moves between your
+  products then import as transfers between pockets, and "Tag" works on
+  imports you already made.
+- **Make it a pocket of…** (account ⋯ menu): turns an account (say a Revolut
+  savings pocket you set up as its own account) into a pocket of another
+  one. Transactions move over tagged, transfers between the two become moves
+  between pockets, the balance carries over and net worth stays the same.
+  Tide saves a backup first.
+- **comdirect import**: Settings → Data → Import CSV recognizes comdirect
+  "Umsätze" files (one section per account). Card payments use the card
+  date, cash withdrawals can go to your wallet account, and transfers to
+  your own accounts match by name or IBAN. Tide asks once which account each
+  section is and remembers it. Only transactions are imported, not balances.
+- **Money from people** (comdirect): for each sender that isn't one of your
+  accounts you choose, every time, whether it's income, "Paid by" someone
+  outside the household, or skipped.
+
+### Under the hood
+- Data model version 16 (the Pocket entity, a pocket on each transaction and
+  on the receiving side of transfers). Pockets are included in backups.
+
 ## 0.5.9 — Planned income, Income report & net worth ahead
 
 ### New

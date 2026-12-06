@@ -273,6 +273,7 @@ struct AccountDetailView: View {
     @State private var t212Table: T212Request?
     @State private var importError: String?
     @State private var merging = false
+    @State private var convertingToPocket = false
     @State private var otherPayment: EntryEditorView.Mode?
     @Environment(\.dismiss) private var dismiss
 
@@ -315,6 +316,9 @@ struct AccountDetailView: View {
             Button("Edit account", systemImage: "pencil") { editing = .edit(account) }
             if account.kind != .debitCard {
                 Button("Merge with…", systemImage: "arrow.triangle.merge") { merging = true }
+            }
+            if PocketStore.canHavePockets(account) {
+                Button("Make it a pocket of…", systemImage: "tray.and.arrow.down") { convertingToPocket = true }
             }
         }
     }
@@ -373,6 +377,9 @@ struct AccountDetailView: View {
                 if account.kind == .metals {
                     MetalsSection(account: account)
                 }
+                if PocketStore.canHavePockets(account) {
+                    PocketsCard(account: account)
+                }
                 if account.kind != .metals {
                     PaidByOthersCard(account: account)
                 }
@@ -421,6 +428,9 @@ struct AccountDetailView: View {
         .sheet(item: $otherPayment) { EntryEditorView(mode: $0) }
         .sheet(isPresented: $merging) {
             MergeAccountSheet(source: account) { dismiss() }
+        }
+        .sheet(isPresented: $convertingToPocket) {
+            ConvertToPocketSheet(source: account) { dismiss() }
         }
         .refreshable {
             if account.kind == .investment { await MarketData.shared.refresh(model.household, context: context, force: true) }

@@ -20,6 +20,7 @@ struct BulkEditView: View {
     @State private var transfersWithoutPayer = false
     @State private var counting: BulkEdit.CountingChange?
     @State private var account: Account?
+    @State private var pocketChange: BulkEdit.PocketChange?
     @State private var payer: Member?
     @State private var country: String?
     @State private var choosingCountry = false
@@ -61,6 +62,16 @@ struct BulkEditView: View {
                         Text("Keep").tag(Account?.none)
                         ForEach(model.household.accountList, id: \.objectID) { option in
                             Text(option.shortLabel).tag(Optional(option))
+                        }
+                    }
+                    if !pocketChoices.isEmpty {
+                        Picker("Pocket", selection: $pocketChange) {
+                            Text("Keep").tag(BulkEdit.PocketChange?.none)
+                            Text("No pocket").tag(Optional(BulkEdit.PocketChange.noPocket))
+                            ForEach(pocketChoices, id: \.objectID) { pocket in
+                                Text("\(pocket.account?.shortLabel ?? "") › \(pocket.displayName)")
+                                    .tag(Optional(BulkEdit.PocketChange.pocket(pocket)))
+                            }
                         }
                     }
                     Picker("Paid by", selection: $payer) {
@@ -122,6 +133,7 @@ struct BulkEditView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", systemImage: "checkmark") {
                         BulkEdit.apply(to: entries, type: type, category: category, account: account, payer: payer, country: country)
+                        if let pocketChange { BulkEdit.applyPocket(pocketChange, to: entries) }
                         if let counting {
                             for entry in entries where entry.kind != .transfer && entry.reimbursement != .settled {
                                 switch counting {
@@ -159,7 +171,7 @@ struct BulkEditView: View {
                         onDone()
                         dismiss()
                     }
-                    .disabled(type == nil && category == nil && account == nil && payer == nil && country == nil && pointsText.isEmpty
+                    .disabled(type == nil && category == nil && account == nil && pocketChange == nil && payer == nil && country == nil && pointsText.isEmpty
                               && counting == nil && tripChange == nil && !pointsFromRate && !transfersWithoutPayer)
                 }
             }
@@ -172,8 +184,45 @@ struct BulkEditView: View {
     }
 }
 
+extension BulkEditView {
+    /// Pockets of the accounts these transactions are on (or the chosen account).
+    fileprivate var pocketChoices: [Pocket] {
+        var accounts: [Account] = []
+        let sources = account.map { [$0] } ?? entries.flatMap { [$0.account, $0.toAccount].compactMap { $0 } }
+        for account in sources.map(\.balanceAccount) where !accounts.contains(account) { accounts.append(account) }
+        return accounts.filter(PocketStore.canHavePockets).flatMap(\.pocketList)
+    }
+}
+
 @MainActor
 enum BulkEdit {
+    /// Pocket for many transactions (0.5.10).
+    enum PocketChange: Hashable {
+        /// Out of every pocket.
+        case noPocket
+        case pocket(Pocket)
+    }
+
+    /// Tags transactions with a pocket: on the account side, or for a
+    /// transfer into that pocket's account the receiving side. Transactions
+    /// on other accounts are left alone.
+    static func applyPocket(_ change: PocketChange, to entries: [LedgerEntry]) {
+        for entry in entries {
+            switch change {
+            case .noPocket:
+                entry.pocket = nil
+                if entry.kind == .transfer { entry.toPocket = nil }
+            case .pocket(let pocket):
+                guard let target = pocket.account else { continue }
+                if !entry.paidByOther, entry.account?.balanceAccount == target {
+                    entry.pocket = pocket
+                } else if entry.kind == .transfer, entry.toAccount?.balanceAccount == target {
+                    entry.toPocket = pocket
+                }
+            }
+        }
+    }
+
     enum CountingChange: String, CaseIterable, Identifiable {
         case fully, notAtAll, reimbursed
         var id: String { rawValue }
@@ -222,7 +271,11 @@ enum BulkEdit {
             if let category, !entry.isSplit, entry.kind.categoryKinds.contains(category.kind) {
                 entry.category = category
             }
-            if let account, entry.toAccount != account { entry.account = account }
+            if let account, entry.toAccount != account {
+                entry.account = account
+                // A pocket belongs to one account.
+                if entry.pocket?.account != account.balanceAccount { entry.pocket = nil }
+            }
             if let payer {
                 OtherPayerStore.mark(entry, paidBy: nil)
                 entry.payer = payer

@@ -25,7 +25,8 @@ struct Release058Tests {
         let entry = TideModel.shared.entitiesByName["LedgerEntry"]
         #expect(entry?.attributesByName["verified"] != nil)
         #expect(entry?.attributesByName["verifiedAt"]?.isOptional == true)
-        #expect(TideModel.history.first?.entitiesByName["LedgerEntry"]?.attributesByName["verified"] == nil)
+        let v14 = TideModel.history.first { $0.versionIdentifiers == ["14"] }
+        #expect(v14?.entitiesByName["LedgerEntry"]?.attributesByName["verified"] == nil)
     }
 
     @Test func verifyingSetsAndClearsTheDate() {

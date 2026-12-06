@@ -220,6 +220,14 @@ final class Account: TideObject {
     /// Whose account it is; nil means joint.
     @NSManaged var owner: Member?
     @NSManaged var holdings: NSSet?
+    /// Sub-accounts inside this account (0.5.10).
+    @NSManaged var pockets: NSSet?
+
+    /// Active pockets in the order set by the user.
+    var pocketList: [Pocket] {
+        (pockets as? Set<Pocket> ?? []).filter { !$0.isArchived }
+            .sorted { ($0.sortOrder, $0.displayName) < ($1.sortOrder, $1.displayName) }
+    }
 
     var holdingList: [Holding] {
         (holdings as? Set<Holding> ?? []).sorted { ($0.sortOrder, $0.displayName) < ($1.sortOrder, $1.displayName) }
@@ -378,6 +386,11 @@ final class LedgerEntry: TideObject {
     /// Checked against the real transaction (the data-entry phase in Settings).
     @NSManaged var verified: Bool
     @NSManaged var verifiedAt: Date?
+    /// The pocket inside `account` this belongs to, and for transfers the
+    /// pocket inside `toAccount` the money went to (0.5.10). nil is the
+    /// part of the account that isn't in any pocket.
+    @NSManaged var pocket: Pocket?
+    @NSManaged var toPocket: Pocket?
     /// "open" or "settled" for expenses you'll get back (e.g. paid for work).
     @NSManaged var reimbursementRaw: String?
     /// The refund that settled this expense, and the expenses a refund settles.
@@ -939,5 +952,42 @@ final class Subscription: TideObject {
 
     func status(now: Date = .now) -> SubscriptionSchedule.Status {
         SubscriptionSchedule.status(isCancelled: isCancelled, endsOn: endsOn, now: now)
+    }
+}
+
+/// A sub-account inside an account, to keep money for something apart
+/// (0.5.10). Its balance is its opening balance plus what's tagged to it;
+/// the rest of the account is "Unassigned". Net worth doesn't change.
+@objc(TDPocket)
+final class Pocket: TideObject {
+    @NSManaged var name: String?
+    @NSManaged var icon: String?
+    @NSManaged var colorName: String?
+    @NSManaged var openingBalance: NSDecimalNumber?
+    @NSManaged var sortOrder: Int16
+    @NSManaged var isArchived: Bool
+    /// Names it goes by in bank exports (like an account's).
+    @NSManaged var importNames: String?
+    @NSManaged var account: Account?
+    @NSManaged var entries: NSSet?
+    @NSManaged var incomingTransfers: NSSet?
+
+    var displayName: String { name ?? "Pocket" }
+    var symbol: String { icon ?? "tray.fill" }
+    var color: Color { TidePalette.color(named: colorName) }
+    var opening: Decimal { openingBalance?.decimalValue ?? 0 }
+
+    var importNameList: [String] {
+        get {
+            (importNames ?? "").split(whereSeparator: { $0 == "," || $0 == "\n" })
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+        }
+        set {
+            var seen = Set<String>()
+            let unique = newValue.map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+            importNames = unique.isEmpty ? nil : unique.joined(separator: ", ")
+        }
     }
 }

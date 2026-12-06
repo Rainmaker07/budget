@@ -3,9 +3,10 @@ import SwiftUI
 import TideKit
 import UniformTypeIdentifiers
 
-/// Imports a Revolut statement or a Sparkasse export: choose the Tide account
-/// for each Revolut product (or Sparkasse IBAN), say which names are your own
-/// accounts, check the preview, import.
+/// Imports a Revolut statement, a Sparkasse export or a comdirect export:
+/// choose the Tide account (or pocket) for each Revolut product, Sparkasse
+/// IBAN or comdirect account, say which names are your own accounts, check
+/// the preview, import.
 /// Nothing is matched by guessing: every product and name needs your choice
 /// once (Tide remembers it).
 struct RevolutImportView: View {
@@ -18,8 +19,19 @@ struct RevolutImportView: View {
     /// Choice for a product or a name.
     enum Choice: Hashable {
         case account(String)
+        /// A pocket inside an account (0.5.10), by its key.
+        case pocket(String)
+        /// A new pocket inside the account with this key.
+        case newPocket(String)
         case create
         case notMine
+    }
+
+    /// What money from someone who isn't one of your accounts becomes (comdirect).
+    enum IncomingChoice: Hashable {
+        case income
+        case paidBy(String)
+        case skip
     }
 
     /// Override for one preview row.
@@ -31,6 +43,9 @@ struct RevolutImportView: View {
     @State private var rows: [Revolut.Row] = []
     @State private var sparkasseRows: [Sparkasse.Row] = []
     @State private var isSparkasse = false
+    @State private var comdirectRows: [Comdirect.Row] = []
+    @State private var isComdirect = false
+    @State private var incomingChoice: [String: IncomingChoice] = [:]
     @State private var parseSkipped: [Revolut.Skipped] = []
     @State private var productChoice: [String: Choice] = [:]
     @State private var nameChoice: [String: Choice] = [:]
@@ -40,17 +55,22 @@ struct RevolutImportView: View {
 
     var body: some View {
         let household = model.household
-        let products = isSparkasse ? Sparkasse.accounts(in: sparkasseRows) : Revolut.products(in: rows)
-        let names = isSparkasse ? Sparkasse.names(in: sparkasseRows) : Revolut.names(in: rows)
-        let bank = isSparkasse ? "Sparkasse" : "Revolut"
+        let products = sourceProducts
+        let names = sourceNames
+        let bank = bankTitle
+        let senders = incomingNames.filter { nameChoice[$0] == .notMine }
         let undecided = products.filter { productChoice[$0] == nil } + names.filter { nameChoice[$0] == nil }
+            + senders.filter { incomingChoice[$0] == nil }
         let items = planned()
         let imported = RevolutImport.importedRowIDs(household, context: context)
         let isDuplicate: (Revolut.Item) -> Bool = { item in
             item.rowIDs.contains(where: imported.contains) || RevolutImport.hasMatchingTransfer(item, household: household, context: context)
                 || RevolutImport.matchesManualEntry(item, household: household, context: context)
         }
-        let toImport = items.filter { $0.kind != .skip && $0.account != nil && ($0.kind != .transfer || $0.toAccount != nil) && !isDuplicate($0) }
+        let toImport = items.filter {
+            $0.kind != .skip && ($0.account != nil || ($0.paidBy != nil && $0.toAccount != nil))
+                && ($0.kind != .transfer || $0.toAccount != nil) && !isDuplicate($0)
+        }
         let duplicates = items.filter { $0.kind != .skip && isDuplicate($0) }.count
         let skipped = items.filter { $0.kind == .skip }
 
@@ -59,26 +79,41 @@ struct RevolutImportView: View {
                 Section {
                     ForEach(products, id: \.self) { product in
                         picker(isSparkasse ? masked(product) : product, choice: binding(product, in: $productChoice), allowsNotMine: false,
-                               createTitle: isSparkasse ? "New account “Sparkasse”" : "New account “Revolut \(product)”")
+                               allowsPockets: !isSparkasse && !isComdirect,
+                               createTitle: isSparkasse || isComdirect ? "New account “\(newProductTitle(product))”" : "New account “Revolut \(product)”")
                     }
                 } header: {
                     Text("\(bank) accounts in this file")
                 } footer: {
                     Text(isSparkasse
                          ? "Choose the Tide account for your Sparkasse account (by its IBAN). Tide remembers it."
-                         : "Revolut lists each of its accounts (\"products\") separately. Choose the Tide account for each one.")
+                         : isComdirect
+                         ? "Choose the Tide account for each comdirect account in the file. Tide asks once and remembers it."
+                         : "Revolut lists each of its accounts (\"products\") separately. Choose the Tide account for each one, or a pocket inside an account.")
                 }
 
                 if !names.isEmpty {
                     Section {
                         ForEach(names, id: \.self) { name in
                             picker("“\(name)”", choice: binding(name, in: $nameChoice), allowsNotMine: true,
-                                   createTitle: "New account “\(name)”")
+                                   allowsPockets: true, createTitle: "New account “\(name)”")
                         }
                     } header: {
                         Text("Names in transfers")
                     } footer: {
-                        Text("Is this one of your accounts (e.g. your name for transfers to your other bank, or a savings pocket)? Money to or from it becomes a transfer. The name is saved on the account under Names in bank exports.")
+                        Text("Is this one of your accounts (e.g. your name for transfers to your other bank, or a savings pocket)? Money to or from it becomes a transfer; between two pockets of one account it moves money between them. The name is saved on the account or pocket under Names in bank exports.")
+                    }
+                }
+
+                if !senders.isEmpty {
+                    Section {
+                        ForEach(senders, id: \.self) { name in
+                            incomingPicker(name)
+                        }
+                    } header: {
+                        Text("Money from people")
+                    } footer: {
+                        Text("What should money received from these senders be? Income counts in your budget; “Paid by” only adds to the account, like a gift. Tide asks every time.")
                     }
                 }
 
@@ -118,17 +153,63 @@ struct RevolutImportView: View {
         }
     }
 
+    // MARK: Source
+
+    private var sourceProducts: [String] {
+        if isComdirect { return Comdirect.sections(in: comdirectRows) }
+        return isSparkasse ? Sparkasse.accounts(in: sparkasseRows) : Revolut.products(in: rows)
+    }
+
+    private var sourceNames: [String] {
+        if isComdirect { return Comdirect.names(in: comdirectRows) }
+        return isSparkasse ? Sparkasse.names(in: sparkasseRows) : Revolut.names(in: rows)
+    }
+
+    private var bankTitle: String { isComdirect ? "comdirect" : isSparkasse ? "Sparkasse" : "Revolut" }
+
+    /// comdirect: senders of incoming transfers.
+    private var incomingNames: [String] {
+        guard isComdirect else { return [] }
+        let incoming = comdirectRows.filter { $0.amount > 0 && $0.isTransfer && !$0.counterparty.isEmpty }
+        let keys = Set(incoming.map { Revolut.nameKey($0.counterparty) })
+        return sourceNames.filter { keys.contains(Revolut.nameKey($0)) }
+    }
+
     // MARK: Choices
 
     private func binding(_ key: String, in dictionary: Binding<[String: Choice]>) -> Binding<Choice?> {
         Binding(get: { dictionary.wrappedValue[key] }, set: { dictionary.wrappedValue[key] = $0 })
     }
 
-    private func picker(_ title: String, choice: Binding<Choice?>, allowsNotMine: Bool, createTitle: String) -> some View {
+    private func incomingPicker(_ name: String) -> some View {
+        Picker(selection: Binding(get: { incomingChoice[name] }, set: { incomingChoice[name] = $0 })) {
+            Text("Choose…").tag(IncomingChoice?.none)
+            Text("Income").tag(Optional(IncomingChoice.income))
+            ForEach(Array(Set(OtherPayerStore.names(model.household) + [name])).sorted(), id: \.self) { person in
+                Text("Paid by \(person)").tag(Optional(IncomingChoice.paidBy(person)))
+            }
+            Text("Skip").tag(Optional(IncomingChoice.skip))
+        } label: {
+            Text("“\(name)”").lineLimit(1)
+        }
+    }
+
+    private func picker(_ title: String, choice: Binding<Choice?>, allowsNotMine: Bool, allowsPockets: Bool = false,
+                        createTitle: String) -> some View {
         Picker(selection: choice) {
             Text("Choose…").tag(Choice?.none)
             ForEach(model.household.accountList, id: \.objectID) { account in
                 Text(account.shortLabel).tag(Optional(Choice.account(RevolutImport.key(account))))
+            }
+            if allowsPockets {
+                ForEach(model.household.accountList.filter(PocketStore.canHavePockets), id: \.objectID) { account in
+                    ForEach(account.pocketList, id: \.objectID) { pocket in
+                        Text("\(account.shortLabel) › \(pocket.displayName)").tag(Optional(Choice.pocket(RevolutImport.key(pocket))))
+                    }
+                }
+                ForEach(model.household.accountList.filter(PocketStore.canHavePockets), id: \.objectID) { account in
+                    Text("New pocket in \(account.shortLabel)").tag(Optional(Choice.newPocket(RevolutImport.key(account))))
+                }
             }
             Text(createTitle).tag(Optional(Choice.create))
             if allowsNotMine {
@@ -144,8 +225,19 @@ struct RevolutImportView: View {
         loaded = true
         let household = model.household
         let labeled = RevolutImport.labeledNames(household)
-        isSparkasse = Sparkasse.isExport(request.table)
-        if isSparkasse {
+        let labeledPockets = RevolutImport.labeledPocketNames(household)
+        isComdirect = Comdirect.isExport(request.table)
+        isSparkasse = !isComdirect && Sparkasse.isExport(request.table)
+        if isComdirect {
+            let parsed = Comdirect.parse(request.table)
+            comdirectRows = parsed.rows
+            parseSkipped = parsed.skipped
+            for section in Comdirect.sections(in: comdirectRows) {
+                if let key = RevolutImport.savedAccount(forProduct: productKey(section), in: household) {
+                    productChoice[section] = .account(key)
+                }
+            }
+        } else if isSparkasse {
             let parsed = Sparkasse.parse(request.table)
             sparkasseRows = parsed.rows
             parseSkipped = parsed.skipped
@@ -159,18 +251,25 @@ struct RevolutImportView: View {
             rows = parsed.rows
             parseSkipped = parsed.skipped
             for product in Revolut.products(in: rows) {
-                if let key = RevolutImport.savedAccount(forProduct: product, in: household) {
+                if let pocket = RevolutImport.savedPocket(forProduct: product, in: household) {
+                    productChoice[product] = .pocket(pocket)
+                } else if let key = RevolutImport.savedAccount(forProduct: product, in: household) {
                     productChoice[product] = .account(key)
                 }
             }
         }
         let notMine = RevolutImport.notMine
-        for name in (isSparkasse ? Sparkasse.names(in: sparkasseRows) : Revolut.names(in: rows)) {
+        for name in sourceNames {
             let key = Revolut.nameKey(name)
-            if let account = labeled[key] {
+            if let pocket = labeledPockets[key] {
+                nameChoice[name] = .pocket(pocket)
+            } else if let account = labeled[key] {
                 nameChoice[name] = .account(account)
             } else if notMine.contains(key) {
                 nameChoice[name] = .notMine
+            } else if !isSparkasse, !isComdirect, let product = sourceProducts.first(where: { Revolut.nameKey($0) == key }) {
+                // "To Instant Access Savings" is the product of that name.
+                nameChoice[name] = productChoice[product]
             }
         }
     }
@@ -180,8 +279,13 @@ struct RevolutImportView: View {
     /// Placeholder keys for accounts that will be created on import.
     private func newKey(_ title: String) -> String { "new|\(title)" }
 
-    /// Where a product's (or IBAN's) account is remembered.
-    private func productKey(_ product: String) -> String { isSparkasse ? "sparkasse:\(product)" : product }
+    /// Placeholder for a pocket that will be created inside the account with this key.
+    private func newPocketKey(_ title: String, in account: String) -> String { "newpocket|\(title)|\(account)" }
+
+    /// Where a product's (or IBAN's, or comdirect account's) account is remembered.
+    private func productKey(_ product: String) -> String {
+        isComdirect ? "comdirect:\(product)" : isSparkasse ? "sparkasse:\(product)" : product
+    }
 
     /// "DE89 •••• 3000" for an IBAN.
     private func masked(_ iban: String) -> String {
@@ -190,30 +294,72 @@ struct RevolutImportView: View {
         return "\(clean.prefix(4)) •••• \(clean.suffix(4))"
     }
 
-    private func newProductTitle(_ product: String) -> String { isSparkasse ? "Sparkasse" : "Revolut \(product)" }
+    private func newProductTitle(_ product: String) -> String {
+        isComdirect ? "comdirect \(product)" : isSparkasse ? "Sparkasse" : "Revolut \(product)"
+    }
 
     private func planned() -> [Revolut.Item] {
+        let household = model.household
         var byProduct: [String: String] = [:]
+        var pocketByProduct: [String: String] = [:]
         for (product, choice) in productChoice {
             switch choice {
             case .account(let key): byProduct[product] = key
+            case .pocket(let key):
+                if let pocket = RevolutImport.pocket(forKey: key, in: household), let account = pocket.account {
+                    byProduct[product] = RevolutImport.key(account)
+                    pocketByProduct[product] = key
+                }
+            case .newPocket(let account):
+                byProduct[product] = account
+                pocketByProduct[product] = newPocketKey(product, in: account)
             case .create: byProduct[product] = newKey(newProductTitle(product))
             case .notMine: break
             }
         }
-        var byName = RevolutImport.labeledNames(model.household)
+        var byName = RevolutImport.labeledNames(household)
+        var pocketByName: [String: String] = [:]
+        for (key, pocket) in RevolutImport.labeledPocketNames(household) {
+            if let account = RevolutImport.pocket(forKey: pocket, in: household)?.account {
+                byName[key] = RevolutImport.key(account)
+                pocketByName[key] = pocket
+            }
+        }
         for (name, choice) in nameChoice {
             let key = Revolut.nameKey(name)
+            pocketByName[key] = nil
             switch choice {
             case .account(let account): byName[key] = account
+            case .pocket(let pocket):
+                if let account = RevolutImport.pocket(forKey: pocket, in: household)?.account {
+                    byName[key] = RevolutImport.key(account)
+                    pocketByName[key] = pocket
+                }
+            case .newPocket(let account):
+                byName[key] = account
+                pocketByName[key] = newPocketKey(name, in: account)
             case .create: byName[key] = newKey(name)
             case .notMine: byName[key] = nil
             }
         }
         let main = Revolut.products(in: rows).first { $0.lowercased() == "current" } ?? "Current"
-        let base = isSparkasse
-            ? Sparkasse.plan(sparkasseRows, accountForIBAN: byProduct, accountForName: byName)
-            : Revolut.plan(rows, accountForProduct: byProduct, accountForName: byName, mainProduct: main)
+        let base: [Revolut.Item]
+        if isComdirect {
+            var incoming: [String: Comdirect.Incoming] = [:]
+            for (name, choice) in incomingChoice {
+                switch choice {
+                case .income: incoming[Revolut.nameKey(name)] = .income
+                case .paidBy(let person): incoming[Revolut.nameKey(name)] = .paidBy(person)
+                case .skip: incoming[Revolut.nameKey(name)] = .skip
+                }
+            }
+            base = Comdirect.plan(comdirectRows, accountForSection: byProduct, accountForName: byName, incoming: incoming)
+        } else if isSparkasse {
+            base = Sparkasse.plan(sparkasseRows, accountForIBAN: byProduct, accountForName: byName)
+        } else {
+            base = Revolut.plan(rows, accountForProduct: byProduct, accountForName: byName, mainProduct: main,
+                                pocketForProduct: pocketByProduct, pocketForName: pocketByName)
+        }
         return base.map { item in
             var item = item
             switch overrides[item.id] {
@@ -250,6 +396,17 @@ struct RevolutImportView: View {
         guard let key else { return "?" }
         if key.hasPrefix("new|") { return String(key.dropFirst(4)) }
         return RevolutImport.account(forKey: key, in: model.household)?.shortLabel ?? "?"
+    }
+
+    private func pocketName(_ key: String) -> String {
+        if key.hasPrefix("newpocket|") { return key.components(separatedBy: "|").dropFirst().first ?? "pocket" }
+        return RevolutImport.pocket(forKey: key, in: model.household)?.displayName ?? "pocket"
+    }
+
+    /// "Revolut Current › Holiday".
+    private func place(_ account: String?, _ pocket: String?) -> String {
+        guard let pocket else { return name(of: account) }
+        return "\(name(of: account)) › \(pocketName(pocket))"
     }
 
     private func row(_ item: Revolut.Item, duplicate: Bool) -> some View {
@@ -314,13 +471,15 @@ struct RevolutImportView: View {
         if duplicate { return "\(date) · already in Tide" }
         switch item.kind {
         case .skip: return "\(date) · skipped: \(item.note ?? "")"
-        case .transfer: return "\(date) · \(name(of: item.account)) → \(name(of: item.toAccount))"
+        case .transfer:
+            if let person = item.paidBy { return "\(date) · From \(person) → \(name(of: item.toAccount))" }
+            return "\(date) · \(place(item.account, item.pocket)) → \(place(item.toAccount, item.toPocket))"
         case .exchange:
             let from = item.amount > 0 ? Money(item.amount, item.currency).formatted() : item.currency.rawValue
             let to = item.toAmount > 0 ? Money(item.toAmount, item.toCurrency ?? item.currency).formatted() : (item.toCurrency?.rawValue ?? "?")
             return "\(date) · Exchange \(from) → \(to)" + (item.note.map { " · " + $0 } ?? "")
         case .expense, .income:
-            return "\(date) · \(item.kind == .expense ? "Expense" : "Income") · \(item.note ?? name(of: item.account))"
+            return "\(date) · \(item.kind == .expense ? "Expense" : "Income") · \(item.note ?? place(item.account, item.pocket))"
         }
     }
 
@@ -337,7 +496,7 @@ struct RevolutImportView: View {
             account.name = String(key.dropFirst(4))
             account.kind = kind
             account.icon = kind.defaultIcon
-            account.institution = isSparkasse ? "Sparkasse" : "Revolut"
+            account.institution = bankTitle
             account.currencyCode = household.currency.rawValue
             account.household = household
             account.sortOrder = Int16(household.accountList.count)
@@ -350,37 +509,88 @@ struct RevolutImportView: View {
         func kindFor(product: String) -> AccountKind {
             if isSparkasse { return .current }
             let lower = product.lowercased()
-            return lower.contains("saving") || lower.contains("deposit") || lower.contains("pocket") ? .savings : .current
+            return ["saving", "deposit", "pocket", "tagesgeld", "festgeld"].contains { lower.contains($0) } ? .savings : .current
+        }
+
+        // Pockets chosen as "new": created inside their account.
+        var createdPockets: [String: String] = [:]
+        func ensurePocket(_ key: String?) -> String? {
+            guard let key, key.hasPrefix("newpocket|") else { return key }
+            if let existing = createdPockets[key] { return existing }
+            let parts = key.components(separatedBy: "|")
+            guard parts.count >= 3, let account = RevolutImport.account(forKey: parts.dropFirst(2).joined(separator: "|"), in: household)
+            else { return nil }
+            let pocket = PocketStore.create(name: parts[1], in: account, context: context)
+            let real = RevolutImport.key(pocket)
+            createdPockets[key] = real
+            return real
         }
 
         // Products.
         for (product, choice) in productChoice {
             switch choice {
-            case .account(let key): RevolutImport.remember(product: productKey(product), account: key)
+            case .account(let key):
+                RevolutImport.remember(product: productKey(product), account: key)
+                RevolutImport.rememberPocket(product: product, pocket: nil)
+            case .pocket(let key):
+                if let pocket = RevolutImport.pocket(forKey: key, in: household), let account = pocket.account {
+                    RevolutImport.remember(product: productKey(product), account: RevolutImport.key(account))
+                    RevolutImport.rememberPocket(product: product, pocket: key)
+                }
+            case .newPocket(let account):
+                if let key = ensurePocket(newPocketKey(product, in: account)),
+                   let pocket = RevolutImport.pocket(forKey: key, in: household), let owner = pocket.account {
+                    RevolutImport.remember(product: productKey(product), account: RevolutImport.key(owner))
+                    RevolutImport.rememberPocket(product: product, pocket: key)
+                }
             case .create:
                 if let key = ensure(newKey(newProductTitle(product)), kind: kindFor(product: product)) {
                     RevolutImport.remember(product: productKey(product), account: key)
+                    RevolutImport.rememberPocket(product: product, pocket: nil)
                 }
             case .notMine: break
             }
         }
-        // Names: save them on the accounts so the next import knows them.
+        // Names: save them on the accounts or pockets so the next import knows them.
+        func forget(_ name: String) {
+            for account in household.accountList {
+                for pocket in account.pocketList {
+                    pocket.importNameList = pocket.importNameList.filter { Revolut.nameKey($0) != Revolut.nameKey(name) }
+                }
+            }
+        }
         var notMine = RevolutImport.notMine
         for (name, choice) in nameChoice {
             let key = Revolut.nameKey(name)
             switch choice {
             case .account(let accountKey):
+                forget(name)
                 if let account = RevolutImport.account(forKey: accountKey, in: household) {
                     account.importNameList = account.importNameList + [name]
                 }
                 notMine.remove(key)
+            case .pocket(let pocketKey):
+                if let pocket = RevolutImport.pocket(forKey: pocketKey, in: household) {
+                    forget(name)
+                    pocket.importNameList = pocket.importNameList + [name]
+                }
+                notMine.remove(key)
+            case .newPocket(let account):
+                if let pocketKey = ensurePocket(newPocketKey(name, in: account)),
+                   let pocket = RevolutImport.pocket(forKey: pocketKey, in: household) {
+                    forget(name)
+                    pocket.importNameList = pocket.importNameList + [name]
+                }
+                notMine.remove(key)
             case .create:
+                forget(name)
                 if let accountKey = ensure(newKey(name), kind: .current),
                    let account = RevolutImport.account(forKey: accountKey, in: household) {
                     account.importNameList = account.importNameList + [name]
                 }
                 notMine.remove(key)
             case .notMine:
+                forget(name)
                 notMine.insert(key)
             }
         }
@@ -390,6 +600,8 @@ struct RevolutImportView: View {
             var item = item
             item.account = ensure(item.account, kind: .current)
             item.toAccount = ensure(item.toAccount, kind: .current)
+            item.pocket = ensurePocket(item.pocket)
+            item.toPocket = ensurePocket(item.toPocket)
             return item
         }
         let count = RevolutImport.importItems(resolved, household: household, context: context)
@@ -420,7 +632,7 @@ struct BankCSVImporter: ViewModifier {
                         return
                     }
                     let request = CSVImportRequest(name: url.lastPathComponent, table: table)
-                    if Revolut.isExport(table) || Sparkasse.isExport(table) { revolut = request } else { generic = request }
+                    if Revolut.isExport(table) || Sparkasse.isExport(table) || Comdirect.isExport(table) { revolut = request } else { generic = request }
                 } catch {
                     self.error = error.localizedDescription
                 }

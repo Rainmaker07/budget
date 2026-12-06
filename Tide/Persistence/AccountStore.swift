@@ -32,7 +32,7 @@ enum AccountStore {
     }
 
     /// The transaction's amount in the account's currency.
-    private static func value(of entry: LedgerEntry, in account: Account) -> Decimal {
+    static func value(of entry: LedgerEntry, in account: Account) -> Decimal {
         if entry.original.currency == account.currency { return entry.original.amount }
         if account.currency == (entry.household?.currency ?? .eur) { return entry.base }
         let rate = ExchangeRateService.shared.rates?.rate(from: entry.household?.currency ?? .eur, to: account.currency,

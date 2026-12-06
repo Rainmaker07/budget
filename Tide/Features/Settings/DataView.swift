@@ -79,7 +79,7 @@ struct DataView: View {
             } header: {
                 Text("Import")
             } footer: {
-                Text("Works with Tide's own CSV, Revolut and Sparkasse exports (recognized automatically) and exports from any bank. Duplicates are skipped, so importing twice is safe.")
+                Text("Works with Tide's own CSV, Revolut, Sparkasse and comdirect exports (recognized automatically) and exports from any bank. Duplicates are skipped, so importing twice is safe.")
             }
 
             Section {
@@ -124,7 +124,7 @@ struct DataView: View {
                     return
                 }
                 let request = CSVImportRequest(name: url.lastPathComponent, table: table)
-                if Revolut.isExport(table) || Sparkasse.isExport(table) { revolutTable = request } else { csvTable = request }
+                if Revolut.isExport(table) || Sparkasse.isExport(table) || Comdirect.isExport(table) { revolutTable = request } else { csvTable = request }
             } catch {
                 self.error = error.localizedDescription
             }

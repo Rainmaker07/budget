@@ -33,6 +33,7 @@ struct EntryDetailView: View {
                 header(currency: currency)
                 detailsCard
                 if verifyEnabled { verifyCard }
+                PocketAssignCard(entry: entry)
                 if entry.isPending {
                     pendingCard
                 }
@@ -50,8 +51,11 @@ struct EntryDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Edit") {
-                    if entry.isExchange { editingExchange = true } else { editorMode = .edit(entry) }
+                // A move between pockets has no category to edit; change its pockets below.
+                if !PocketStore.isPocketMove(entry) {
+                    Button("Edit") {
+                        if entry.isExchange { editingExchange = true } else { editorMode = .edit(entry) }
+                    }
                 }
             }
         }

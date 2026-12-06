@@ -36,8 +36,10 @@ import CoreData
 /// - v14 (0.5.7): payments made by someone else (who paid), and the list of
 ///   people outside the household who pay for things
 /// - v15 (0.5.8): transactions checked against the real one (verified, and when)
+/// - v16 (0.5.10): pockets (sub-accounts inside an account) and the pocket
+///   a transaction, or each side of a transfer, belongs to
 enum TideModel {
-    static let currentVersion = 15
+    static let currentVersion = 16
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -413,6 +415,23 @@ enum TideModel {
                 AttributeSpec.bool("verified"),
                 AttributeSpec.date("verifiedAt"),
             ].map(makeAttribute)
+        }
+
+        if version >= 16 {
+            let pocket = entity("Pocket", Pocket.self)
+            pocket.attributes(common + [
+                .string("name", default: ""),
+                .string("icon", default: "tray.fill"),
+                .string("colorName", default: "teal"),
+                .decimal("openingBalance"),
+                .int16("sortOrder"),
+                .bool("isArchived"),
+                .string("importNames"),
+            ])
+            relate(account, "pockets", .toMany, .cascadeDeleteRule, pocket, "account", .toOne, .nullifyDeleteRule)
+            relate(pocket, "entries", .toMany, .nullifyDeleteRule, entry, "pocket", .toOne, .nullifyDeleteRule)
+            relate(pocket, "incomingTransfers", .toMany, .nullifyDeleteRule, entry, "toPocket", .toOne, .nullifyDeleteRule)
+            entities.append(pocket)
         }
 
         let model = NSManagedObjectModel()
