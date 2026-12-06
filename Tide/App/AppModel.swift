@@ -208,4 +208,6 @@ final class AppModel {
 enum ActivityRequest: Equatable {
     case month(MonthKey)
     case reimbursements
+    /// Income received in a month.
+    case monthIncome(MonthKey)
 }

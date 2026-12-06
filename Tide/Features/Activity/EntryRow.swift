@@ -7,6 +7,7 @@ struct EntryRow: View {
     @ObservedObject var entry: LedgerEntry
     /// Show the date instead of the time (for lists not grouped by day).
     var showsDate = false
+    @AppStorage("settings.verify.enabled") private var verifyEnabled = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -36,6 +37,8 @@ struct EntryRow: View {
             }
 
             Spacer(minLength: 8)
+
+            if verifyEnabled { VerifyButton(entry: entry) }
 
             VStack(alignment: .trailing, spacing: 3) {
                 Text(amountText)
@@ -100,5 +103,27 @@ struct EntryRow: View {
         case .expense: return .primary
         case .transfer: return entry.category?.color ?? .secondary
         }
+    }
+}
+
+/// Checkmark for the data-entry phase: tap to mark a transaction as checked
+/// against the real one.
+struct VerifyButton: View {
+    @ObservedObject var entry: LedgerEntry
+
+    var body: some View {
+        Button {
+            withAnimation(.snappy) { entry.setVerified(!entry.verified) }
+            try? entry.managedObjectContext?.save()
+        } label: {
+            Image(systemName: entry.verified ? "checkmark.circle.fill" : "circle")
+                .font(.title3)
+                .foregroundStyle(entry.verified ? TidePalette.income : TidePalette.secondaryText)
+                .frame(width: 32, height: 32)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(entry.verified ? "Verified" : "Not verified")
+        .accessibilityHint("Double tap to change")
     }
 }

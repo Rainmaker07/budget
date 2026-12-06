@@ -50,6 +50,8 @@ struct ReportsView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    MonthIncomeCard(month: month)
+
                     card(.calendar, title: "Calendar", symbol: "calendar",
                          detail: "Spent \(model.money(daily.reduce(0, +)).formatted(cents: false)) this month") {
                         MiniHeatMap(month: month, values: daily)

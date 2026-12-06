@@ -17,10 +17,12 @@ struct ActivityView: View {
         case member(NSManagedObjectID)
         case reimbursements
         case paidByOthers
+        case unverified
     }
 
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
+    @AppStorage("settings.verify.enabled") private var verifyEnabled = false
 
     @FetchRequest(fetchRequest: ActivityView.entriesRequest)
     private var entries: FetchedResults<LedgerEntry>
@@ -184,6 +186,15 @@ struct ActivityView: View {
                 }
             }
             Spacer()
+            if verifyEnabled {
+                let allVerified = !chosen.isEmpty && chosen.allSatisfy(\.verified)
+                Button(allVerified ? "Unverify" : "Verify", systemImage: "checkmark.circle") {
+                    for entry in chosen { entry.setVerified(!allVerified) }
+                    try? context.save()
+                }
+                .buttonStyle(.glass)
+                .disabled(chosen.isEmpty)
+            }
             Button("Edit", systemImage: "pencil") { bulkEditing = true }
                 .buttonStyle(.glass)
                 .disabled(chosen.isEmpty)
@@ -271,6 +282,9 @@ struct ActivityView: View {
                     chip("Reimbursements", isOn: filter == .reimbursements) { filter = .reimbursements }
                     if !OtherPayerStore.names(model.household).isEmpty || filter == .paidByOthers {
                         chip("Paid by others", isOn: filter == .paidByOthers) { filter = .paidByOthers }
+                    }
+                    if verifyEnabled {
+                        chip("Unverified", isOn: filter == .unverified) { filter = .unverified }
                     }
                     if model.household.memberList.count > 1 {
                         ForEach(model.household.memberList, id: \.objectID) { member in
@@ -444,6 +458,9 @@ struct ActivityView: View {
         case .reimbursements:
             timeFrame = .any
             filter = .reimbursements
+        case .monthIncome(let month):
+            timeFrame = .month(month)
+            filter = .kind(.income)
         }
     }
 
@@ -457,6 +474,7 @@ struct ActivityView: View {
             case .member(let id): if entry.payer?.objectID != id { return false }
             case .reimbursements: if entry.reimbursement == nil { return false }
             case .paidByOthers: if !entry.paidByOther { return false }
+            case .unverified: if entry.verified { return false }
             }
             if let interval, let date = entry.date, date < interval.start || date >= interval.end { return false }
             if !advanced.matches(entry) { return false }

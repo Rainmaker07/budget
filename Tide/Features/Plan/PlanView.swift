@@ -32,6 +32,7 @@ struct PlanView: View {
                             .contentShape(.rect(cornerRadius: 28))
                     }
                     .buttonStyle(.plain)
+                    MonthIncomeCard(month: month)
                     if snapshot.summary.mode == .limits, snapshot.summary.upcomingBills > 0 {
                         Button { showsBills = true } label: {
                             Label("\(model.money(snapshot.summary.upcomingBills).formatted(cents: false)) in bills still to come this month",

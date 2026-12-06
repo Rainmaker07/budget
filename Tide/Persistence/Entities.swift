@@ -290,6 +290,37 @@ final class Account: TideObject {
 
 @objc(TDLedgerEntry)
 final class LedgerEntry: TideObject {
+    /// Changing any of these on a verified transaction clears the check: the
+    /// data no longer matches what was verified. Notes, categories and the
+    /// like keep it.
+    private static let verifiedKeys: Set<String> = [
+        "originalAmount", "originalCurrency", "baseAmount", "account", "toAccount", "date", "payee", "place",
+    ]
+
+    override func willSave() {
+        if !isInserted, !isDeleted, primitiveValue(forKey: "verified") as? Bool == true {
+            let changes = changedValues()
+            let keys = changes.keys.filter { Self.verifiedKeys.contains($0) }
+            let before = committedValues(forKeys: keys)
+            // Saving the same value again isn't a change.
+            let differs = keys.contains { key in
+                let old = before[key] as? NSObject, new = changes[key] as? NSObject
+                return old == nil ? new != nil : !(old!.isEqual(new))
+            }
+            if changes["verified"] == nil, differs {
+                setPrimitiveValue(false, forKey: "verified")
+                setPrimitiveValue(nil, forKey: "verifiedAt")
+            }
+        }
+        super.willSave()
+    }
+
+    func setVerified(_ on: Bool, at date: Date = .now) {
+        guard verified != on else { return }
+        verified = on
+        verifiedAt = on ? date : nil
+    }
+
     @NSManaged var kindRaw: String?
     @NSManaged var date: Date?
     @NSManaged var payee: String?
@@ -344,6 +375,9 @@ final class LedgerEntry: TideObject {
     /// of the account it went to, but isn't your spending or cash flow.
     @NSManaged var paidByOther: Bool
     @NSManaged var otherPayer: String?
+    /// Checked against the real transaction (the data-entry phase in Settings).
+    @NSManaged var verified: Bool
+    @NSManaged var verifiedAt: Date?
     /// "open" or "settled" for expenses you'll get back (e.g. paid for work).
     @NSManaged var reimbursementRaw: String?
     /// The refund that settled this expense, and the expenses a refund settles.

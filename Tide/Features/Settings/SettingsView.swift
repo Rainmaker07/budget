@@ -11,6 +11,7 @@ struct SettingsView: View {
     @FetchRequest(sortDescriptors: [SortDescriptor(\Member.sortOrder)])
     private var members: FetchedResults<Member>
     @AppStorage("settings.centsFirst") private var centsFirst = false
+    @AppStorage("settings.verify.enabled") private var verifyEnabled = false
     @AppStorage("settings.rememberDateMinutes") private var rememberMinutes = 5
     @State private var pickingCountry = false
     @AppStorage("settings.points.suggest") private var suggestsPoints = false
@@ -77,6 +78,14 @@ struct SettingsView: View {
                                 .foregroundStyle(TidePalette.secondaryText)
                         }
                     }
+                    Toggle(isOn: $verifyEnabled) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Data entry phase")
+                            Text("Adds a checkmark to every transaction to mark it as checked against the real one.")
+                                .font(.caption)
+                                .foregroundStyle(TidePalette.secondaryText)
+                        }
+                    }
                     Picker("Remember last date", selection: $rememberMinutes) {
                         Text("Off").tag(0)
                         Text("5 minutes").tag(5)
@@ -92,7 +101,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Entering transactions")
                 } footer: {
-                    Text("After you add a transaction for an earlier day, the next one starts on that day for a while, so entering old receipts is quick.")
+                    Text("After you add a transaction for an earlier day, the next one starts on that day for a while, so entering old receipts is quick. Changing the amount, date, account or place of a verified transaction clears its checkmark.")
                 }
 
                 Section {

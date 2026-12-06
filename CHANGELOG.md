@@ -3,6 +3,24 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.5.8 — Income by month & verified transactions
+
+### New
+- **Income by month** on Home, Plan, Wealth and Reports: income received,
+  what's still expected from recurring income, the change from last month and
+  the last six months as bars. Tap it to see that month's income in Activity.
+- **Data entry phase** (Settings → Entering transactions): adds a checkmark
+  to every transaction to mark it as checked against the real one. Tap it in
+  the list or switch it on the transaction page (with the time you checked).
+  Changing the amount, date, account or place of a verified transaction
+  clears the checkmark; notes and categories keep it.
+- **Activity**: an **Unverified** filter and a **Verify** button for many
+  selected transactions at once.
+
+### Under the hood
+- Data model version 15 (verified, verified at); existing data upgrades
+  automatically and everything starts unverified, imports included.
+
 ## 0.5.7 — Paid by someone else
 
 ### New

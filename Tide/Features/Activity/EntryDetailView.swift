@@ -24,6 +24,7 @@ struct EntryDetailView: View {
     @State private var assigningTrip = false
     @State private var showsReceipt = false
     @State private var addingOtherPayer = false
+    @AppStorage("settings.verify.enabled") private var verifyEnabled = false
 
     var body: some View {
         let currency = model.currency
@@ -31,6 +32,7 @@ struct EntryDetailView: View {
             VStack(spacing: 20) {
                 header(currency: currency)
                 detailsCard
+                if verifyEnabled { verifyCard }
                 if entry.isPending {
                     pendingCard
                 }
@@ -176,6 +178,35 @@ struct EntryDetailView: View {
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var verifyCard: some View {
+        GlassCard(padding: 4) {
+            HStack(spacing: 12) {
+                Image(systemName: entry.verified ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(entry.verified ? TidePalette.income : TidePalette.secondaryText)
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Verified")
+                    if let when = entry.verifiedAt, entry.verified {
+                        Text(when.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption)
+                            .foregroundStyle(TidePalette.secondaryText)
+                    } else {
+                        Text("Matches the real transaction")
+                            .font(.caption)
+                            .foregroundStyle(TidePalette.secondaryText)
+                    }
+                }
+                Spacer()
+                Toggle("Verified", isOn: Binding(get: { entry.verified }, set: { on in
+                    entry.setVerified(on)
+                    try? context.save()
+                }))
+                .labelsHidden()
+            }
+            .padding(12)
+        }
     }
 
     private var detailsCard: some View {

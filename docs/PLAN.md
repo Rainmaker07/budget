@@ -182,6 +182,12 @@ gift into savings or investments): they change the account they went to but
 aren't your spending, income or cash flow. Names in Settings, "Paid by
 others" on accounts and in Activity.
 
+### ✅ v0.5.8 — Income by month & verified transactions
+Income cards (received, expected, last six months) on Home, Plan, Wealth and
+Reports; a data entry phase setting that adds a verified checkmark to every
+transaction (cleared when amount, date, account or place change), with an
+Unverified filter and bulk Verify.
+
 ### v0.6 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your devices with end-to-end encrypted sensitive fields
 (amounts, places, notes, account names, balances), partner invite (CloudKit
