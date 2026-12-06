@@ -165,7 +165,7 @@ struct ProjectionData {
     @MainActor
     static func load(_ household: Household, context: NSManagedObjectContext, years: Int) -> ProjectionData {
         let current = AccountStore.netWorth(household).total
-        let history = AccountStore.netWorthHistory(household, months: 12).map { ($0.month, $0.worth.total) }
+        let history = AccountStore.netWorthHistory(household, months: 12).map { (month: $0.month, total: $0.worth.total) }
         return ProjectionData(current: current, history: history,
                               result: projection(household, context: context, current: current, months: years * 12))
     }
