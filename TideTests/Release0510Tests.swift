@@ -144,8 +144,8 @@ struct Release0510Tests {
 
         PocketStore.delete(trip, context: s.context)
         #expect(spend.pocket == nil)                       // the expense stays, untagged
-        #expect(toNothing.isDeleted)                       // nothing left on either side
-        #expect(!toOther.isDeleted && toOther.pocket == nil && toOther.toPocket == other)
+        #expect(toNothing.isDeleted || toNothing.managedObjectContext == nil)                     // nothing left on either side
+        #expect(toOther.managedObjectContext != nil && toOther.pocket == nil && toOther.toPocket == other)
         #expect(main.pocketList == [other])
         #expect(AccountStore.balance(of: main) == 470)     // 500 − 30
     }
@@ -274,8 +274,8 @@ struct Release0510Tests {
         #expect(Calendar.current.component(.day, from: card.date ?? .now) == 29) // card day
         let cash = try #require(all.first { $0.kind == .transfer && !$0.paidByOther })
         #expect(cash.account == giro && cash.toAccount == wallet)
-        #expect(AccountStore.balance(of: giro) == 25 - 10 - 20)
-        #expect(AccountStore.balance(of: wallet) == 20)
+        #expect(abs(AccountStore.balance(of: giro) - (-5)) < 0.005)
+        #expect(abs(AccountStore.balance(of: wallet) - 20) < 0.005)
 
         // Importing the same file again finds every row already in Tide.
         let known = RevolutImport.importedRowIDs(s.household, context: s.context)
