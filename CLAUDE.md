@@ -5,6 +5,14 @@
 - **Plan first, build only on "run".** When the owner asks for features or
   changes, write up the plan (what, where, open questions) and wait. Start
   changing code only after they say **run**.
+- **Small fixes: plan and run together.** For small fixes (a bug, a text or
+  layout tweak) write a two-line plan and build in the same turn; wait for
+  **run** only for new features or anything touching data, schema or totals.
+- **Release in batches.** Collect related fixes into one release instead of
+  one release per fix; the version bump, docs and CI wait cost the same each
+  time. Say so when a fix is small enough to wait for the next release.
+- **Keep sessions short.** One release (or a few small ones) per session;
+  this file carries the context, so a fresh session loses little.
 - **Every release bumps the version** in all of these, together:
   - `MARKETING_VERSION` (and `CURRENT_PROJECT_VERSION`, the build number) in
     `Tide.xcodeproj/project.pbxproj` — app, test and TideControls targets
