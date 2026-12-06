@@ -202,7 +202,8 @@ struct Release057Tests {
         #expect(entry?.attributesByName["paidByOther"] != nil)
         #expect(entry?.attributesByName["otherPayer"]?.isOptional == true)
         #expect(TideModel.shared.entitiesByName["Household"]?.attributesByName["otherPeople"] != nil)
-        let previous = TideModel.history.first
-        #expect(previous?.entitiesByName["LedgerEntry"]?.attributesByName["paidByOther"] == nil)
+        let v13 = TideModel.history.first { $0.versionIdentifiers.contains("13") }
+        #expect(v13 != nil)
+        #expect(v13?.entitiesByName["LedgerEntry"]?.attributesByName["paidByOther"] == nil)
     }
 }
