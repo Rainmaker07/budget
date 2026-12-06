@@ -44,6 +44,14 @@ the end: wait for the run and read its result.
   must not assume the newest schema is `TideModel.history.first` (look old
   versions up by `versionIdentifiers`) or `currentVersion == N` (use `>=`).
 
+## Branches
+
+`main` is the branch the owner builds in Xcode (and the repo default). Each
+chat works on its own `claude/...` branch. When a release is green (see
+above), merge `origin/main` into your branch, push it, then
+`git push origin HEAD:main`. The owner has explicitly allowed chats to push
+green releases to `main`. Never push unfinished or red work to `main`.
+
 ## Rules from the owner
 
 - **AI stays on-device.** No Claude, OpenRouter or other cloud AI
