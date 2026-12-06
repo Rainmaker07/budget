@@ -25,6 +25,25 @@
     owner creates them on GitHub → Releases; the CI step only tries and warns.
 - The app shows its version via `AppInfo` (Settings → About, Home footer).
 
+## Checking CI (required before calling a release done)
+
+This container has no Swift or Xcode, so the only real build and test is the
+GitHub Actions run, which starts on every push to any branch. Pushing is not
+the end: wait for the run and read its result.
+
+- Find the run: `gh api "repos/Rainmaker07/budget/actions/runs?branch=<branch>&per_page=1" --jq '.workflow_runs[0] | "\(.head_sha) \(.status) \(.conclusion) \(.id)"'`
+- Wait (run in the background, 30 s steps) until `head_sha` is your commit and
+  status is `completed`, then read `conclusion`.
+- On failure, get the job id from `.../actions/runs/<id>/jobs`, download
+  `.../actions/jobs/<jobid>/logs` to a file and grep it for
+  `error:|✘|TEST SUCCEEDED|TEST FAILED`. Fix, push, wait again.
+- Use `gh api` (REST) only; `gh pr` / `gh run` porcelain is refused here.
+- Only when the run is green: add the `.github/release-tags.txt` line.
+- Common traps: test helper structs touching Core Data helpers need
+  `@MainActor`; test files using SwiftUI types need `import SwiftUI`; tests
+  must not assume the newest schema is `TideModel.history.first` (look old
+  versions up by `versionIdentifiers`) or `currentVersion == N` (use `>=`).
+
 ## Rules from the owner
 
 - **AI stays on-device.** No Claude, OpenRouter or other cloud AI
