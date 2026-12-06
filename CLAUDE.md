@@ -25,6 +25,16 @@
     owner creates them on GitHub → Releases; the CI step only tries and warns.
 - The app shows its version via `AppInfo` (Settings → About, Home footer).
 
+## Rules from the owner
+
+- **AI stays on-device.** No Claude, OpenRouter or other cloud AI
+  integration in the app. Only Apple's on-device models, and only when the
+  roadmap says so. Don't change the roadmap order for this.
+- **Never commit the owner's real data.** Uploaded CSV exports (Trading 212,
+  Revolut, Sparkasse) and screenshots are format reference only. Tests and
+  demo data use synthetic values; keep real files out of the repo and out of
+  commit history.
+
 ## Project facts
 
 - Native iOS 27, SwiftUI + Liquid Glass. Mac app planned (v0.7): keep new
