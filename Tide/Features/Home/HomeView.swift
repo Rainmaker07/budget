@@ -36,6 +36,8 @@ struct HomeView: View {
                         PendingCard(entries: snapshot.pendingEntries)
                     }
 
+                    MonthIncomeCard(month: model.month)
+
                     ComparisonCard()
                         .monthSwipe(latest: MonthKey(date: .now))
 

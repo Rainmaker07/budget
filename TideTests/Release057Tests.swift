@@ -197,7 +197,7 @@ struct Release057Tests {
     // MARK: - Schema
 
     @Test func schemaVersion14AddsPaidByOthers() {
-        #expect(TideModel.currentVersion == 14)
+        #expect(TideModel.currentVersion >= 14)
         let entry = TideModel.shared.entitiesByName["LedgerEntry"]
         #expect(entry?.attributesByName["paidByOther"] != nil)
         #expect(entry?.attributesByName["otherPayer"]?.isOptional == true)

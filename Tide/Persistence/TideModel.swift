@@ -35,8 +35,9 @@ import CoreData
 ///   and the shop and voucher it was for
 /// - v14 (0.5.7): payments made by someone else (who paid), and the list of
 ///   people outside the household who pay for things
+/// - v15 (0.5.8): transactions checked against the real one (verified, and when)
 enum TideModel {
-    static let currentVersion = 14
+    static let currentVersion = 15
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -405,6 +406,13 @@ enum TideModel {
                 AttributeSpec.string("otherPayer"),
             ].map(makeAttribute)
             household.properties += [AttributeSpec.string("otherPeople")].map(makeAttribute)
+        }
+
+        if version >= 15 {
+            entry.properties += [
+                AttributeSpec.bool("verified"),
+                AttributeSpec.date("verifiedAt"),
+            ].map(makeAttribute)
         }
 
         let model = NSManagedObjectModel()

@@ -84,13 +84,24 @@ enum RecurringStore {
     /// confirmations plus scheduled occurrences after `now`.
     static func upcomingExpenses(in month: MonthKey, household: Household, context: NSManagedObjectContext,
                                  now: Date = .now) -> Decimal {
+        upcoming(.expense, in: month, household: household, context: context, now: now)
+    }
+
+    /// Income still expected in the rest of `month` (same rules as expenses).
+    static func upcomingIncome(in month: MonthKey, household: Household, context: NSManagedObjectContext,
+                               now: Date = .now) -> Decimal {
+        upcoming(.income, in: month, household: household, context: context, now: now)
+    }
+
+    private static func upcoming(_ kind: EntryKind, in month: MonthKey, household: Household,
+                                 context: NSManagedObjectContext, now: Date) -> Decimal {
         let range = month.interval()
         guard now < range.end else { return 0 }
         var total: Decimal = 0
-        for entry in pending(in: household, context: context) where entry.kind == .expense {
+        for entry in pending(in: household, context: context) where entry.kind == kind {
             if let date = entry.date, range.contains(date) { total += entry.base }
         }
-        for rule in all(in: household, context: context) where !rule.isPaused && rule.kind == .expense {
+        for rule in all(in: household, context: context) where !rule.isPaused && rule.kind == kind {
             guard let recurrence = rule.recurrence else { continue }
             let from = max(range.start, now, rule.nextDate ?? recurrence.start)
             let dates = recurrence.occurrences(from: from, through: range.end.addingTimeInterval(-1))
