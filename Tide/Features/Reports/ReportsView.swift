@@ -19,6 +19,8 @@ struct ReportsView: View {
         var tripCount: Int
         var countryCount: Int
         var pointsThisMonth: Decimal
+        /// Net worth expected in a year at the past months' pace.
+        var worthInAYear: Decimal?
     }
 
     private func loadHub() -> Hub {
@@ -31,12 +33,17 @@ struct ReportsView: View {
             tips: ReportsStore.insights(household, context: context),
             tripCount: TripStore.plan(household, context: context).visible.count,
             countryCount: ReportsStore.visitedCountries(household, context: context).count,
-            pointsThisMonth: PointsStore.months(household, context: context, last: month, count: 1).first?.earned ?? 0
+            pointsThisMonth: PointsStore.months(household, context: context, last: month, count: 1).first?.earned ?? 0,
+            worthInAYear: {
+                let result = ProjectionData.projection(household, context: context,
+                                                       current: AccountStore.netWorth(household).total, months: 12)
+                return result.basedOnMonths > 0 ? result.end?.expected : nil
+            }()
         )
     }
 
     enum Page: String, Hashable, CaseIterable {
-        case calendar, breakdown, cashFlow, flow, trends, insights, budgets, year, trips, savings, points
+        case calendar, breakdown, cashFlow, flow, trends, insights, budgets, year, trips, savings, points, income, projection
     }
 
     var body: some View {
@@ -50,8 +57,6 @@ struct ReportsView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    MonthIncomeCard(month: month)
-
                     card(.calendar, title: "Calendar", symbol: "calendar",
                          detail: "Spent \(model.money(daily.reduce(0, +)).formatted(cents: false)) this month") {
                         MiniHeatMap(month: month, values: daily)
@@ -88,6 +93,10 @@ struct ReportsView: View {
                     }
 
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
+                        tile(.income, title: "Income", symbol: "arrow.down.circle",
+                             detail: flow.last.map { "\(model.money($0.income).formatted(cents: false)) this month" })
+                        tile(.projection, title: "Net worth ahead", symbol: "chart.line.text.clipboard",
+                             detail: data.worthInAYear.map { "\(model.money($0).formatted(cents: false)) in a year" })
                         tile(.flow, title: "Where money goes", symbol: "arrow.triangle.branch")
                         tile(.trends, title: "Trends & movers", symbol: "chart.line.uptrend.xyaxis")
                         tile(.budgets, title: "Budget history", symbol: "checklist")
@@ -118,6 +127,8 @@ struct ReportsView: View {
                 case .trips: TripsReportView()
                 case .savings: SavingsTrendsView()
                 case .points: RevPointsReportView()
+                case .income: IncomeReportView()
+                case .projection: ProjectionReportView()
                 }
             }
             .task { if hub == nil { hub = loadHub() } }

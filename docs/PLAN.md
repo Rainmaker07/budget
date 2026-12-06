@@ -188,6 +188,12 @@ Reports; a data entry phase setting that adds a verified checkmark to every
 transaction (cleared when amount, date, account or place change), with an
 Unverified filter and bulk Verify.
 
+### ✅ v0.5.9 — Planned income, Income report & net worth ahead
+Income budgets in Plan (suggested from recurring income; in Every Euro,
+planned income still to come counts toward ready to assign until the month
+ends), an Income report with a summary per month, a net worth projection
+from past income and spending; the 0.5.8 income cards removed.
+
 ### v0.6 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your devices with end-to-end encrypted sensitive fields
 (amounts, places, notes, account names, balances), partner invite (CloudKit

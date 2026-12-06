@@ -36,8 +36,6 @@ struct HomeView: View {
                         PendingCard(entries: snapshot.pendingEntries)
                     }
 
-                    MonthIncomeCard(month: model.month)
-
                     ComparisonCard()
                         .monthSwipe(latest: MonthKey(date: .now))
 
@@ -191,7 +189,9 @@ private struct HeroSummary: View {
         case .everyDollar:
             let income = Money(summary.incomeReceived, currency).formatted(cents: false)
             let assigned = Money(summary.totalAssigned, currency).formatted(cents: false)
-            return "\(assigned) assigned of \(income) received"
+            guard summary.incomeExpected > 0 else { return "\(assigned) assigned of \(income) received" }
+            let planned = Money(summary.incomeExpected, currency).formatted(cents: false)
+            return "\(assigned) assigned of \(income) received + \(planned) planned"
         }
     }
 }

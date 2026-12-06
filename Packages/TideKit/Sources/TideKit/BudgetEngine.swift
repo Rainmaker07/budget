@@ -64,6 +64,11 @@ public struct MonthSummary: Hashable, Sendable {
     /// Safe to spend (Limits) or ready to assign (Every Euro).
     public var headline: Decimal
     public var incomeReceived: Decimal
+    /// Income budgeted (planned) for the month.
+    public var incomePlanned: Decimal = 0
+    /// Planned income not received yet (only while the month isn't over).
+    /// Every Euro counts it as money to assign.
+    public var incomeExpected: Decimal = 0
     public var expenseBudgeted: Decimal
     public var expenseSpent: Decimal
     /// Everything assigned across expenses, savings, investments and debts.
@@ -114,6 +119,8 @@ public enum BudgetEngine {
         lines: [CategoryBudgetLine],
         incomeReceived: Decimal,
         unassignedCarryIn: Decimal = 0,
+        incomePlanned: Decimal = 0,
+        incomeExpected: Decimal = 0,
         upcomingBills: Decimal = 0,
         monthProgress: Double,
         daysRemaining: Int
@@ -138,7 +145,7 @@ public enum BudgetEngine {
                 daily = (headline / Decimal(daysRemaining)).rounded(scale: 2)
             }
         case .everyDollar:
-            headline = incomeReceived + unassignedCarryIn - assigned
+            headline = incomeReceived + incomeExpected + unassignedCarryIn - assigned
         }
 
         let health: BudgetHealth
@@ -159,6 +166,8 @@ public enum BudgetEngine {
             mode: mode,
             headline: headline,
             incomeReceived: incomeReceived,
+            incomePlanned: incomePlanned,
+            incomeExpected: incomeExpected,
             expenseBudgeted: expenseBudgeted,
             expenseSpent: expenseSpent,
             totalAssigned: assigned,
@@ -167,5 +176,16 @@ public enum BudgetEngine {
             health: health,
             dailyAllowance: daily
         )
+    }
+}
+
+extension BudgetEngine {
+    /// Planned income still to come: for each income category, what's
+    /// budgeted beyond what has arrived. Nothing once the month is over
+    /// (income that didn't come isn't money to assign).
+    public static func incomeExpected(_ lines: [CategoryBudgetLine], monthIsOver: Bool) -> Decimal {
+        guard !monthIsOver else { return 0 }
+        return lines.filter { $0.kind == .income }
+            .reduce(Decimal(0)) { $0 + max(0, $1.budgeted - $1.actual) }
     }
 }

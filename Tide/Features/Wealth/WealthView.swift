@@ -44,8 +44,6 @@ struct WealthView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    MonthIncomeCard(month: MonthKey(date: .now))
-
                     NavigationLink {
                         SavingsTrendsView()
                     } label: {

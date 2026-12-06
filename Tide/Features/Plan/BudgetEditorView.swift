@@ -16,6 +16,10 @@ struct BudgetEditorView: View {
     @State private var lastMonth: Decimal = 0
     @State private var average: Decimal = 0
     @State private var hadBudget = false
+    /// Income: what recurring items bring in this month (a suggestion).
+    @State private var recurring: Decimal = 0
+
+    private var isIncome: Bool { category.kind == .income }
 
     private var line: CategoryBudgetLine? { model.snapshot.lines[category.objectID] }
 
@@ -47,17 +51,26 @@ struct BudgetEditorView: View {
 
                     suggestions
 
-                    GlassCard(padding: 14) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Toggle(isOn: $rollsOver) {
-                                Label("Roll over to next month", systemImage: "arrow.uturn.forward.circle")
-                            }
-                            Text("Unspent money (or overspending) moves into next month's budget for \(category.displayName).")
-                                .font(.caption)
-                                .foregroundStyle(TidePalette.secondaryText)
-                            if let line, line.carryover != 0 {
-                                Text("\(model.money(line.carryover).formatted(signed: true)) carried into this month.")
-                                    .font(.caption.weight(.semibold))
+                    if isIncome {
+                        Text(model.budgetMode == .everyDollar
+                             ? "Planned income you haven't received yet counts as money to assign until the month is over."
+                             : "Plan what you expect to receive. It's shown next to what came in.")
+                            .font(.caption)
+                            .foregroundStyle(TidePalette.secondaryText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        GlassCard(padding: 14) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Toggle(isOn: $rollsOver) {
+                                    Label("Roll over to next month", systemImage: "arrow.uturn.forward.circle")
+                                }
+                                Text("Unspent money (or overspending) moves into next month's budget for \(category.displayName).")
+                                    .font(.caption)
+                                    .foregroundStyle(TidePalette.secondaryText)
+                                if let line, line.carryover != 0 {
+                                    Text("\(model.money(line.carryover).formatted(signed: true)) carried into this month.")
+                                        .font(.caption.weight(.semibold))
+                                }
                             }
                         }
                     }
@@ -80,7 +93,7 @@ struct BudgetEditorView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
             }
-            .navigationTitle("Budget")
+            .navigationTitle(isIncome ? "Planned income" : "Budget")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -99,9 +112,10 @@ struct BudgetEditorView: View {
     private var suggestions: some View {
         let spent = line?.actual ?? 0
         let options: [(String, Decimal)] = [
+            ("Recurring", recurring),
             ("Last month", lastMonth),
             ("3-month avg", average),
-            ("Spent so far", spent),
+            (isIncome ? "Received so far" : "Spent so far", spent),
         ].filter { $0.1 > 0 }
         return HStack(spacing: 8) {
             ForEach(options, id: \.0) { option in
@@ -132,10 +146,11 @@ struct BudgetEditorView: View {
         rollsOver = existing?.rollsOver ?? (BudgetStore.budget(for: category, month: month.previous, context: context)?.rollsOver ?? false)
         lastMonth = BudgetStore.lastMonthActual(for: category, before: month, context: context)
         average = BudgetStore.average(for: category, before: month, context: context)
+        if isIncome { recurring = RecurringStore.monthlyAmount(for: category, in: month, context: context) }
     }
 
     private func save() {
-        BudgetStore.setBudget(input.value, rollsOver: rollsOver && !input.isEmpty, for: category, month: month, context: context)
+        BudgetStore.setBudget(input.value, rollsOver: rollsOver && !input.isEmpty && !isIncome, for: category, month: month, context: context)
         dismiss()
     }
 }

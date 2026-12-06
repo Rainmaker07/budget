@@ -86,11 +86,15 @@ struct MonthSnapshot {
         }
 
         var lines: [NSManagedObjectID: CategoryBudgetLine] = [:]
-        for category in household.categoryList where category.kind != .income {
+        for category in household.categoryList {
             let id = category.objectID
-            lines[id] = CategoryBudgetLine(kind: category.kind, budgeted: budgeted[id] ?? 0,
-                                           actual: actual[id] ?? 0, carryover: carryover[id] ?? 0)
+            // Income is planned, not spent: nothing rolls over.
+            lines[id] = CategoryBudgetLine(kind: category.kind, budgeted: budgeted[id] ?? 0, actual: actual[id] ?? 0,
+                                           carryover: category.kind == .income ? 0 : carryover[id] ?? 0)
         }
+        let incomeLines = lines.values.filter { $0.kind == .income }
+        let incomePlanned = incomeLines.reduce(Decimal(0)) { $0 + $1.budgeted }
+        let incomeExpected = BudgetEngine.incomeExpected(incomeLines, monthIsOver: now >= range.end)
 
         func progress(for top: BudgetCategory) -> CategoryProgress {
             let tree = top.subtree.compactMap { lines[$0.objectID] }
@@ -124,6 +128,8 @@ struct MonthSnapshot {
                 history?.unassigned[month] = value
                 return value
             }(),
+            incomePlanned: incomePlanned,
+            incomeExpected: incomeExpected,
             upcomingBills: upcoming,
             monthProgress: month.progress(at: now, calendar: calendar),
             daysRemaining: month.daysRemaining(from: now, calendar: calendar)

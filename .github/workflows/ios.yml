@@ -140,7 +140,7 @@ jobs:
             shoot "$look-21-subscriptions" -tab plan -subscriptions YES
             shoot "$look-22-monthly" -tab wealth -monthly YES
             shoot "$look-23-app-icons" -tab home -sheet settings -icons YES
-            for report in calendar breakdown cashFlow flow trends insights budgets year trips savings points; do
+            for report in calendar breakdown cashFlow flow trends insights budgets year trips savings points income projection; do
               shoot "$look-17-report-$report" -tab reports -report "$report"
             done
           done

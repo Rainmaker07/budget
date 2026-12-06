@@ -1,6 +1,6 @@
 # Tide
 
-**Version 0.5.8** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
+**Version 0.5.9** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
 
 A calm, Liquid Glass budget app for couples, for iOS 27.
 
@@ -15,7 +15,8 @@ any currency allowed for spending abroad.
   tints with how the month is going
 - **Plan**: monthly budgets per category with suggestions, copy last month,
   3-month averages, roll-over, Every Euro assigning and moving money, goals
-  with monthly targets and pace, recurring income and bills
+  with monthly targets and pace, recurring income and bills, planned income
+  (counts toward ready to assign until the month is over)
 - **Quick Add**: amount pad on tap, place with suggestions, category filled
   in from your last visit, who paid, account, note, any currency (with ECB
   exchange rate suggestions)
@@ -31,7 +32,9 @@ any currency allowed for spending abroad.
   positions as a bar chart
 - **Reports**: calendar (spent and upcoming), spending breakdowns, cash flow
   with forecast, where money goes, trends, ways to improve, budget history,
-  year overview, trips with a world map, savings & investing; PDF/CSV export
+  year overview, trips with a world map, savings & investing, income per
+  month (received vs. planned, by category and source), net worth ahead
+  (projected from past income and spending); PDF/CSV export
 - **Brand logos** for places (logo.dev), set up in Settings → Connections
 - **Transaction detail & editing**: edit, duplicate, delete, split across
   categories, quick changes (who paid, account, category, country)

@@ -3,6 +3,28 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.5.9 — Planned income, Income report & net worth ahead
+
+### New
+- **Plan → Income**: an Income section under Debts where you plan each
+  income category per month, with suggestions from recurring income, last
+  month and the 3-month average. Rows show received vs. planned and what's
+  still to come. Copy last month and 3-month averages include income.
+- **Every Euro**: planned income you haven't received yet counts toward
+  ready to assign until the month is over (Home and Plan say how much).
+  Limits mode is unchanged.
+- **Reports → Income**: income per month (6, 12 or 24 months) as bars with
+  planned income as dots, this month, the monthly average and the year so
+  far. Each month opens a summary: received vs. planned, change from the
+  month before, recurring income still expected, by category and by source.
+- **Reports → Net worth ahead**: net worth projected 1, 3, 5 or 10 years
+  ahead from the average of income minus spending over the last 12 months,
+  with a likely range and when you'd reach the next milestones.
+
+### Changed
+- The income cards from 0.5.8 are gone from Home, Plan, Wealth and Reports;
+  income now lives in the Income report and in Plan.
+
 ## 0.5.8 — Income by month & verified transactions
 
 ### New

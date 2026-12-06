@@ -201,6 +201,7 @@ enum DemoData {
             "Emergency fund": 300, "Travel fund": 250,
             "ETF portfolio": 400, "Pension": 200,
             "Car loan": 280, "Credit card": 150,
+            "Salary": 6400,
         ]
         for (name, amount) in budgets {
             guard let category = categories[name] else { continue }

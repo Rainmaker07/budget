@@ -56,7 +56,7 @@ enum BudgetStore {
         let existing = Set(budgets(for: month, in: household, context: context).compactMap { $0.category?.objectID })
         let history = monthlyActuals(before: month, months: months, household: household, context: context)
         var added = 0
-        for category in budgetableCategories(household) where !existing.contains(category.objectID) {
+        for category in plannableCategories(household) where !existing.contains(category.objectID) {
             let amounts = (1...months).map { history[month.adding(months: -$0)]?[category.objectID] ?? 0 }
             let average = BudgetSuggestion.average(amounts)
             guard average > 0 else { continue }
@@ -89,6 +89,12 @@ enum BudgetStore {
     /// without subcategories, for expenses, savings, investments and debts.
     static func budgetableCategories(_ household: Household) -> [BudgetCategory] {
         household.pickableCategories(CategoryKind.assignable)
+    }
+
+    /// Budgetable categories plus income, which is planned per month too
+    /// (0.5.9). Income isn't assigned money, so Move money leaves it out.
+    static func plannableCategories(_ household: Household) -> [BudgetCategory] {
+        household.pickableCategories(CategoryKind.assignable + [.income])
     }
 
     /// Actual amounts per month per category (positive), for `months` months

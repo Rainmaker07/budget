@@ -21,7 +21,7 @@ struct Release058Tests {
     }
 
     @Test func schemaVersion15AddsVerified() {
-        #expect(TideModel.currentVersion == 15)
+        #expect(TideModel.currentVersion >= 15)
         let entry = TideModel.shared.entitiesByName["LedgerEntry"]
         #expect(entry?.attributesByName["verified"] != nil)
         #expect(entry?.attributesByName["verifiedAt"]?.isOptional == true)

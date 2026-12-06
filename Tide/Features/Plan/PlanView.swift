@@ -32,7 +32,6 @@ struct PlanView: View {
                             .contentShape(.rect(cornerRadius: 28))
                     }
                     .buttonStyle(.plain)
-                    MonthIncomeCard(month: month)
                     if snapshot.summary.mode == .limits, snapshot.summary.upcomingBills > 0 {
                         Button { showsBills = true } label: {
                             Label("\(model.money(snapshot.summary.upcomingBills).formatted(cents: false)) in bills still to come this month",
@@ -65,6 +64,8 @@ struct PlanView: View {
                             }
                         }
                     }
+
+                    incomeSection
 
                     SubscriptionsCard()
 
@@ -108,6 +109,29 @@ struct PlanView: View {
                 Button("OK", role: .cancel) {}
             }
         }
+    }
+
+    /// Income categories with what's planned and what came in (0.5.9).
+    @ViewBuilder
+    private var incomeSection: some View {
+        let tops = model.household.topCategories(.income)
+        if !tops.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader(title: CategoryKind.income.title, detail: incomeDetail(tops))
+                ForEach(tops, id: \.objectID) { top in
+                    CategoryBudgetCard(top: top, snapshot: snapshot, currency: model.currency) { category in
+                        editingBudget = ObjectRef(object: category)
+                    }
+                }
+            }
+        }
+    }
+
+    private func incomeDetail(_ tops: [BudgetCategory]) -> String? {
+        let lines = tops.flatMap(\.subtree).compactMap { snapshot.lines[$0.objectID] }
+        let planned = lines.reduce(Decimal(0)) { $0 + $1.budgeted }
+        guard planned > 0 else { return nil }
+        return "\(model.money(planned).formatted(cents: false)) planned"
     }
 
     private var hasBudgets: Bool {
@@ -337,6 +361,11 @@ private struct PlanHeader: View {
                          : "Every euro has a job.")
                         .font(.subheadline)
                         .foregroundStyle(TidePalette.secondaryText)
+                    if summary.incomeExpected > 0 {
+                        Text("Includes \(Money(summary.incomeExpected, currency).formatted(cents: false)) planned income still to come.")
+                            .font(.caption)
+                            .foregroundStyle(TidePalette.secondaryText)
+                    }
                 }
             }
         }
@@ -415,7 +444,9 @@ private struct BudgetRow: View {
 
     var body: some View {
         let line = self.line ?? CategoryBudgetLine(kind: category.kind, budgeted: 0, actual: 0)
-        let color = TidePalette.status(line.status, base: category.color)
+        let isIncome = category.kind == .income
+        // More income than planned is good news, never "over".
+        let color = isIncome ? TidePalette.income : TidePalette.status(line.status, base: category.color)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 if showsName {
@@ -438,24 +469,24 @@ private struct BudgetRow: View {
                 Text(rightText(line))
                     .font(.subheadline.weight(line.isBudgeted ? .semibold : .regular))
                     .monospacedDigit()
-                    .foregroundStyle(line.status == .over ? color : (line.isBudgeted ? .primary : .secondary))
+                    .foregroundStyle(line.status == .over && !isIncome ? color : (line.isBudgeted ? .primary : .secondary))
             }
             if line.isBudgeted {
-                ProgressCapsule(progress: line.progress, color: color, height: 6)
+                ProgressCapsule(progress: isIncome ? min(line.progress, 1) : line.progress, color: color, height: 6)
                 HStack {
-                    Text("\(Money(line.actual, currency).formatted(cents: false)) \(category.kind == .expense ? "spent" : "moved")")
+                    Text("\(Money(line.actual, currency).formatted(cents: false)) \(isIncome ? "received" : category.kind == .expense ? "spent" : "moved")")
                     if line.carryover != 0 {
                         Text("· \(Money(line.carryover, currency).formatted(cents: false, signed: true)) carried over")
                     }
                     Spacer()
-                    Text("\(Money(line.available, currency).formatted(cents: false)) budget")
+                    Text("\(Money(line.available, currency).formatted(cents: false)) \(isIncome ? "planned" : "budget")")
                 }
                 .font(.caption)
                 .foregroundStyle(TidePalette.secondaryText)
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityHint("Edit budget")
+        .accessibilityHint(category.kind == .income ? "Edit planned income" : "Edit budget")
     }
 
     private func rightText(_ line: CategoryBudgetLine) -> String {
@@ -463,6 +494,9 @@ private struct BudgetRow: View {
             return line.actual > 0 ? "\(Money(line.actual, currency).formatted(cents: false)) · no budget" : "Set budget"
         }
         let remaining = Money(abs(line.remaining), currency).formatted(cents: false)
+        if category.kind == .income {
+            return line.remaining > 0 ? "\(remaining) to come" : line.remaining == 0 ? "All in" : "\(remaining) more"
+        }
         return line.remaining >= 0 ? "\(remaining) left" : "\(remaining) over"
     }
 }

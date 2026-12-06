@@ -110,6 +110,22 @@ enum RecurringStore {
         return total
     }
 
+    /// What recurring items in `category` (or its subcategories) bring in or
+    /// cost over the whole of `month`, paused items left out. Suggests a
+    /// month's planned income from recurring salary.
+    static func monthlyAmount(for category: BudgetCategory, in month: MonthKey, context: NSManagedObjectContext) -> Decimal {
+        guard let household = category.household else { return 0 }
+        let range = month.interval()
+        let ids = Set(category.subtree.map(\.objectID))
+        var total: Decimal = 0
+        for rule in all(in: household, context: context) where !rule.isPaused {
+            guard let id = rule.category?.objectID, ids.contains(id), let recurrence = rule.recurrence else { continue }
+            let dates = recurrence.occurrences(from: max(range.start, recurrence.start), through: range.end.addingTimeInterval(-1))
+            total += rule.value * Decimal(dates.count)
+        }
+        return total
+    }
+
     /// Creates a recurring item from an existing transaction (its date is the
     /// first occurrence; the next one is scheduled after it).
     @discardableResult
