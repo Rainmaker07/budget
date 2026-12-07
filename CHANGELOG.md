@@ -3,6 +3,15 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.5.11 — Calmer background
+
+### Changed
+- The background no longer turns red. By default it stays the calm
+  blue-green. Settings → **Background follows budget** (off by default) brings
+  the budget mood back, but only part of the way: a gentle amber when
+  spending runs ahead of the month, a soft coral when over budget. The
+  accent colors follow the same switch.
+
 ## 0.5.10 — Pockets & comdirect import
 
 ### New

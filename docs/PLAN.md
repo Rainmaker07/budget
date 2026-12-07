@@ -201,6 +201,10 @@ pockets, turning an account into a pocket), and comdirect CSV import (card
 dates, cash withdrawals, transfers to your own accounts, "money from people"
 you decide on each import).
 
+### ✅ v0.5.11 — Calmer background
+Background mood is optional (off by default, always calm) and much softer
+when on.
+
 ### v0.6 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your devices with end-to-end encrypted sensitive fields
 (amounts, places, notes, account names, balances), partner invite (CloudKit

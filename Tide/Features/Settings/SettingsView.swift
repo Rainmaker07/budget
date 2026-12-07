@@ -12,6 +12,7 @@ struct SettingsView: View {
     private var members: FetchedResults<Member>
     @AppStorage("settings.centsFirst") private var centsFirst = false
     @AppStorage("settings.verify.enabled") private var verifyEnabled = false
+    @AppStorage(TideBackground.moodKey) private var backgroundFollowsBudget = false
     @AppStorage("settings.rememberDateMinutes") private var rememberMinutes = 5
     @State private var pickingCountry = false
     @AppStorage("settings.points.suggest") private var suggestsPoints = false
@@ -74,6 +75,14 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Enter amounts in cents")
                             Text("Typing 8 gives 0,08 €, 850 gives 8,50 €.")
+                                .font(.caption)
+                                .foregroundStyle(TidePalette.secondaryText)
+                        }
+                    }
+                    Toggle(isOn: $backgroundFollowsBudget) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Background follows budget")
+                            Text("Off: always the calm blue-green. On: it shifts gently toward amber or coral when spending runs ahead or you are over budget.")
                                 .font(.caption)
                                 .foregroundStyle(TidePalette.secondaryText)
                         }

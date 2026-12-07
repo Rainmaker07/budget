@@ -29,7 +29,9 @@ enum TidePalette {
     /// the accent color keeps WCAG AA contrast on Tide's pale background;
     /// dark mode keeps the bright ones.
     static func accent(for health: BudgetHealth) -> Color {
-        switch health {
+        // With "Background follows budget" off, the app stays calm.
+        let follows = UserDefaults.standard.bool(forKey: TideBackground.moodKey)
+        switch follows ? health : .calm {
         case .calm: calm
         case .watch: watch
         case .over: over

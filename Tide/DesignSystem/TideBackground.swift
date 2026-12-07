@@ -1,12 +1,21 @@
 import SwiftUI
 import TideKit
 
-/// The gradient behind every screen. Its colors follow the month's mood:
-/// blue-teal when calm, amber when spending runs ahead of the month, coral
-/// when over budget. Liquid Glass refracts it. It's still on purpose: an
-/// animated background makes every glass element redraw constantly.
+/// The gradient behind every screen. By default it is always the calm
+/// blue-teal. With Settings → "Background follows budget" on, it drifts toward
+/// amber when spending runs ahead of the month and toward a soft coral when
+/// over budget, only part of the way, so it never turns harsh. Liquid Glass
+/// refracts it. It's still on purpose: an animated background makes every
+/// glass element redraw constantly.
 struct TideBackground: View {
     var health: BudgetHealth
+
+    /// UserDefaults key of the Settings toggle (off by default).
+    static let moodKey = "settings.background.mood"
+    /// How far each mood moves away from calm (0 = calm, 1 = full color).
+    static let strength: [BudgetHealth: Double] = [.calm: 0, .watch: 0.35, .over: 0.4]
+
+    @AppStorage(TideBackground.moodKey) private var followsBudget = false
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -18,37 +27,55 @@ struct TideBackground: View {
 
     var body: some View {
         MeshGradient(width: 3, height: 3, points: Self.points, colors: colors)
-            .animation(.easeInOut(duration: 1.2), value: health)
+            .animation(.easeInOut(duration: 1.2), value: shown)
             .ignoresSafeArea()
     }
 
+    private var shown: BudgetHealth { followsBudget ? health : .calm }
+
     private var colors: [Color] {
         let dark = colorScheme == .dark
+        let calm = palette(.calm, dark: dark)
+        let amount = Self.strength[shown] ?? 0
+        guard amount > 0 else { return calm.map(hex) }
+        let target = palette(shown, dark: dark)
+        return zip(calm, target).map { hex(mix($0, $1, amount)) }
+    }
+
+    private func mix(_ a: UInt32, _ b: UInt32, _ t: Double) -> UInt32 {
+        func channel(_ shift: UInt32) -> UInt32 {
+            let x = Double((a >> shift) & 0xFF), y = Double((b >> shift) & 0xFF)
+            return UInt32((x + (y - x) * t).rounded())
+        }
+        return channel(16) << 16 | channel(8) << 8 | channel(0)
+    }
+
+    private func palette(_ health: BudgetHealth, dark: Bool) -> [UInt32] {
         switch health {
         case .calm:
             return dark
-                ? [hex(0x07122B), hex(0x0B2A4A), hex(0x0A1F3D),
-                   hex(0x0C3B57), hex(0x0E6470), hex(0x103B6B),
-                   hex(0x050B1C), hex(0x0B2C47), hex(0x07122B)]
-                : [hex(0xDCEBFF), hex(0xCFF3F1), hex(0xE6EEFF),
-                   hex(0xBFE6F2), hex(0x9EDDE0), hex(0xC9DAFF),
-                   hex(0xEEF5FF), hex(0xD5F1EC), hex(0xE0E8FF)]
+                ? [0x07122B, 0x0B2A4A, 0x0A1F3D,
+                   0x0C3B57, 0x0E6470, 0x103B6B,
+                   0x050B1C, 0x0B2C47, 0x07122B]
+                : [0xDCEBFF, 0xCFF3F1, 0xE6EEFF,
+                   0xBFE6F2, 0x9EDDE0, 0xC9DAFF,
+                   0xEEF5FF, 0xD5F1EC, 0xE0E8FF]
         case .watch:
             return dark
-                ? [hex(0x1A1024), hex(0x3A2412), hex(0x161433),
-                   hex(0x4A2A10), hex(0x7A4A12), hex(0x2B1C3F),
-                   hex(0x0E0A18), hex(0x3D2712), hex(0x15102A)]
-                : [hex(0xFFF1DC), hex(0xFFE3BA), hex(0xF5E9FF),
-                   hex(0xFFD9A0), hex(0xFFC97A), hex(0xEFE0FF),
-                   hex(0xFFF6EA), hex(0xFFE6C4), hex(0xF8EEFF)]
+                ? [0x1A1024, 0x3A2412, 0x161433,
+                   0x4A2A10, 0x7A4A12, 0x2B1C3F,
+                   0x0E0A18, 0x3D2712, 0x15102A]
+                : [0xFFF1DC, 0xFFE3BA, 0xF5E9FF,
+                   0xFFD9A0, 0xFFC97A, 0xEFE0FF,
+                   0xFFF6EA, 0xFFE6C4, 0xF8EEFF]
         case .over:
             return dark
-                ? [hex(0x1C0B16), hex(0x3D1220), hex(0x1A1030),
-                   hex(0x52161F), hex(0x7F2A2A), hex(0x2E1238),
-                   hex(0x10060E), hex(0x421420), hex(0x170C22)]
-                : [hex(0xFFE5E3), hex(0xFFD0CC), hex(0xF5E6FF),
-                   hex(0xFFC1B8), hex(0xFFA89E), hex(0xF0DCFF),
-                   hex(0xFFF0EE), hex(0xFFD8D2), hex(0xF8EBFF)]
+                ? [0x1C0B16, 0x3D1220, 0x1A1030,
+                   0x52161F, 0x7F2A2A, 0x2E1238,
+                   0x10060E, 0x421420, 0x170C22]
+                : [0xFFE5E3, 0xFFD0CC, 0xF5E6FF,
+                   0xFFC1B8, 0xFFA89E, 0xF0DCFF,
+                   0xFFF0EE, 0xFFD8D2, 0xF8EBFF]
         }
     }
 
