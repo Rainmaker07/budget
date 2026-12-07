@@ -32,9 +32,9 @@ enum TidePalette {
         // With "Background follows budget" off, the app stays calm.
         let follows = UserDefaults.standard.bool(forKey: TideBackground.moodKey)
         switch follows ? health : .calm {
-        case .calm: calm
-        case .watch: watch
-        case .over: over
+        case .calm: return calm
+        case .watch: return watch
+        case .over: return over
         }
     }
 
