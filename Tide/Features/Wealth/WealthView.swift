@@ -149,7 +149,7 @@ struct WealthView: View {
                 if figures?.version != model.dataVersion { figures = loadFigures() }
             }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .tideTrailing) {
                     Button("Add account", systemImage: "plus") { editing = .new }
                 }
             }

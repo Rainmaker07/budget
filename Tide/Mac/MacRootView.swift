@@ -1,0 +1,69 @@
+#if os(macOS)
+import SwiftUI
+import TideKit
+
+/// The Mac window: the five sections as a segmented control in the middle of
+/// the toolbar, Add and Import & Export on the right. Activity is a table
+/// with an inspector; the other sections are the iPhone screens, given the
+/// whole window.
+struct MacRootView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Picker("Section", selection: $model.selectedTab) {
+                        ForEach(AppTab.allCases, id: \.self) { tab in
+                            Label(tab.title, systemImage: tab.symbol).tag(tab)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelStyle(.titleAndIcon)
+                    .frame(minWidth: 480)
+                    .help("Sections (⌘1 – ⌘5)")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Import & Export", systemImage: "arrow.up.arrow.down") { model.showsDataSheet = true }
+                        .help("Back up, restore and import (⇧⌘I)")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Add Transaction", systemImage: "plus") { model.showsQuickAdd = true }
+                        .help("New transaction (⌘N)")
+                }
+            }
+            .tint(TidePalette.accent(for: model.snapshot.summary.health))
+            .sheet(isPresented: $model.showsQuickAdd) {
+                EntryEditorView(mode: .new)
+                    .frame(minWidth: 520, minHeight: 680)
+            }
+            .sheet(isPresented: $model.showsDataSheet) {
+                NavigationStack {
+                    DataView()
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { model.showsDataSheet = false }
+                            }
+                        }
+                }
+                .frame(minWidth: 560, minHeight: 640)
+            }
+            .alert(model.notice ?? "", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
+                Button("OK", role: .cancel) {}
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch model.selectedTab {
+        case .home: HomeView()
+        case .activity: MacActivityView()
+        case .plan: PlanView()
+        case .wealth: WealthView()
+        case .reports: ReportsView()
+        }
+    }
+}
+#endif

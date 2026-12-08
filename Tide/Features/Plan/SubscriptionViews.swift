@@ -81,9 +81,9 @@ struct SubscriptionsView: View {
         .scrollIndicators(.hidden)
         .tideBackground(model.snapshot.summary.health)
         .navigationTitle("Subscriptions")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .tideTrailing) {
                 Menu {
                     Button("Add subscription", systemImage: "plus") { adding = true }
                     Button("Separate a place's subscriptions…", systemImage: "square.split.2x1") { choosingPlace = true }
@@ -414,9 +414,9 @@ struct SubscriptionDetailView: View {
         }
         .scrollIndicators(.hidden)
         .tideBackground(model.snapshot.summary.health)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .tideTrailing) {
                 Button("Edit") { editing = true }
             }
         }
@@ -553,7 +553,7 @@ private struct SubscriptionDateSheet: View {
                     .datePickerStyle(.graphical)
             }
             .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
@@ -587,7 +587,7 @@ private struct SubscriptionCancelSheet: View {
                 }
             }
             .navigationTitle("Cancelled")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
@@ -668,7 +668,7 @@ struct SubscriptionEditorView: View {
                 }
             }
             .navigationTitle(subscription == nil ? "New subscription" : "Edit subscription")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
@@ -761,7 +761,7 @@ struct SubscriptionSeparateView: View {
                 }
             }
             .navigationTitle("Separate \(place.displayName)")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }

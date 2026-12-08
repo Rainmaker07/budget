@@ -51,7 +51,7 @@ struct TripEditorView: View {
                 }
             }
             .navigationTitle(trip == nil ? "New trip" : "Edit trip")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
@@ -134,7 +134,7 @@ struct TripBookingsPicker: View {
             }
             .searchable(text: $search, prompt: "Search places or categories")
             .navigationTitle("Add to \(trip.name)")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
@@ -195,7 +195,7 @@ struct TripSplitSheet: View {
                 }
             }
             .navigationTitle("Split trip")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
@@ -239,7 +239,7 @@ struct HiddenTripsView: View {
             }
         }
         .navigationTitle("Hidden trips")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
     }
 }
 
@@ -292,7 +292,7 @@ struct TripAssignSheet: View {
                 }
             }
             .navigationTitle("Trip")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }

@@ -27,7 +27,7 @@ private struct AddOtherPayer: ViewModifier {
     func body(content: Content) -> some View {
         content.alert("Paid by someone else", isPresented: $isPresented) {
             TextField("Name, e.g. Mum", text: $name)
-                .textInputAutocapitalization(.words)
+                .tideCapitalization(.words)
             Button("Cancel", role: .cancel) { name = "" }
             Button("Add") {
                 if let stored = OtherPayerStore.add(name, to: household) { onAdded(stored) }
@@ -100,14 +100,14 @@ struct OtherPeopleView: View {
             }
         }
         .navigationTitle("Paid by others")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .addOtherPayer(isPresented: $adding, household: model.household) { _ in
             try? context.save()
             reload()
         }
         .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)
-                .textInputAutocapitalization(.words)
+                .tideCapitalization(.words)
             Button("Cancel", role: .cancel) {}
             Button("Save") {
                 if let renaming {

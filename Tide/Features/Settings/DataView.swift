@@ -206,7 +206,7 @@ struct BackupListView: View {
         }
         .navigationTitle("Saved backups")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .tideTrailing) {
                 Button("Back up now") {
                     _ = try? AutoBackup.save(context: context)
                     files = AutoBackup.files()
@@ -252,7 +252,7 @@ struct RestoreView: View {
                 }
             }
             .navigationTitle("Restore backup")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
@@ -370,7 +370,7 @@ struct CSVImportView: View {
                 }
             }
             .navigationTitle("Import CSV")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }

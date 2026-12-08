@@ -2,7 +2,11 @@ import CoreData
 import ImageIO
 import Foundation
 import TideKit
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// Results Tide can work out again any time, saved in the iPhone's cache
 /// folder so screens open quickly after a restart. Never part of backups;

@@ -3,6 +3,34 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.6.0 — Tide for Mac
+
+### New
+- **A native Mac app** (the TideMac scheme in Xcode, macOS 27). The same
+  data model and screens as the iPhone, in a Mac window:
+  - the five sections as a segmented control in the middle of the toolbar
+    (also ⌘1 – ⌘5 in the Go menu), Add (⌘N) and Import & Export (⇧⌘I) on
+    the right;
+  - **Activity as a table**: date, payee, category, account, amount and
+    verified, sortable by clicking a column, with quick filters, search, and
+    the selected transaction in an **inspector** on the right (⌥⌘I). Double
+    click edits, right click for Edit, Duplicate, Mark as Verified and
+    Delete, ⌫ deletes, Space marks it verified;
+  - Home, Plan, Wealth and Reports use the whole window;
+  - Settings in its own window (⌘,).
+- **Moving data between iPhone and Mac** with backups until iCloud sync:
+  back up on one, Restore (or Merge) on the other. Exported files can be
+  saved straight to Downloads on the Mac.
+- A Mac app icon.
+
+### Not on the Mac yet
+- Receipt scanning with the camera (choosing a photo works), alternate app
+  icons, PDF report export (CSV works), Control Center buttons.
+
+### Under the hood
+- Shared code builds for both: iPhone-only modifiers go through small
+  wrappers that do nothing on the Mac. CI builds the Mac app on every push.
+
 ## 0.5.12 — Transfers without a category
 
 ### Changed

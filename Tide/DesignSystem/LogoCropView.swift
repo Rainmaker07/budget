@@ -1,6 +1,10 @@
 import SwiftUI
 import TideKit
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 extension LogoImage {
     /// Keeps the chosen photo (at most 1024 px) so the crop can be changed later.
@@ -13,7 +17,7 @@ extension LogoImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            image.draw(in: CGRect(origin: .zero, size: size))
+            image.drawUpright(in: CGRect(origin: .zero, size: size))
         }.pngData()
     }
 
@@ -61,7 +65,7 @@ extension LogoImage {
         let rendered = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { context in
             fillColor(crop.background, for: image).setFill()
             context.fill(CGRect(x: 0, y: 0, width: side, height: side))
-            image.draw(in: CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height))
+            image.drawUpright(in: CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height))
         }
         return rendered.pngData()
     }

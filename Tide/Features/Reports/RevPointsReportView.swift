@@ -269,7 +269,7 @@ struct RedeemSheet: View {
             TideForm {
                 Section {
                     TextField("Points", text: $pointsText)
-                        .keyboardType(.decimalPad)
+                        .tideKeyboard(.decimal)
                         .focused($focused)
                         .font(.title3.weight(.semibold))
                     TextField("What for (optional)", text: $note)
@@ -284,7 +284,7 @@ struct RedeemSheet: View {
                 }
             }
             .navigationTitle("Redeemed points")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
@@ -340,7 +340,7 @@ private struct RedemptionOwnersSheet: View {
                 }
             }
             .navigationTitle("Whose points were these?")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", systemImage: "checkmark") {
@@ -405,7 +405,7 @@ struct UnassignedPointsView: View {
             }
         }
         .navigationTitle("Not assigned")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .onAppear(perform: reload)
     }
 

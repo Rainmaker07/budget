@@ -230,7 +230,7 @@ struct CashHistoryView: View {
         }
         .tideBackground(model.snapshot.summary.health)
         .navigationTitle("Cash")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
     }
 
     private func movementRow(_ item: InvestmentStore.CashMovement, currency: CurrencyCode) -> some View {
@@ -524,10 +524,10 @@ struct HoldingDetailView: View {
             .padding(.bottom, 32)
         }
         .tideBackground(model.snapshot.summary.health)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .refreshable { await MarketData.shared.refresh(model.household, context: context, force: true) }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .tideTrailing) {
                 Button("Edit") { editing = true }
             }
         }
@@ -538,7 +538,7 @@ struct HoldingDetailView: View {
             HoldingEditorView(account: holding.account, holding: holding)
         }
         .alert("Set price", isPresented: $settingPrice) {
-            TextField("Price", text: $priceText).keyboardType(.decimalPad)
+            TextField("Price", text: $priceText).tideKeyboard(.decimal)
             Button("Cancel", role: .cancel) {}
             Button("Save") {
                 if let price = AmountParser.parse(priceText), price > 0 {
@@ -585,7 +585,7 @@ struct HoldingEditorView: View {
                 Section {
                     TextField("Name (e.g. Vanguard FTSE Developed World)", text: $name)
                     TextField("ISIN (e.g. IE00BKX55T58)", text: $isin)
-                        .textInputAutocapitalization(.characters)
+                        .tideCapitalization(.characters)
                         .autocorrectionDisabled()
                     Button { showsCurrency = true } label: {
                         LabeledContent("Currency", value: currency.rawValue)
@@ -594,7 +594,7 @@ struct HoldingEditorView: View {
                 }
                 Section {
                     TextField("Symbol (e.g. VGVE.XETRA)", text: $symbol)
-                        .textInputAutocapitalization(.characters)
+                        .tideCapitalization(.characters)
                         .autocorrectionDisabled()
                     Toggle("Enter prices by hand", isOn: $manualPrice)
                 } header: {
@@ -611,7 +611,7 @@ struct HoldingEditorView: View {
                 }
             }
             .navigationTitle(holding == nil ? "New holding" : "Edit holding")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -675,7 +675,7 @@ struct TradeEditorView: View {
                         Text("Shares")
                         Spacer()
                         TextField("0", value: $quantity, format: .number.precision(.fractionLength(0...10)))
-                            .keyboardType(.decimalPad)
+                            .tideKeyboard(.decimal)
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: 140)
                     }
@@ -688,7 +688,7 @@ struct TradeEditorView: View {
                 }
             }
             .navigationTitle(side == .buy ? "Buy \(holding.ticker)" : "Sell \(holding.ticker)")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -746,7 +746,7 @@ struct Trading212ImportView: View {
                 }
             }
             .navigationTitle("Trading 212 import")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -1010,6 +1010,6 @@ struct DividendCalendarView: View {
         }
         .tideBackground(model.snapshot.summary.health)
         .navigationTitle("Dividend calendar")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
     }
 }

@@ -31,7 +31,7 @@ struct FillPointsView: View {
                 }
             }
             .navigationTitle("Fill in missing points")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }

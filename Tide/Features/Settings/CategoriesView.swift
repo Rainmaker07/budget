@@ -197,7 +197,7 @@ struct CategoryGroupView: View {
             }
         }
         .navigationTitle(category.displayName)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar { EditButton() }
         .sheet(item: $editorTarget) { target in
             CategoryEditorView(target: target)

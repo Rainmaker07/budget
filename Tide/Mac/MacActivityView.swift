@@ -1,0 +1,256 @@
+#if os(macOS)
+import CoreData
+import SwiftUI
+import TideKit
+
+/// Activity on the Mac: every transaction in a sortable table, quick filters
+/// and search above it, and the selected transaction in the inspector on the
+/// right. Double-click edits, ⌫ deletes, Space marks it verified.
+struct MacActivityView: View {
+    enum Filter: String, CaseIterable, Identifiable {
+        case all = "All", expenses = "Expenses", income = "Income", transfers = "Transfers", unverified = "Unverified"
+        var id: String { rawValue }
+    }
+
+    struct Row: Identifiable {
+        let id: NSManagedObjectID
+        let date: Date
+        let payee: String
+        let category: String
+        let account: String
+        let amount: Decimal
+        let amountText: String
+        let verified: Bool
+    }
+
+    @Environment(AppModel.self) private var model
+    @Environment(\.managedObjectContext) private var context
+    @AppStorage("settings.verify.enabled") private var verifyEnabled = false
+
+    @FetchRequest(fetchRequest: MacActivityView.entriesRequest)
+    private var entries: FetchedResults<LedgerEntry>
+
+    private static var entriesRequest: NSFetchRequest<LedgerEntry> {
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
+        request.predicate = LedgerEntry.notInvestmentInternal
+        request.relationshipKeyPathsForPrefetching = ["place", "category", "payer", "account", "toAccount"]
+        return request
+    }
+
+    @State private var filter: Filter = .all
+    @State private var search = ""
+    @State private var selection: NSManagedObjectID?
+    @State private var showsInspector = true
+    @State private var sortOrder = [KeyPathComparator(\Row.date, order: .reverse)]
+    @State private var editorMode: EntryEditorView.Mode?
+    @State private var deleting: NSManagedObjectID?
+
+    var body: some View {
+        let rows = self.rows
+        VStack(alignment: .leading, spacing: 14) {
+            header(rows)
+            filterBar
+            table(rows)
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 18)
+        .tideBackground(model.snapshot.summary.health)
+        .searchable(text: $search, placement: .toolbar, prompt: "Search transactions")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Inspector", systemImage: "sidebar.right") { showsInspector.toggle() }
+                    .help("Show or hide the inspector (⌥⌘I)")
+                    .keyboardShortcut("i", modifiers: [.command, .option])
+            }
+        }
+        .inspector(isPresented: $showsInspector) {
+            inspector
+                .inspectorColumnWidth(min: 300, ideal: 350, max: 460)
+        }
+        .sheet(item: $editorMode) { mode in
+            EntryEditorView(mode: mode)
+                .frame(minWidth: 520, minHeight: 680)
+        }
+        .confirmationDialog("Delete this transaction?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                if let id = deleting, let entry = entry(id) {
+                    if selection == id { selection = nil }
+                    context.delete(entry)
+                    try? context.save()
+                }
+                deleting = nil
+            }
+        }
+    }
+
+    // MARK: - Parts
+
+    private func header(_ rows: [Row]) -> some View {
+        let spent = rows.filter { $0.amount < 0 }.reduce(Decimal(0)) { $0 - $1.amount }
+        let received = rows.filter { $0.amount > 0 }.reduce(Decimal(0)) { $0 + $1.amount }
+        return HStack(alignment: .lastTextBaseline, spacing: 14) {
+            Text("Activity")
+                .font(.system(size: 30, weight: .bold))
+            Text("\(rows.count) transactions")
+                .font(.callout)
+                .foregroundStyle(TidePalette.secondaryText)
+            Spacer()
+            Text("Spent \(model.money(spent).formatted()) · Received \(model.money(received).formatted())")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(TidePalette.secondaryText)
+        }
+    }
+
+    private var filterBar: some View {
+        HStack(spacing: 6) {
+            ForEach(Filter.allCases) { option in
+                if option != .unverified || verifyEnabled {
+                    let isOn = filter == option
+                    Button(option.rawValue) { filter = option }
+                        .buttonStyle(.plain)
+                        .font(.callout.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .frame(height: 28)
+                        .foregroundStyle(isOn ? Color.white : Color.primary)
+                        .background(isOn ? TidePalette.accent(for: .calm) : Color.primary.opacity(0.07), in: .capsule)
+                }
+            }
+        }
+    }
+
+    private func table(_ rows: [Row]) -> some View {
+        Table(rows, selection: $selection, sortOrder: $sortOrder) {
+            TableColumn("Date", value: \.date) { row in
+                Text(row.date, format: .dateTime.day().month(.abbreviated).year())
+                    .foregroundStyle(TidePalette.secondaryText)
+            }
+            .width(min: 90, ideal: 110, max: 130)
+            TableColumn("Payee", value: \.payee) { row in
+                Text(row.payee).fontWeight(.medium)
+            }
+            .width(min: 140, ideal: 220)
+            TableColumn("Category", value: \.category)
+                .width(min: 110, ideal: 170)
+            TableColumn("Account", value: \.account)
+                .width(min: 110, ideal: 170)
+            TableColumn("Amount", value: \.amount) { row in
+                Text(row.amountText)
+                    .monospacedDigit()
+                    .fontWeight(.semibold)
+                    .foregroundStyle(row.amount > 0 ? TidePalette.income : Color.primary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .width(min: 90, ideal: 120, max: 160)
+            TableColumn("✓") { row in
+                Button {
+                    toggleVerified(row.id)
+                } label: {
+                    Image(systemName: row.verified ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(row.verified ? TidePalette.income : TidePalette.secondaryText)
+                }
+                .buttonStyle(.borderless)
+                .help(row.verified ? "Verified" : "Not verified")
+            }
+            .width(28)
+        }
+        .scrollContentBackground(.hidden)
+        .background(.regularMaterial, in: .rect(cornerRadius: 14))
+        .clipShape(.rect(cornerRadius: 14))
+        .padding(.bottom, 16)
+        .contextMenu(forSelectionType: NSManagedObjectID.self) { ids in
+            if let id = ids.first, let entry = entry(id) {
+                Button("Edit…") { editorMode = .edit(entry) }
+                Button("Duplicate…") { editorMode = .duplicate(entry) }
+                Button(entry.verified ? "Mark as Not Verified" : "Mark as Verified") { toggleVerified(id) }
+                Divider()
+                Button("Delete…", role: .destructive) { deleting = id }
+            }
+        } primaryAction: { ids in
+            if let id = ids.first, let entry = entry(id) { editorMode = .edit(entry) }
+        }
+        .onDeleteCommand {
+            if let selection { deleting = selection }
+        }
+        .onKeyPress(.space) {
+            guard let selection else { return .ignored }
+            toggleVerified(selection)
+            return .handled
+        }
+    }
+
+    @ViewBuilder
+    private var inspector: some View {
+        if let id = selection, let entry = entry(id) {
+            NavigationStack {
+                EntryDetailView(entry: entry)
+            }
+            .id(id)
+        } else {
+            ContentUnavailableView("No Transaction Selected", systemImage: "list.bullet.rectangle",
+                                   description: Text("Select a transaction to see and change it here."))
+        }
+    }
+
+    // MARK: - Data
+
+    private var rows: [Row] {
+        let query = search.trimmingCharacters(in: .whitespaces).lowercased()
+        let currency = model.currency
+        return entries.compactMap { entry -> Row? in
+            switch filter {
+            case .all: break
+            case .expenses: guard entry.kind == .expense else { return nil }
+            case .income: guard entry.kind == .income else { return nil }
+            case .transfers: guard entry.kind == .transfer else { return nil }
+            case .unverified: guard !entry.verified else { return nil }
+            }
+            let category = entry.category?.path ?? entry.typeTitle
+            let account = accountText(entry)
+            if !query.isEmpty {
+                let haystack = [entry.title, category, account, entry.note ?? "", entry.otherPayer ?? ""]
+                    .joined(separator: " ").lowercased()
+                guard haystack.contains(query) else { return nil }
+            }
+            let money = Money(entry.base, currency)
+            let signed: Decimal
+            let text: String
+            switch entry.kind {
+            case .income:
+                signed = entry.base
+                text = money.formatted(signed: true)
+            case .expense:
+                signed = -entry.base
+                text = (-money).formatted(signed: true)
+            case .transfer:
+                signed = 0
+                text = entry.isExchange ? entry.original.formatted() : money.formatted()
+            }
+            return Row(id: entry.objectID, date: entry.date ?? .distantPast, payee: entry.title, category: category,
+                       account: account, amount: signed, amountText: text, verified: entry.verified)
+        }
+        .sorted(using: sortOrder)
+    }
+
+    private func accountText(_ entry: LedgerEntry) -> String {
+        let from = entry.account?.shortLabel
+        if entry.kind == .transfer, let to = entry.toAccount?.shortLabel {
+            if let from, from != to { return "\(from) → \(to)" }
+            return from == nil ? "→ \(to)" : to
+        }
+        return from ?? "—"
+    }
+
+    private func entry(_ id: NSManagedObjectID) -> LedgerEntry? {
+        guard let entry = try? context.existingObject(with: id) as? LedgerEntry, !entry.isDeleted else { return nil }
+        return entry
+    }
+
+    private func toggleVerified(_ id: NSManagedObjectID) {
+        guard let entry = entry(id) else { return }
+        entry.setVerified(!entry.verified)
+        try? context.save()
+    }
+}
+#endif

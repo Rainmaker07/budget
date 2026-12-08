@@ -1,6 +1,10 @@
 import SwiftUI
 import TideKit
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// Named colors stored on categories, members, accounts and goals.
 enum TidePalette {
@@ -44,6 +48,7 @@ enum TidePalette {
 
     /// Captions and secondary labels: a little darker than the system gray in
     /// light mode, where it sits on frosted glass over a pastel background.
+    #if os(iOS)
     static let secondaryText = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor.secondaryLabel.resolvedColor(with: traits)
@@ -56,6 +61,20 @@ enum TidePalette {
             return UIColor(red: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1)
         })
     }
+    #else
+    static let secondaryText = Color(NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor.secondaryLabelColor
+            : NSColor(white: 0.28, alpha: 1)
+    })
+
+    static func adaptive(light: (Double, Double, Double), dark: (Double, Double, Double)) -> Color {
+        Color(NSColor(name: nil) { appearance in
+            let rgb = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            return NSColor(red: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1)
+        })
+    }
+    #endif
 
     /// Ring color for a single category line.
     static func status(_ status: BudgetStatus, base: Color) -> Color {

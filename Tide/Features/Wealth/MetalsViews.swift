@@ -196,7 +196,7 @@ struct MetalItemEditor: View {
                         Text("Weight of one")
                         Spacer()
                         TextField("1", value: $weight, format: .number.precision(.fractionLength(0...3)))
-                            .keyboardType(.decimalPad)
+                            .tideKeyboard(.decimal)
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: 90)
                         Picker("Unit", selection: $unit) {
@@ -228,7 +228,7 @@ struct MetalItemEditor: View {
                 }
             }
             .navigationTitle(item == nil ? "Add item" : "Edit item")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
@@ -320,7 +320,7 @@ struct MetalPriceSheet: View {
                 }
             }
             .navigationTitle("Set price")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }

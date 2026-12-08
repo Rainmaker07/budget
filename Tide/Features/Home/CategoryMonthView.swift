@@ -163,7 +163,7 @@ struct CategoryMonthView: View {
         }
         .tideBackground(model.snapshot.summary.health)
         .navigationTitle(category.displayName)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .sheet(isPresented: $editingBudget) {
             BudgetEditorView(category: category, month: month)
         }

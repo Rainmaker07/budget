@@ -1,8 +1,8 @@
 # Tide
 
-**Version 0.5.12** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
+**Version 0.6.0** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
 
-A calm, Liquid Glass budget app for couples, for iOS 27.
+A calm, Liquid Glass budget app for couples, for iOS 27 and macOS 27.
 
 Track income, expenses, savings, investments and debts, budget each category
 by month, and see where your money goes, place by place. Euro first, with
@@ -67,6 +67,23 @@ With a free Apple ID the app stops opening 7 days after installing. Tide
 shows the exact time in Settings → About and reminds you a day and 3 hours
 before; just press **Run** in Xcode again (your data stays).
 
+## Run it on your Mac
+
+1. In Xcode, pick the **TideMac** scheme and **My Mac** as the run destination.
+2. Press **Run**. It signs to run locally, so no Team is needed (pick one
+   under *Signing & Capabilities* if Xcode asks).
+
+The Mac app keeps its own data. To bring your iPhone data over, on the
+iPhone go to Settings → Data → Back up now and send the `.tide` file to the
+Mac (AirDrop). On the Mac, use **Import & Export** (⇧⌘I) → Restore. The same
+way works back to the iPhone. iCloud sync replaces this later.
+
+On the Mac: sections in the toolbar (⌘1 – ⌘5), ⌘N adds a transaction,
+Activity is a table (click a column to sort) with the selected transaction
+in the inspector on the right (⌥⌘I hides it), double-click edits, ⌫ deletes,
+Space marks a transaction verified, ⌘, opens Settings. Receipt scanning with
+the camera, app icons and PDF report export are iPhone-only for now.
+
 ### Demo data
 
 To look around with a realistic month of sample data, edit the scheme
@@ -80,6 +97,7 @@ real data.
 Tide.xcodeproj          Xcode project (folders are synced automatically)
 Tide/
   App/                  App entry, app-wide model, month snapshot, version info
+  Mac/                  The Mac app: window, toolbar sections, Activity table + inspector
   DesignSystem/         Glass components, background, palette, logos, pickers
   Features/             Home, Quick Add / editor, Activity, Places, Settings…
   Persistence/          Core Data schema (versioned, in code), migration, stores, demo data

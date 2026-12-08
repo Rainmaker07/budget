@@ -2,7 +2,9 @@ import PhotosUI
 import SwiftUI
 import TideKit
 import Vision
+#if os(iOS)
 import VisionKit
+#endif
 
 /// A scanned receipt: what was read from it and the photo to keep.
 struct ScannedReceipt {
@@ -21,7 +23,7 @@ enum ReceiptReader {
             request.recognitionLevel = .accurate
             request.recognitionLanguages = ["de-DE", "en-US"]
             request.usesLanguageCorrection = true
-            let handler = VNImageRequestHandler(cgImage: cgImage, orientation: cgOrientation(image.imageOrientation))
+            let handler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation(of: image))
             try? handler.perform([request])
             let observations = request.results ?? []
             // Group words on the same line (similar height), then left to right.
@@ -54,10 +56,19 @@ enum ReceiptReader {
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.drawUpright(in: CGRect(origin: .zero, size: size)) }
         return resized.jpegData(compressionQuality: 0.7)
     }
 
+    static func orientation(of image: UIImage) -> CGImagePropertyOrientation {
+        #if os(iOS)
+        cgOrientation(image.imageOrientation)
+        #else
+        .up
+        #endif
+    }
+
+    #if os(iOS)
     static func cgOrientation(_ orientation: UIImage.Orientation) -> CGImagePropertyOrientation {
         switch orientation {
         case .up: .up
@@ -71,6 +82,7 @@ enum ReceiptReader {
         @unknown default: .up
         }
     }
+    #endif
 }
 
 /// Choose the camera or a photo, then read the receipt.
@@ -99,6 +111,7 @@ struct ReceiptScanSheet: View {
                     ProgressView("Reading…").padding()
                 } else {
                     VStack(spacing: 10) {
+                        #if os(iOS)
                         if VNDocumentCameraViewController.isSupported {
                             Button {
                                 showsCamera = true
@@ -108,6 +121,7 @@ struct ReceiptScanSheet: View {
                             .buttonStyle(.glassProminent)
                             .controlSize(.large)
                         }
+                        #endif
                         PhotosPicker(selection: $photo, matching: .images) {
                             Label("Choose a photo", systemImage: "photo.on.rectangle").frame(maxWidth: .infinity)
                         }
@@ -118,7 +132,7 @@ struct ReceiptScanSheet: View {
                 }
                 Spacer()
             }
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
@@ -131,13 +145,15 @@ struct ReceiptScanSheet: View {
             }
         }
         .presentationDetents([.medium])
-        .fullScreenCover(isPresented: $showsCamera) {
+        #if os(iOS)
+        .tideFullScreenCover(isPresented: $showsCamera) {
             DocumentCamera { image in
                 showsCamera = false
                 if let image { read(image) }
             }
             .ignoresSafeArea()
         }
+        #endif
         .onChange(of: photo) {
             guard let photo else { return }
             Task {
@@ -163,6 +179,7 @@ struct ReceiptScanSheet: View {
     }
 }
 
+#if os(iOS)
 /// VisionKit's document camera (edge detection, perspective correction).
 struct DocumentCamera: UIViewControllerRepresentable {
     var onFinish: (UIImage?) -> Void
@@ -194,6 +211,7 @@ struct DocumentCamera: UIViewControllerRepresentable {
         }
     }
 }
+#endif
 
 /// The receipt photo, full screen with zoom.
 struct ReceiptPhotoView: View {
@@ -214,7 +232,7 @@ struct ReceiptPhotoView: View {
             }
             .background(Color.black)
             .navigationTitle("Receipt")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }

@@ -136,7 +136,7 @@ struct RevolutImportView: View {
                 }
             }
             .navigationTitle("Import from \(bank)")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }

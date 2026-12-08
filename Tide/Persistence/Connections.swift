@@ -3,7 +3,11 @@ import Foundation
 import Observation
 import Security
 import TideKit
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// API keys stored in the iPhone's Keychain (never in the database or backups).
 enum Keychain {

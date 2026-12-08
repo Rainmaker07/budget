@@ -40,7 +40,7 @@ struct CountingSheet: View {
                     .labelsHidden()
                     if choice == .partly {
                         TextField("Part that counts, e.g. 40 or 30 %", text: $partText)
-                            .keyboardType(.numbersAndPunctuation)
+                            .tideKeyboard(.numbersAndPunctuation)
                     }
                 } header: {
                     Text("Counts in budgets")
@@ -109,7 +109,7 @@ struct CountingSheet: View {
                 }
             }
             .navigationTitle("Counts in budgets")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }

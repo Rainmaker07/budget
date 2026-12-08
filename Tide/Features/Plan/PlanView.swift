@@ -84,7 +84,7 @@ struct PlanView: View {
             .tideBackground(snapshot.summary.health)
             .navigationTitle("Plan")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { planMenu }
+                ToolbarItem(placement: .tideTrailing) { planMenu }
             }
             .navigationDestination(isPresented: $opensSubscriptions) { SubscriptionsView() }
             .sheet(isPresented: $showsBills) { UpcomingBillsSheet() }

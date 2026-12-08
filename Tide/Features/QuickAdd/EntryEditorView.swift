@@ -204,9 +204,9 @@ struct EntryEditorView: View {
                 bottomBar
             }
             .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .alert("RevPoints", isPresented: $editingPoints) {
-                TextField("Points", text: $pointsText).keyboardType(.decimalPad)
+                TextField("Points", text: $pointsText).tideKeyboard(.decimal)
                 Button("Cancel", role: .cancel) {}
                 Button("Save") { points = RevPoints.parse(pointsText) ?? 0 }
             } message: {
@@ -219,7 +219,7 @@ struct EntryEditorView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .tideTrailing) {
                     Button("Scan receipt", systemImage: receiptData == nil ? "doc.text.viewfinder" : "doc.text.fill") { scanning = true }
                 }
             }
@@ -368,7 +368,7 @@ struct EntryEditorView: View {
                         Text(baseCurrency.symbol())
                             .foregroundStyle(TidePalette.secondaryText)
                         TextField("0.00", text: $chargedText)
-                            .keyboardType(.decimalPad)
+                            .tideKeyboard(.decimal)
                             .multilineTextAlignment(.trailing)
                             .focused($focusedField, equals: .charged)
                             .frame(maxWidth: 110)
@@ -420,7 +420,7 @@ struct EntryEditorView: View {
                 TextField(kind == .income ? "From (employer, client…)" : "Place (shop, vendor…)", text: $placeText)
                     .font(.body.weight(.medium))
                     .focused($focusedField, equals: .place)
-                    .textInputAutocapitalization(.words)
+                    .tideCapitalization(.words)
                     .autocorrectionDisabled()
                     .submitLabel(.done)
                     .onSubmit(commitTypedPlace)
@@ -749,7 +749,7 @@ struct EntryEditorView: View {
                             }
                             Spacer(minLength: 4)
                             TextField("0 or 30%", text: $line.amountText)
-                                .keyboardType(.numbersAndPunctuation)
+                                .tideKeyboard(.numbersAndPunctuation)
                                 .multilineTextAlignment(.trailing)
                                 .monospacedDigit()
                                 .frame(maxWidth: 90)

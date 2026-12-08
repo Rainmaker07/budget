@@ -112,9 +112,9 @@ struct RewardsView: View {
         .scrollIndicators(.hidden)
         .tideBackground(model.snapshot.summary.health)
         .navigationTitle("Rewards")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .tideTrailing) {
                 Button("Add shop", systemImage: "plus") { editing = .new }
             }
         }
@@ -258,7 +258,7 @@ struct RewardShopEditor: View {
                     TextField("Shop", text: $name)
                     HStack {
                         TextField("140", text: $rateText)
-                            .keyboardType(.decimalPad)
+                            .tideKeyboard(.decimal)
                             .frame(maxWidth: 80)
                         Text("points per 1 \(model.currency.symbol())")
                     }
@@ -267,7 +267,7 @@ struct RewardShopEditor: View {
                 }
                 Section {
                     TextField("5 10 15 25 50 100", text: $amountsText)
-                        .keyboardType(.numbersAndPunctuation)
+                        .tideKeyboard(.numbersAndPunctuation)
                 } header: {
                     Text("Vouchers (\(model.currency.symbol()))")
                 } footer: {
@@ -275,7 +275,7 @@ struct RewardShopEditor: View {
                 }
             }
             .navigationTitle(shop == nil ? "New shop" : "Edit shop")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }

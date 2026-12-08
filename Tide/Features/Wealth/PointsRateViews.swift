@@ -170,13 +170,13 @@ struct PointsRateSheet: View {
                 Section {
                     HStack {
                         TextField("1", text: $pointsText)
-                            .keyboardType(.decimalPad)
+                            .tideKeyboard(.decimal)
                             .focused($focused)
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: 70)
                         Text(RevPoints.parse(pointsText) == 1 ? "point per" : "points per")
                         TextField("10", text: $eurosText)
-                            .keyboardType(.decimalPad)
+                            .tideKeyboard(.decimal)
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: 70)
                         Text(model.currency.symbol())
@@ -200,7 +200,7 @@ struct PointsRateSheet: View {
                 }
             }
             .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
@@ -257,7 +257,7 @@ struct PlaceChooser: View {
         }
         .searchable(text: $search, prompt: "Search places")
         .navigationTitle("Place")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .onAppear { if places.isEmpty { places = PlaceStore.ranked(in: model.household, context: context) } }
     }
 

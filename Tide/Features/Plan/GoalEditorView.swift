@@ -120,7 +120,7 @@ struct GoalEditorView: View {
                 }
             }
             .navigationTitle(existing == nil ? "New goal" : "Edit goal")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }

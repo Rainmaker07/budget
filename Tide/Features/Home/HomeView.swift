@@ -107,14 +107,14 @@ struct HomeView: View {
             .tideBackground(snapshot.summary.health)
             .navigationTitle(monthTitle)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .tideLeading) {
                     AddButton()
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .tideTrailing) {
                     MonthSwitcher()
                 }
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarSpacer(.fixed, placement: .tideTrailing)
+                ToolbarItem(placement: .tideTrailing) {
                     HouseholdButton { sheet = .settings }
                 }
             }

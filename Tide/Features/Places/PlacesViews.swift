@@ -1,7 +1,11 @@
 import Charts
 import CoreData
 import PhotosUI
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 import SwiftUI
 import TideKit
 
@@ -218,9 +222,9 @@ struct PlaceDetailView: View {
             .padding(.bottom, 32)
         }
         .tideBackground(model.snapshot.summary.health)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .tideTrailing) {
                 PlaceOptionsMenu(state: menuState, perform: perform)
                     .equatable()
             }
@@ -260,8 +264,8 @@ struct PlaceDetailView: View {
         }
         .alert("Website", isPresented: $editingWebsite) {
             TextField("e.g. koro.de", text: $websiteText)
-                .textInputAutocapitalization(.never)
-                .keyboardType(.URL)
+                .tideCapitalization(.never)
+                .tideKeyboard(.url)
             Button("Cancel", role: .cancel) {}
             Button("Save") {
                 let cleaned = LogoService.cleanDomain(websiteText)
@@ -486,7 +490,7 @@ struct MergePlaceSheet: View {
             }
             .searchable(text: $search, prompt: "Search places")
             .navigationTitle("Merge \(source.displayName) into…")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
@@ -600,7 +604,7 @@ struct PlaceLogoEditor: View {
                 }
             }
             .navigationTitle(place.displayName)
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
@@ -711,7 +715,7 @@ struct PlaceCategoryPicker: View {
                 }
             }
             .navigationTitle("Category for all")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }

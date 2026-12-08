@@ -1,0 +1,100 @@
+#if os(macOS)
+import SwiftUI
+import TideKit
+
+/// Tide on the Mac (0.6): the same data model and screens as the iPhone, in
+/// a Mac window with the sections in the toolbar, a transaction table with an
+/// inspector, menu commands and a Settings window. Data moves between the
+/// iPhone and the Mac with backups (Settings → Data) until iCloud sync.
+@main
+struct TideMacApp: App {
+    @State private var model: AppModel
+    @State private var lock = AppLock()
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        let persistence = PersistenceController.shared
+        if LaunchOptions.isDemo {
+            DemoData.populate(persistence.viewContext, mode: LaunchOptions.budgetMode ?? .limits)
+        }
+        _model = State(initialValue: AppModel(context: persistence.viewContext))
+    }
+
+    var body: some Scene {
+        WindowGroup("Tide") {
+            MacRootView()
+                .environment(model)
+                .environment(\.managedObjectContext, model.context)
+                .overlay {
+                    if lock.isLocked { LockScreen(lock: lock) }
+                }
+                .onOpenURL { url in model.open(url) }
+                .frame(minWidth: 1000, minHeight: 640)
+        }
+        .defaultSize(width: 1320, height: 860)
+        .windowToolbarStyle(.unified)
+        .commands { MacCommands(model: model) }
+        .onChange(of: scenePhase) {
+            switch scenePhase {
+            case .active:
+                lock.willBecomeActive()
+                model.becameActive()
+            case .background:
+                lock.didEnterBackground()
+            default:
+                break
+            }
+        }
+
+        Settings {
+            SettingsView()
+                .environment(model)
+                .environment(\.managedObjectContext, model.context)
+                .frame(minWidth: 560, minHeight: 640)
+        }
+    }
+}
+
+/// The menu bar: New Transaction (⌘N), import and export (⇧⌘I), and the
+/// sections in a Go menu (⌘1 – ⌘5).
+struct MacCommands: Commands {
+    let model: AppModel
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New Transaction") { model.showsQuickAdd = true }
+                .keyboardShortcut("n")
+            Button("Import & Export…") { model.showsDataSheet = true }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+        }
+        CommandMenu("Go") {
+            ForEach(Array(AppTab.allCases.enumerated()), id: \.element) { index, tab in
+                Button(tab.title) { model.selectedTab = tab }
+                    .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
+            }
+        }
+    }
+}
+
+extension AppTab {
+    var title: String {
+        switch self {
+        case .home: "Home"
+        case .activity: "Activity"
+        case .plan: "Plan"
+        case .wealth: "Wealth"
+        case .reports: "Reports"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .home: "drop.fill"
+        case .activity: "list.bullet.rectangle.fill"
+        case .plan: "chart.pie.fill"
+        case .wealth: "building.columns.fill"
+        case .reports: "chart.xyaxis.line"
+        }
+    }
+}
+#endif

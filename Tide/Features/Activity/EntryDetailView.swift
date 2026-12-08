@@ -48,9 +48,9 @@ struct EntryDetailView: View {
             .padding(.bottom, 32)
         }
         .tideBackground(model.snapshot.summary.health)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .tideTrailing) {
                 // A move between pockets has no category to edit; change its pockets below.
                 if !PocketStore.isPocketMove(entry) {
                     Button("Edit") {
@@ -78,7 +78,7 @@ struct EntryDetailView: View {
         .sheet(isPresented: $assigningTrip) {
             TripAssignSheet(entry: entry)
         }
-        .fullScreenCover(isPresented: $showsReceipt) {
+        .tideFullScreenCover(isPresented: $showsReceipt) {
             if let data = entry.receiptData {
                 ReceiptPhotoView(data: data) {
                     entry.receiptData = nil
@@ -91,7 +91,7 @@ struct EntryDetailView: View {
             tripName = TripStore.trip(for: entry, household: model.household, context: context)?.name
         }
         .alert("RevPoints", isPresented: $editingPoints) {
-            TextField("Points", text: $pointsText).keyboardType(.decimalPad)
+            TextField("Points", text: $pointsText).tideKeyboard(.decimal)
             Button("Cancel", role: .cancel) {}
             if let rate = PointsStore.rate(account: entry.account, member: entry.payer, place: entry.place) {
                 let calculated = RevPoints.points(for: entry.base, rate: rate)
@@ -730,7 +730,7 @@ private struct QuickCategoryPicker: View {
                 }
             }
             .navigationTitle("Category")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }

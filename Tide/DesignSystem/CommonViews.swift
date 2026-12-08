@@ -1,7 +1,11 @@
 import CoreData
 import SwiftUI
 import TideKit
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// A round glass action with its label underneath, like Wallet's quick
 /// actions. The label never wraps; at very large text sizes only the icon
@@ -42,6 +46,7 @@ struct QuickActionButton: View {
     }
 }
 
+#if os(iOS)
 /// Presents the system share sheet for files.
 struct ShareSheet: UIViewControllerRepresentable {
     var items: [Any]
@@ -52,6 +57,7 @@ struct ShareSheet: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
+#endif
 
 /// A shareable file wrapper for `.sheet(item:)`.
 struct SharedFile: Identifiable {
@@ -85,7 +91,7 @@ struct CountryPicker: View {
             .searchable(text: $search, prompt: "Search countries")
             .task { recent = TripStore.recentCountries(model.household, context: context).filter { $0 != home } }
             .navigationTitle("Country")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
@@ -152,7 +158,7 @@ struct CurrencyPicker: View {
             }
             .searchable(text: $search, prompt: "Search, e.g. rupee or INR")
             .navigationTitle("Currency")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
@@ -206,7 +212,7 @@ struct MonthHistorySheet: View {
                 }
             }
             .navigationTitle("Months")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }

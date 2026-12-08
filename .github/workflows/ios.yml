@@ -213,3 +213,73 @@ jobs:
               echo "::warning::$tag points at unknown commit $commit"
             fi
           done
+
+  mac:
+    name: Mac app build
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        run: |
+          BEST=""; BEST_VERSION="0"
+          for app in /Applications/Xcode*.app; do
+            v=$(defaults read "$app/Contents/Info" CFBundleShortVersionString 2>/dev/null || echo 0)
+            if [ "$(printf '%s\n%s\n' "$BEST_VERSION" "$v" | sort -V | tail -1)" = "$v" ]; then
+              BEST="$app"; BEST_VERSION="$v"
+            fi
+          done
+          sudo xcode-select -s "$BEST"
+          xcodebuild -version
+          MAJOR=${BEST_VERSION%%.*}
+          if [ "$MAJOR" -lt 27 ]; then
+            # CI-only: build against the newest SDK the runner has.
+            echo "::warning::Runner has no Xcode 27 (newest is $BEST_VERSION). Building for macOS $MAJOR; the project itself targets macOS 27."
+            sed -i '' "s/MACOSX_DEPLOYMENT_TARGET = 27.0;/MACOSX_DEPLOYMENT_TARGET = $MAJOR.0;/" Tide.xcodeproj/project.pbxproj
+            sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = 27.0;/IPHONEOS_DEPLOYMENT_TARGET = $MAJOR.0;/" Tide.xcodeproj/project.pbxproj
+            sed -i '' "s/.iOS(\"27.0\")/.iOS(\"$MAJOR.0\")/" Packages/TideKit/Package.swift
+          fi
+
+      - name: Build the Mac app
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Tide.xcodeproj \
+            -scheme TideMac \
+            -configuration Debug \
+            -destination "platform=macOS" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee mac-build.log | grep -E "error:|warning: .*Tide/|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" mac-build.log
+
+      - name: Screenshot the Mac app
+        continue-on-error: true
+        run: |
+          APP=build/Build/Products/Debug/Tide.app
+          mkdir -p mac-screenshots
+          for tab in home activity plan wealth reports; do
+            "$APP/Contents/MacOS/Tide" -demo YES -tab "$tab" &
+            PID=$!
+            sleep 10
+            screencapture -x "mac-screenshots/mac-$tab.png" || true
+            kill "$PID" || true
+            sleep 2
+          done
+
+      - name: Upload Mac screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-screenshots
+          path: mac-screenshots
+          if-no-files-found: ignore
+
+      - name: Upload Mac build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-build-log
+          path: mac-build.log
+          if-no-files-found: ignore

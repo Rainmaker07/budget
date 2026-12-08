@@ -120,7 +120,7 @@ struct SettingsView: View {
                             Text("New accounts: 1 point per")
                             Spacer()
                             TextField("10", text: $eurosPerPointText)
-                                .keyboardType(.decimalPad)
+                                .tideKeyboard(.decimal)
                                 .multilineTextAlignment(.trailing)
                                 .frame(maxWidth: 80)
                             Text(model.currency.symbol())
@@ -163,11 +163,13 @@ struct SettingsView: View {
                     } label: {
                         Label("Storage", systemImage: "internaldrive")
                     }
+                    #if os(iOS)
                     NavigationLink {
                         AppIconView()
                     } label: {
                         Label("App icon", systemImage: "app.badge")
                     }
+                    #endif
                 } footer: {
                     Text("Your data is encrypted on this iPhone whenever it's locked.")
                 }
@@ -225,7 +227,7 @@ struct SettingsView: View {
             .navigationDestination(isPresented: $opensIcons) { AppIconView() }
             .sheet(isPresented: $fillingPoints) { FillPointsView() }
             .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", systemImage: "checkmark") {

@@ -21,7 +21,7 @@ struct ConnectionsView: View {
                 SecureField("API key", text: $eodhdKey)
                     .textContentType(.password)
                     .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
+                    .tideCapitalization(.never)
                     .onSubmit(saveKeys)
                 Picker("Update prices every", selection: $refreshMinutes) {
                     Text("15 minutes").tag(15)
@@ -56,7 +56,7 @@ struct ConnectionsView: View {
                     .onChange(of: autoLogos) { LogoService.isEnabled = autoLogos }
                 SecureField("Publishable key (pk_…)", text: $logoKey)
                     .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
+                    .tideCapitalization(.never)
                     .onSubmit(saveKeys)
                 Button("Find logos for my places", systemImage: "sparkles") {
                     saveKeys()

@@ -144,23 +144,23 @@ struct ActivityView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         if isSelecting {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: .tideLeading) {
                 let all = Set(filteredEntries.map(\.objectID))
                 Button(!all.isEmpty && all.isSubset(of: selection) ? "Deselect all" : "Select all") {
                     if all.isSubset(of: selection) { selection.removeAll() } else { selection = all }
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .tideTrailing) {
                 Button("Done") { withAnimation { editMode = .inactive } }
                     .fontWeight(.semibold)
             }
         } else {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: .tideLeading) {
                 AddButton()
             }
         }
         if !isSelecting, mode == .transactions {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .tideTrailing) {
                 StableMenu(key: entries.isEmpty, accessibilityLabel: "Activity options") {
                     Button("Select", systemImage: "checkmark.circle") { withAnimation { editMode = .active } }
                         .disabled(entries.isEmpty)
@@ -258,9 +258,11 @@ struct ActivityView: View {
             }
         }
         .listStyle(.insetGrouped)
+        #if os(iOS)
         .environment(\.editMode, $editMode)
+        #endif
         .defaultScrollAnchor(LaunchOptions.scrollsToBottom ? .bottom : .top)
-        .listSectionSpacing(14)
+        .tideListSectionSpacing(14)
         .scrollContentBackground(.hidden)
         .tideBackground(model.snapshot.summary.health)
         .searchable(text: $search, prompt: mode == .transactions ? "Search transactions" : "Search places")
@@ -611,7 +613,9 @@ struct ActivityFilterSheet: View {
                             }
                         }
                     }
+                    #if os(iOS)
                     .pickerStyle(.navigationLink)
+                    #endif
                 }
                 Section("Account") {
                     Picker("Account", selection: $filter.accountID) {
@@ -632,7 +636,7 @@ struct ActivityFilterSheet: View {
                 }
             }
             .navigationTitle("Filters")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", systemImage: "checkmark") { dismiss() }
@@ -672,7 +676,7 @@ struct TimeFrameSheet: View {
                 }
             }
             .navigationTitle("Time frame")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }

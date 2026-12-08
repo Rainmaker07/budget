@@ -62,7 +62,7 @@ struct EntryListPage: View {
         .scrollIndicators(.hidden)
         .tideBackground(model.snapshot.summary.health)
         .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
     }
 
     @ViewBuilder

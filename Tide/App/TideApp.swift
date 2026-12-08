@@ -1,6 +1,7 @@
 import SwiftUI
 import TideKit
 
+#if os(iOS)
 @main
 struct TideApp: App {
     @State private var model: AppModel
@@ -42,3 +43,4 @@ struct TideApp: App {
         }
     }
 }
+#endif

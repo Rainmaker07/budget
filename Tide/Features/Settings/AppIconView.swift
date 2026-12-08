@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// The app icons to choose from. nil = the default icon.
 enum AppIconChoice: String, CaseIterable, Identifiable {
@@ -13,8 +17,12 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
     var title: String { self == .standard ? "Tide" : rawValue }
 
     static var current: AppIconChoice {
+        #if os(iOS)
         let name = UIApplication.shared.alternateIconName
         return allCases.first { $0.iconName == name } ?? .standard
+        #else
+        return .standard
+        #endif
     }
 }
 
@@ -62,13 +70,14 @@ struct AppIconView: View {
         }
         .tideBackground(model.snapshot.summary.health)
         .navigationTitle("App icon")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .alert("The icon couldn't be changed", isPresented: $failed) {
             Button("OK", role: .cancel) {}
         }
     }
 
     private func choose(_ choice: AppIconChoice) {
+        #if os(iOS)
         guard choice != selected, UIApplication.shared.supportsAlternateIcons else { return }
         let previous = selected
         selected = choice
@@ -80,5 +89,6 @@ struct AppIconView: View {
                 failed = true
             }
         }
+        #endif
     }
 }

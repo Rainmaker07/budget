@@ -209,16 +209,22 @@ when on.
 Transfers between your accounts need no category; withdrawals from a
 category-linked savings, investment or debt account lower its monthly total.
 
-### v0.6 — iCloud sync & couples (needs a paid Apple Developer account)
-Sync across your devices with end-to-end encrypted sensitive fields
+### ✅ v0.6.0 — Tide for Mac
+Native macOS app on the same code: sections as a segmented control in the
+toolbar, Activity as a sortable table with an inspector, menu commands and
+keyboard shortcuts, Settings window. Data moves between iPhone and Mac with
+backups until iCloud sync.
+
+### v0.6.x — Mac polish
+Mac-shaped Home, Plan, Wealth and Reports (wider layouts, tables), menu bar
+Quick Add, drag and drop for CSV and backup files, PDF export and printing,
+receipt reading from photos and PDFs.
+
+### v0.7 — iCloud sync & couples (needs a paid Apple Developer account)
+Sync across your iPhone and Mac with end-to-end encrypted sensitive fields
 (amounts, places, notes, account names, balances), partner invite (CloudKit
 share), "who paid" from iCloud identity, private categories, splits and
 who-owes-whom, notifications.
-
-### v0.7 — Tide for Mac (needs iCloud sync)
-Native macOS app on the same code and iCloud data: sidebar, multiple
-windows, sortable tables, big charts, keyboard shortcuts, menu bar quick add,
-CSV import, printing.
 
 ### Later
 - Widgets, Live Activity, Siri / Shortcuts (moved from v0.5; widgets may need

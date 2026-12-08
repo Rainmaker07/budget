@@ -69,7 +69,7 @@ struct MergeAccountSheet: View {
                 }
             }
             .navigationTitle("Merge account")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }

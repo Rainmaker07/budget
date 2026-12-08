@@ -66,7 +66,7 @@ struct RecurringEditorView: View {
                         }
                     }
                     TextField(kind == .income ? "From (optional)" : "Place (optional)", text: $placeName)
-                        .textInputAutocapitalization(.words)
+                        .tideCapitalization(.words)
                 }
 
                 Section("Schedule") {
@@ -113,7 +113,7 @@ struct RecurringEditorView: View {
                 }
             }
             .navigationTitle(existing == nil ? "New recurring item" : "Edit recurring item")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }

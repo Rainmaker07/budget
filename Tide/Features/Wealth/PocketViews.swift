@@ -124,7 +124,7 @@ struct PocketEditorView: View {
                 }
             }
             .navigationTitle(pocket == nil ? "New pocket" : "Edit pocket")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -202,7 +202,7 @@ struct PocketMoveSheet: View {
                 }
             }
             .navigationTitle("Move money")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -285,9 +285,9 @@ struct PocketDetailView: View {
             .padding(.bottom, 32)
         }
         .tideBackground(model.snapshot.summary.health)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .tideTrailing) {
                 Menu {
                     Button("Move money", systemImage: "arrow.left.arrow.right") { moving = true }
                     Button("Edit pocket", systemImage: "pencil") { editing = true }
@@ -376,7 +376,7 @@ struct ConvertToPocketSheet: View {
                 }
             }
             .navigationTitle("Make it a pocket")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
             }

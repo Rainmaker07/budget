@@ -1,6 +1,15 @@
 import SwiftUI
 import TideKit
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
+
+enum ReportExportError: LocalizedError {
+    case pdfNotOnMac
+    var errorDescription: String? { "PDF export comes to the Mac later. Export CSV instead." }
+}
 
 /// A report as plain tables, for PDF and CSV export.
 struct ReportDocument {
@@ -29,6 +38,7 @@ struct ReportDocument {
     /// An A4 PDF with the title and every table.
     @MainActor
     func pdfFile() throws -> URL {
+        #if os(iOS)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(fileName).pdf")
         let page = CGRect(x: 0, y: 0, width: 595, height: 842)
         let margin: CGFloat = 40
@@ -86,6 +96,9 @@ struct ReportDocument {
             }
         }
         return url
+        #else
+        throw ReportExportError.pdfNotOnMac
+        #endif
     }
 
     private var fileName: String {

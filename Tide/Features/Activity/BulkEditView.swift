@@ -95,7 +95,7 @@ struct BulkEditView: View {
                             Text("RevPoints")
                             Spacer()
                             TextField("Keep", text: $pointsText)
-                                .keyboardType(.decimalPad)
+                                .tideKeyboard(.decimal)
                                 .multilineTextAlignment(.trailing)
                                 .frame(maxWidth: 100)
                         }
@@ -125,7 +125,7 @@ struct BulkEditView: View {
                 }
             }
             .navigationTitle(entries.count == 1 ? "Edit 1 transaction" : "Edit \(entries.count) transactions")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }

@@ -30,7 +30,9 @@ struct RootView: View {
             }
         }
         .tint(TidePalette.accent(for: model.snapshot.summary.health))
+        #if os(iOS)
         .tabBarMinimizeBehavior(.never)
+        #endif
         .sheet(isPresented: $model.showsQuickAdd) {
             EntryEditorView(mode: .new)
         }

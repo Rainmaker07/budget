@@ -88,9 +88,9 @@ struct MonthlyResultsView: View {
         .scrollIndicators(.hidden)
         .tideBackground(model.snapshot.summary.health)
         .navigationTitle("Month by month")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .tideTrailing) {
                 Picker("Show", selection: $showsPercent) {
                     Text("€").tag(false)
                     Text("%").tag(true)
@@ -232,7 +232,7 @@ private struct MonthHoldingsSheet: View {
                 }
             }
             .navigationTitle(month.month.firstDay().formatted(.dateTime.month(.wide).year()))
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }

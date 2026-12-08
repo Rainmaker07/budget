@@ -1,6 +1,10 @@
 import CoreData
 import TideKit
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// A realistic month for Alex & Sam, used by previews, screenshots and the
 /// `-demo YES` launch argument. Never written to the real store.
@@ -571,7 +575,12 @@ enum DemoData {
             context.fill(CGRect(x: 0, y: 0, width: side, height: side))
             if boxed {
                 color.setFill()
-                UIBezierPath(roundedRect: CGRect(x: 12, y: 36, width: side - 24, height: 56), cornerRadius: 14).fill()
+                let box = CGRect(x: 12, y: 36, width: side - 24, height: 56)
+                #if os(iOS)
+                UIBezierPath(roundedRect: box, cornerRadius: 14).fill()
+                #else
+                NSBezierPath(roundedRect: box, xRadius: 14, yRadius: 14).fill()
+                #endif
             }
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: UIFont.systemFont(ofSize: boxed ? 28 : 40, weight: .heavy),

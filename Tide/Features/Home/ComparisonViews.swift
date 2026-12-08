@@ -342,7 +342,7 @@ struct ComparisonDetailView: View {
             }
             .tideBackground(model.snapshot.summary.health)
             .navigationTitle("This month vs before")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
@@ -470,6 +470,6 @@ struct ComparisonTransactionsView: View {
         }
         .tideBackground(model.snapshot.summary.health)
         .navigationTitle(category.displayName)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
     }
 }

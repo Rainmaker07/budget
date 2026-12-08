@@ -73,7 +73,7 @@ struct TripsReportView: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: .tideLeading) {
                 if selecting {
                     Button("Done") {
                         selecting = false
@@ -81,7 +81,7 @@ struct TripsReportView: View {
                     }
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .tideTrailing) {
                 StableMenu(key: gap, accessibilityLabel: "Trip options") {
                     Button("Add trip", systemImage: "plus") { adding = true }
                     Button("Select to merge", systemImage: "checkmark.circle") { selecting = true }
@@ -275,7 +275,7 @@ struct TripDetailView: View {
             .buttonStyle(.glass)
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .tideTrailing) {
                 StableMenu(key: [trip.id, neighbors.previous?.id ?? "", neighbors.previous?.name ?? "", neighbors.next?.id ?? "",
                                  neighbors.next?.name ?? "", "\(trip.days())", "\(trip.isSaved)"],
                            accessibilityLabel: "Trip options") {

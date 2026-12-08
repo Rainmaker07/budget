@@ -23,6 +23,8 @@ final class AppModel {
     var selectedTab: AppTab = LaunchOptions.initialTab
     /// The Quick Add sheet is open.
     var showsQuickAdd = false
+    /// Import & Export (the Mac's toolbar and ⇧⌘I).
+    var showsDataSheet = false
     /// Something asked Activity to filter (a tapped card on Home).
     var activityRequest: ActivityRequest?
     /// Quick Add opens with the receipt scanner (Control Center → Scan receipt).

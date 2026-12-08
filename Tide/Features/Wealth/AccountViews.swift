@@ -78,7 +78,7 @@ struct AccountEditorView: View {
                     TextField("Bank or issuer (optional)", text: $institution)
                     if kind == .debitCard || kind == .creditCard {
                         TextField("Last 4 digits (optional)", text: $last4)
-                            .keyboardType(.numberPad)
+                            .tideKeyboard(.number)
                             .onChange(of: last4) { last4 = String(last4.filter(\.isNumber).prefix(4)) }
                     }
                 }
@@ -117,7 +117,7 @@ struct AccountEditorView: View {
                             Text("Interest rate (APR)")
                             Spacer()
                             TextField("0", value: $rate, format: .number.precision(.fractionLength(0...2)))
-                                .keyboardType(.decimalPad)
+                                .tideKeyboard(.decimal)
                                 .multilineTextAlignment(.trailing)
                                 .frame(maxWidth: 80)
                             Text("%").foregroundStyle(TidePalette.secondaryText)
@@ -170,7 +170,7 @@ struct AccountEditorView: View {
                 }
             }
             .navigationTitle(existing == nil ? "New account" : "Edit account")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
@@ -416,9 +416,9 @@ struct AccountDetailView: View {
         }
         }
         .tideBackground(model.snapshot.summary.health)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .tideTrailing) {
                 StableMenu(key: [account.kindRaw ?? "", account.displayName], accessibilityLabel: "Account options") {
                     accountMenu
                 }
@@ -440,7 +440,7 @@ struct AccountDetailView: View {
         .sheet(isPresented: $addingMetal) { MetalItemEditor(account: account) }
         .alert("Correct cash", isPresented: $correctingCash) {
             TextField(Money(InvestmentStore.portfolio(account).cash, account.currency).formatted(), text: $cashText)
-                .keyboardType(.decimalPad)
+                .tideKeyboard(.decimal)
             Button("Cancel", role: .cancel) {}
             Button("Save") {
                 if let actual = AmountParser.parse(cashText) {
@@ -508,7 +508,7 @@ struct CheckInView: View {
                 }
             }
             .navigationTitle("Balances on \(monthEnd.formatted(.dateTime.day().month(.wide)))")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
@@ -624,7 +624,7 @@ struct DebtPlannerView: View {
         }
         .tideBackground(model.snapshot.summary.health)
         .navigationTitle("Debt payoff")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
     }
 
     private func stat(_ title: String, _ value: String) -> some View {

@@ -64,8 +64,14 @@ green releases to `main`. Never push unfinished or red work to `main`.
 
 ## Project facts
 
-- Native iOS 27, SwiftUI + Liquid Glass. Mac app planned (v0.7): keep new
-  views free of iPhone-only APIs where it's cheap.
+- Native iOS 27 and macOS 27 (since 0.6.0), SwiftUI + Liquid Glass. The
+  **TideMac** target compiles the same `Tide/` and `Shared/` folders; Mac-only
+  code lives in `Tide/Mac/` inside `#if os(macOS)`. Shared views must build on
+  both: use the wrappers in `Tide/DesignSystem/PlatformCompat.swift`
+  (`.inlineTitle()`, `.tideKeyboard(_:)`, `.tideCapitalization(_:)`,
+  `.tideLeading` / `.tideTrailing` toolbar placements, `.tideFullScreenCover`)
+  instead of iPhone-only modifiers, and put anything else iPhone-only in
+  `#if os(iOS)`. CI's "Mac app build" job must be green too.
 - Pure logic lives in `Packages/TideKit` (no Core Data/SwiftUI) with Swift
   Testing tests; app-level tests live in `TideTests/`.
 - Core Data schema is built in code (`Tide/Persistence/TideModel.swift`).

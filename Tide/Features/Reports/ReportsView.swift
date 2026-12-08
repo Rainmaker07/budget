@@ -385,10 +385,10 @@ struct ReportPage<Content: View>: View {
         .scrollIndicators(.hidden)
         .tideBackground(model.snapshot.summary.health)
         .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar {
             if let document {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .tideTrailing) {
                     ReportExportMenu(document: document)
                 }
             }

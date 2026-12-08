@@ -43,7 +43,7 @@ struct AmountTextField: View {
             Text(currency.symbol())
                 .foregroundStyle(TidePalette.secondaryText)
             TextField("0", text: $text)
-                .keyboardType(.decimalPad)
+                .tideKeyboard(.decimal)
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
                 .frame(maxWidth: 140)

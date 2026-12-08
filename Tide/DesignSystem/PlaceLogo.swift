@@ -1,6 +1,10 @@
 import SwiftUI
 import TideKit
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// What a place's logo looks like.
 struct LogoAppearance: Equatable {
@@ -222,7 +226,7 @@ enum LogoImage {
         format.scale = 1
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format)
         let square = renderer.image { _ in
-            image.draw(in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2,
+            image.drawUpright(in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2,
                                   width: size.width, height: size.height))
         }
         return square.jpegData(compressionQuality: 0.8)
