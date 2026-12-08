@@ -257,7 +257,9 @@ struct ActivityView: View {
             case .places: placeSection
             }
         }
+        #if os(iOS)
         .listStyle(.insetGrouped)
+        #endif
         #if os(iOS)
         .environment(\.editMode, $editMode)
         #endif
