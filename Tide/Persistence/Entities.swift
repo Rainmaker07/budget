@@ -450,8 +450,22 @@ final class LedgerEntry: TideObject {
     var allocations: [(category: BudgetCategory?, amount: Decimal)] {
         let lines = splitList
         let factor = countFactor
+        // A withdrawal lowers the category it was taken out of.
+        if let source = withdrawalCategory { return [(source, -counted)] }
         if lines.isEmpty { return [(category, counted)] }
         return lines.map { ($0.category, factor == 1 ? $0.value : ($0.value * factor).rounded(scale: 2)) }
+    }
+
+    /// For a transfer with no category that leaves an account linked to a
+    /// savings, investment or debt category for another account: that
+    /// category (the withdrawal lowers it). Moves inside one account, such as
+    /// between pockets, and transfers between accounts of one category don't.
+    var withdrawalCategory: BudgetCategory? {
+        guard kind == .transfer, category == nil, splitList.isEmpty,
+              let source = account?.balanceAccount, let from = source.category, from.kind.isBalanceBacked,
+              let target = toAccount?.balanceAccount, target != source,
+              target.category?.objectID != from.objectID else { return nil }
+        return from
     }
 
     // MARK: Counting in budgets (0.4.7)

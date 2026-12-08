@@ -205,6 +205,10 @@ you decide on each import).
 Background mood is optional (off by default, always calm) and much softer
 when on.
 
+### ✅ v0.5.12 — Transfers without a category
+Transfers between your accounts need no category; withdrawals from a
+category-linked savings, investment or debt account lower its monthly total.
+
 ### v0.6 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your devices with end-to-end encrypted sensitive fields
 (amounts, places, notes, account names, balances), partner invite (CloudKit

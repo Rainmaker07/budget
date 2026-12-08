@@ -3,6 +3,17 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.5.12 — Transfers without a category
+
+### Changed
+- A **transfer to one of your accounts needs no category**. Savings back to
+  your current account, for example, saves with just the two accounts; tap a
+  chosen category again to clear it. The row is labeled "Transfer".
+- **Money taken out of a savings, investment or debt account** (a transfer
+  with no category, out of an account linked to such a category) now lowers
+  that category's total for the month, so "saved" shows what you really put
+  aside. Moves inside one account, such as between pockets, stay neutral.
+
 ## 0.5.11 — Calmer background
 
 ### Changed

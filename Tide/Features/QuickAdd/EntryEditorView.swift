@@ -118,9 +118,15 @@ struct EntryEditorView: View {
         splits.count >= 2 && splitRemaining == 0 && splits.allSatisfy { $0.category != nil && $0.amount(of: baseAmount ?? 0) > 0 }
     }
 
+    /// Transfers don't need a category when they go to one of your own
+    /// accounts (say savings back to current); everything else does.
+    private var hasDestination: Bool {
+        category != nil || (kind == .transfer && toAccount != nil)
+    }
+
     private var canSave: Bool {
         guard input.value > 0, baseAmount != nil else { return false }
-        return isSplitting ? splitsValid : category != nil
+        return isSplitting ? splitsValid : hasDestination
     }
 
     var body: some View {
@@ -158,7 +164,8 @@ struct EntryEditorView: View {
                             selection: Binding(
                                 get: { category },
                                 set: { newValue in
-                                    category = newValue
+                                    // Tapping the chosen category again clears it (transfers only).
+                                    category = kind == .transfer && newValue == category ? nil : newValue
                                     categoryChosenByUser = true
                                     hidePad()
                                 }
@@ -843,7 +850,7 @@ struct EntryEditorView: View {
         if isSplitting {
             guard splitsValid else { return "Finish the split" }
         } else {
-            guard category != nil else { return "Choose a category" }
+            guard hasDestination else { return kind == .transfer ? "Choose a category or account" : "Choose a category" }
         }
         if isForeign, chargedAmount == nil { return "Enter the \(baseCurrency.rawValue) amount" }
         let amount = Money(input.value, currency).formatted()
@@ -978,7 +985,8 @@ struct EntryEditorView: View {
         guard canSave, let baseAmount else { return }
         // A split transaction's main category is its biggest part.
         let parts = splits.map { (category: $0.category, amount: $0.amount(of: baseAmount), note: $0.note) }
-        guard let category = isSplitting ? parts.max(by: { $0.amount < $1.amount })?.category : category else { return }
+        let category = isSplitting ? parts.max(by: { $0.amount < $1.amount })?.category : category
+        guard category != nil || (kind == .transfer && toAccount != nil) else { return }
         let entry: LedgerEntry
         if case .edit(let existing) = mode {
             entry = existing
@@ -1011,7 +1019,7 @@ struct EntryEditorView: View {
         let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
         entry.note = trimmedNote.isEmpty ? nil : trimmedNote
         if let receiptData { entry.receiptData = receiptData }
-        entry.toAccount = kind == .transfer ? (toAccount ?? linkedAccount(for: category)) : nil
+        entry.toAccount = kind == .transfer ? (toAccount ?? category.flatMap(linkedAccount(for:))) : nil
         entry.pocket = otherPayer == nil && pocket?.account == account?.balanceAccount ? pocket : nil
         entry.toPocket = kind == .transfer && toPocket?.account == entry.toAccount?.balanceAccount ? toPocket : nil
         entry.countryCode = country
