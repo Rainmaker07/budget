@@ -131,6 +131,9 @@ typealias UIColor = NSColor
 typealias UIFont = NSFont
 
 extension NSImage {
+    /// Points to pixels: NSImage sizes here are already in pixels.
+    var scale: CGFloat { 1 }
+
     var cgImage: CGImage? {
         cgImage(forProposedRect: nil, context: nil, hints: nil)
     }
