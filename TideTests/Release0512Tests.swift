@@ -88,7 +88,7 @@ struct Release0512Tests {
         let entry = s.transfer(40, from: savings, to: current)
         #expect(entry.category == nil)
         #expect(entry.title == "Transfer")
-        #expect(AccountStore.flow(of: current, for: entry) == 40)
-        #expect(AccountStore.flow(of: savings, for: entry) == -40)
+        #expect(AccountStore.flow(of: entry, for: current) == 40)
+        #expect(AccountStore.flow(of: entry, for: savings) == -40)
     }
 }
