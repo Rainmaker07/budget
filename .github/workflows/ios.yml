@@ -216,6 +216,10 @@ jobs:
 
   mac:
     name: Mac app build
+    # After the iPhone job (also when it fails): two macOS runners at once
+    # tend to sit in the queue until GitHub cancels the second.
+    needs: build
+    if: ${{ !cancelled() }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:
