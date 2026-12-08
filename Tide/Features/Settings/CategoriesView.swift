@@ -72,7 +72,7 @@ struct CategoriesView: View {
             }
         }
         .navigationTitle("Categories")
-        .toolbar { EditButton() }
+        .toolbar { TideEditButton() }
         .sheet(item: $editorTarget) { target in
             CategoryEditorView(target: target)
         }
@@ -198,7 +198,7 @@ struct CategoryGroupView: View {
         }
         .navigationTitle(category.displayName)
         .inlineTitle()
-        .toolbar { EditButton() }
+        .toolbar { TideEditButton() }
         .sheet(item: $editorTarget) { target in
             CategoryEditorView(target: target)
         }

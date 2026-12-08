@@ -82,6 +82,18 @@ extension View {
     }
 }
 
+/// The iPhone's Edit button for reordering lists; Mac lists reorder by
+/// dragging without one.
+struct TideEditButton: View {
+    var body: some View {
+        #if os(iOS)
+        EditButton()
+        #else
+        EmptyView()
+        #endif
+    }
+}
+
 extension ToolbarItemPlacement {
     /// Top left of a screen on the iPhone; the leading toolbar on the Mac.
     static var tideLeading: ToolbarItemPlacement {
