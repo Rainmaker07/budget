@@ -280,6 +280,28 @@ jobs:
           path: mac-screenshots
           if-no-files-found: ignore
 
+      - name: Publish Mac screenshots to the ci-screenshots branch
+        if: github.event_name == 'push'
+        continue-on-error: true
+        run: |
+          ls mac-screenshots/*.png >/dev/null 2>&1 || exit 0
+          BRANCH_DIR="${GITHUB_REF_NAME//\//-}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin ci-screenshots:ci-screenshots
+          git worktree add shots ci-screenshots
+          mkdir -p "shots/$BRANCH_DIR"
+          rm -f "shots/$BRANCH_DIR"/mac-*.png
+          cp mac-screenshots/*.png "shots/$BRANCH_DIR/"
+          cd shots
+          git add -A
+          git commit -m "Mac screenshots for $GITHUB_REF_NAME @ ${GITHUB_SHA::7}" || exit 0
+          for attempt in 1 2 3 4; do
+            if git push origin ci-screenshots; then exit 0; fi
+            sleep $((attempt * 15))
+            git pull --rebase origin ci-screenshots || true
+          done
+
       - name: Upload Mac build log on failure
         if: failure()
         uses: actions/upload-artifact@v4
