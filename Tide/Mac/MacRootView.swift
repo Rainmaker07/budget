@@ -28,6 +28,7 @@ struct MacRootView: View {
                 model.showsDataSheet = true
                 return true
             }
+            .environment(\.tideBackdropProvided, true)
             .tideBackground(model.snapshot.summary.health)
             .toolbar {
                 ToolbarItem(placement: .navigation) {

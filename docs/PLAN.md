@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.7.1 — Mac: calmer tab switching
+One backdrop per window, Activity toolbar moved into the screen.
+
 ### ✅ v0.7.0 — A fuller Mac app
 Several windows, Quick Look, hover and right-click menus, Mac forms, linked account graph, tile charts, Recent table, compact Plan cards, update check, two price updates a day only.
 

@@ -45,7 +45,7 @@ struct MacActivityView: View {
     @State private var filter: Filter = .all
     @State private var search = ""
     @State private var selection: NSManagedObjectID?
-    @State private var showsInspector = true
+    @State private var showsInspector = false
     @State private var sortOrder = [KeyPathComparator(\Row.date, order: .reverse)]
     @State private var editorMode: EntryEditorView.Mode?
     @State private var deleting: NSManagedObjectID?
@@ -56,31 +56,12 @@ struct MacActivityView: View {
         let rows = self.rows
         VStack(alignment: .leading, spacing: 14) {
             header(rows)
-            filterBar
+            filterBar(rows)
             table(rows)
         }
         .padding(.horizontal, 24)
         .padding(.top, 18)
-        .tideBackground(model.snapshot.summary.health)
-        .searchable(text: $search, placement: .toolbar, prompt: "Search transactions")
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button("Print", systemImage: "printer") { printTransactions(rows) }
-                    .help("Print the transactions shown (⌘P)")
-                    .keyboardShortcut("p")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button("Receipt", systemImage: "eye") { quickLookReceipt() }
-                .disabled(selection.flatMap(entry)?.receiptData == nil)
-                .help("Quick Look at the receipt of the selected transaction (⌘Y)")
-                .keyboardShortcut("y")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button("Inspector", systemImage: "sidebar.right") { showsInspector.toggle() }
-                    .help("Show or hide the inspector (⌥⌘I)")
-                    .keyboardShortcut("i", modifiers: [.command, .option])
-            }
-        }
+        .onChange(of: selection) { if selection != nil { showsInspector = true } }
         .inspector(isPresented: $showsInspector) {
             inspector
                 .inspectorColumnWidth(min: 300, ideal: 350, max: 460)
@@ -141,7 +122,35 @@ struct MacActivityView: View {
         }
     }
 
-    private var filterBar: some View {
+    private func filterBar(_ rows: [Row]) -> some View {
+        HStack(spacing: 6) {
+            filterButtons
+            Spacer(minLength: 12)
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(TidePalette.secondaryText)
+                TextField("Search transactions", text: $search)
+                    .textFieldStyle(.plain)
+                    .frame(width: 200)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(Color.primary.opacity(0.07), in: .capsule)
+            Button("Print", systemImage: "printer") { printTransactions(rows) }
+                .help("Print the transactions shown (⌘P)")
+                .keyboardShortcut("p")
+            Button("Receipt", systemImage: "eye") { quickLookReceipt() }
+                .disabled(selection.flatMap(entry)?.receiptData == nil)
+                .help("Quick Look at the receipt of the selected transaction (⌘Y)")
+                .keyboardShortcut("y")
+            Button("Inspector", systemImage: "sidebar.right") { showsInspector.toggle() }
+                .help("Show or hide the inspector (⌥⌘I)")
+                .keyboardShortcut("i", modifiers: [.command, .option])
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+    }
+
+    private var filterButtons: some View {
         HStack(spacing: 6) {
             ForEach(Filter.allCases) { option in
                 if (option != .unverified && option != .verified) || verifyEnabled {

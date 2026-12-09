@@ -25,10 +25,19 @@ struct TideBackground: View {
         SIMD2(0, 1), SIMD2(0.45, 1), SIMD2(1, 1),
     ]
 
+    /// The Mac window draws the gradient once behind every screen; the
+    /// screens then skip their own (several full-window mesh gradients make
+    /// switching tabs slow).
+    @Environment(\.tideBackdropProvided) private var provided
+
     var body: some View {
-        MeshGradient(width: 3, height: 3, points: Self.points, colors: colors)
-            .animation(.easeInOut(duration: 1.2), value: shown)
-            .ignoresSafeArea()
+        if provided {
+            Color.clear
+        } else {
+            MeshGradient(width: 3, height: 3, points: Self.points, colors: colors)
+                .animation(.easeInOut(duration: 1.2), value: shown)
+                .ignoresSafeArea()
+        }
     }
 
     private var shown: BudgetHealth { followsBudget ? health : .calm }
@@ -83,6 +92,15 @@ struct TideBackground: View {
         Color(red: Double((value >> 16) & 0xFF) / 255,
               green: Double((value >> 8) & 0xFF) / 255,
               blue: Double(value & 0xFF) / 255)
+    }
+}
+
+private struct BackdropProvidedKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    var tideBackdropProvided: Bool {
+        get { self[BackdropProvidedKey.self] }
+        set { self[BackdropProvidedKey.self] = newValue }
     }
 }
 

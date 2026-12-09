@@ -3,6 +3,16 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.1 — Mac: calmer tab switching
+
+### Fixed
+- Switching tabs on the Mac is much lighter: the background gradient is drawn
+  once for the window instead of once per screen on top of each other.
+- Activity no longer reshuffles the toolbar: search, print, receipt and
+  inspector sit in the screen itself, so the section switcher stays put. The
+  inspector opens when you select a transaction instead of always taking
+  space.
+
 ## 0.7.0 — A fuller Mac app
 
 ### Added
