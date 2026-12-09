@@ -117,18 +117,10 @@ struct DataView: View {
                 openBackup(url)
                 return
             }
-            do {
-                let text = try readText(url)
-                guard let table = CSVTable.parse(text), !table.rows.isEmpty else {
-                    error = "This file has no rows Tide can read."
-                    return
-                }
-                let request = CSVImportRequest(name: url.lastPathComponent, table: table)
-                if Revolut.isExport(table) || Sparkasse.isExport(table) || Comdirect.isExport(table) { revolutTable = request } else { csvTable = request }
-            } catch {
-                self.error = error.localizedDescription
-            }
+            openCSV(url)
         }
+        .onAppear { consumeDroppedFile() }
+        .onChange(of: model.droppedFile) { consumeDroppedFile() }
         .alert(error ?? "", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) {}
         }
@@ -140,6 +132,27 @@ struct DataView: View {
 
     private func run(_ make: () throws -> URL) {
         do { shared = SharedFile(url: try make()) } catch { self.error = error.localizedDescription }
+    }
+
+    private func openCSV(_ url: URL) {
+        do {
+            let text = try readText(url)
+            guard let table = CSVTable.parse(text), !table.rows.isEmpty else {
+                error = "This file has no rows Tide can read."
+                return
+            }
+            let request = CSVImportRequest(name: url.lastPathComponent, table: table)
+            if Revolut.isExport(table) || Sparkasse.isExport(table) || Comdirect.isExport(table) { revolutTable = request } else { csvTable = request }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// A file dropped on the Mac window: backups and CSV exports open their import screens.
+    private func consumeDroppedFile() {
+        guard let url = model.droppedFile else { return }
+        model.droppedFile = nil
+        if url.pathExtension.lowercased() == "csv" { openCSV(url) } else { openBackup(url) }
     }
 
     private func openBackup(_ url: URL) {

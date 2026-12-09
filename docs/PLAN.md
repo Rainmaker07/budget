@@ -219,9 +219,12 @@ backups until iCloud sync.
 Accounts sidebar (per-screen toggle) that filters Activity, multi-column
 Home, Plan, Wealth and Reports, month shortcuts.
 
-### v0.6.2 — Mac polish
-Tables for accounts, budgets and places, drag and drop for CSV and backup
-files, Quick Look, menu bar Quick Add, PDF export and printing, multiple
+### ✅ v0.6.2 — Verified filter, Mac extras
+Verified filter, drag and drop for backups and CSV, menu bar Add Transaction,
+PDF export on the Mac, Edit for pocket-move transfers.
+
+### v0.6.3 — Mac polish
+Tables for accounts, budgets and places, printing, Quick Look, multiple
 windows, receipt reading from photos and PDFs.
 
 ### v0.7 — iCloud sync & couples (needs a paid Apple Developer account)

@@ -8,7 +8,7 @@ import TideKit
 /// right. Double-click edits, ⌫ deletes, Space marks it verified.
 struct MacActivityView: View {
     enum Filter: String, CaseIterable, Identifiable {
-        case all = "All", expenses = "Expenses", income = "Income", transfers = "Transfers", unverified = "Unverified"
+        case all = "All", expenses = "Expenses", income = "Income", transfers = "Transfers", unverified = "Unverified", verified = "Verified"
         var id: String { rawValue }
     }
 
@@ -121,7 +121,7 @@ struct MacActivityView: View {
     private var filterBar: some View {
         HStack(spacing: 6) {
             ForEach(Filter.allCases) { option in
-                if option != .unverified || verifyEnabled {
+                if (option != .unverified && option != .verified) || verifyEnabled {
                     let isOn = filter == option
                     Button(option.rawValue) { filter = option }
                         .buttonStyle(.plain)
@@ -223,6 +223,7 @@ struct MacActivityView: View {
             case .income: guard entry.kind == .income else { return nil }
             case .transfers: guard entry.kind == .transfer else { return nil }
             case .unverified: guard !entry.verified else { return nil }
+            case .verified: guard entry.verified else { return nil }
             }
             let category = entry.category?.path ?? entry.typeTitle
             let account = accountText(entry)

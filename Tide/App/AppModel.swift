@@ -27,6 +27,8 @@ final class AppModel {
     var showsDataSheet = false
     /// The account (and pocket) picked in the Mac sidebar: Activity shows only its transactions.
     var accountFilter: NSManagedObjectID?
+    /// A backup or CSV file dropped on the Mac window; Import & Export picks it up.
+    var droppedFile: URL?
     var pocketFilter: NSManagedObjectID?
     /// Something asked Activity to filter (a tapped card on Home).
     var activityRequest: ActivityRequest?

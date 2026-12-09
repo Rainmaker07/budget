@@ -18,6 +18,7 @@ struct ActivityView: View {
         case reimbursements
         case paidByOthers
         case unverified
+        case verified
     }
 
     @Environment(AppModel.self) private var model
@@ -289,6 +290,7 @@ struct ActivityView: View {
                     }
                     if verifyEnabled {
                         chip("Unverified", isOn: filter == .unverified) { filter = .unverified }
+                        chip("Verified", isOn: filter == .verified) { filter = .verified }
                     }
                     if model.household.memberList.count > 1 {
                         ForEach(model.household.memberList, id: \.objectID) { member in
@@ -479,6 +481,7 @@ struct ActivityView: View {
             case .reimbursements: if entry.reimbursement == nil { return false }
             case .paidByOthers: if !entry.paidByOther { return false }
             case .unverified: if entry.verified { return false }
+            case .verified: if !entry.verified { return false }
             }
             if let interval, let date = entry.date, date < interval.start || date >= interval.end { return false }
             if !advanced.matches(entry) { return false }

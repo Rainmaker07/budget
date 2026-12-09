@@ -3,6 +3,24 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.6.2 — Verified filter, Mac extras
+
+### New
+- **Verified filter** in Activity (iPhone and Mac), next to Unverified, for
+  checking what you have already confirmed while entering data.
+- Mac: drag a backup (`.tide`) or CSV export onto the window to open its
+  import screen.
+- Mac: a menu bar item with Add Transaction.
+- Mac: PDF export of reports.
+
+### Fixed
+- A transfer that moved money between two pockets of one account had no Edit
+  button; it now can be edited like any other transaction.
+
+### Not yet
+- Tables for accounts, budgets and places, printing, Quick Look and
+  multiple windows.
+
 ## 0.6.1 — A more desktop look for the Mac app
 
 ### New

@@ -46,6 +46,17 @@ struct TideMacApp: App {
             }
         }
 
+        MenuBarExtra("Tide", systemImage: "drop.fill") {
+            Button("Add Transaction…") {
+                NSApp.activate(ignoringOtherApps: true)
+                model.showsQuickAdd = true
+            }
+            Button("Open Tide") { NSApp.activate(ignoringOtherApps: true) }
+            Divider()
+            Button("Quit Tide") { NSApp.terminate(nil) }
+                .keyboardShortcut("q")
+        }
+
         Settings {
             SettingsView()
                 .environment(model)

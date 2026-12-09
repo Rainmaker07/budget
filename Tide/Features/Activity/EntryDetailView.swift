@@ -51,11 +51,8 @@ struct EntryDetailView: View {
         .inlineTitle()
         .toolbar {
             ToolbarItem(placement: .tideTrailing) {
-                // A move between pockets has no category to edit; change its pockets below.
-                if !PocketStore.isPocketMove(entry) {
-                    Button("Edit") {
-                        if entry.isExchange { editingExchange = true } else { editorMode = .edit(entry) }
-                    }
+                Button("Edit") {
+                    if entry.isExchange { editingExchange = true } else { editorMode = .edit(entry) }
                 }
             }
         }
