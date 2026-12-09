@@ -16,6 +16,9 @@ struct SettingsView: View {
     @AppStorage("settings.centsFirst") private var centsFirst = false
     @AppStorage("settings.verify.enabled") private var verifyEnabled = false
     @AppStorage(TideBackground.moodKey) private var backgroundFollowsBudget = false
+    #if os(macOS)
+    @AppStorage(tideLiquidGlassKey) private var liquidGlass = false
+    #endif
     @AppStorage("settings.rememberDateMinutes") private var rememberMinutes = 5
     @State private var pickingCountry = false
     @AppStorage("settings.points.suggest") private var suggestsPoints = false
@@ -92,6 +95,16 @@ struct SettingsView: View {
                                 .foregroundStyle(TidePalette.secondaryText)
                         }
                     }
+                    #if os(macOS)
+                    Toggle(isOn: $liquidGlass) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Liquid Glass cards")
+                            Text("Off: lighter frosted cards, smoother when switching screens. On: full Liquid Glass, which looks richer but is slower with many cards.")
+                                .font(.caption)
+                                .foregroundStyle(TidePalette.secondaryText)
+                        }
+                    }
+                    #endif
                     Toggle(isOn: $backgroundFollowsBudget) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Background follows budget")

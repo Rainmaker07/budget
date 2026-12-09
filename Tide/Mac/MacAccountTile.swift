@@ -50,7 +50,7 @@ struct MacAccountTile: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect(cornerRadius: 24))
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
+        .tideCard(cornerRadius: 24, interactive: true)
         .tideHover()
         .contextMenu {
             Button("Show Transactions", systemImage: "list.bullet.rectangle") {

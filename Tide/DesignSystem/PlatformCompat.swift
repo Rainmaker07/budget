@@ -170,17 +170,76 @@ struct AdaptiveColumns: Layout {
         return (items, bottoms.max() ?? 0)
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? minColumnWidth
-        return CGSize(width: width, height: arrange(width: width, subviews: subviews).height)
+    /// The last arrangement, reused while the width stays the same (SwiftUI
+    /// asks for the size and then places the children at the same width).
+    struct Cache {
+        var width: CGFloat = -1
+        var count = -1
+        var result: (items: [Item], height: CGFloat) = ([], 0)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let layout = arrange(width: bounds.width, subviews: subviews)
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    private func arranged(width: CGFloat, subviews: Subviews, cache: inout Cache) -> (items: [Item], height: CGFloat) {
+        if cache.width == width, cache.count == subviews.count { return cache.result }
+        let result = arrange(width: width, subviews: subviews)
+        cache = Cache(width: width, count: subviews.count, result: result)
+        return result
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? minColumnWidth
+        return CGSize(width: width, height: arranged(width: width, subviews: subviews, cache: &cache).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        let layout = arranged(width: bounds.width, subviews: subviews, cache: &cache)
         for (subview, item) in zip(subviews, layout.items) {
             subview.place(at: CGPoint(x: bounds.minX + item.origin.x, y: bounds.minY + item.origin.y),
                           anchor: .topLeading, proposal: ProposedViewSize(item.size))
         }
+    }
+}
+
+/// Settings key: draw Mac cards with Liquid Glass (prettier, slower with many
+/// cards) instead of the lighter frosted material.
+let tideLiquidGlassKey = "mac.liquidGlass"
+
+private struct TideCardModifier: ViewModifier {
+    var cornerRadius: CGFloat
+    var tint: Color?
+    var interactive: Bool
+    @AppStorage(tideLiquidGlassKey) private var liquidGlass = false
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        if liquidGlass {
+            content.glassEffect(glass, in: .rect(cornerRadius: cornerRadius))
+        } else {
+            // A frosted material is far cheaper to draw than Liquid Glass,
+            // which matters with dozens of cards on a wide screen.
+            content
+                .background(.ultraThinMaterial, in: .rect(cornerRadius: cornerRadius))
+                .background((tint ?? .clear), in: .rect(cornerRadius: cornerRadius))
+                .overlay { RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(.white.opacity(0.14), lineWidth: 0.8) }
+        }
+        #else
+        content.glassEffect(glass, in: .rect(cornerRadius: cornerRadius))
+        #endif
+    }
+
+    private var glass: Glass {
+        var glass = Glass.regular
+        if let tint { glass = glass.tint(tint) }
+        return interactive ? glass.interactive() : glass
+    }
+}
+
+extension View {
+    /// A glass card: Liquid Glass on the iPhone, a lighter frosted card on the
+    /// Mac unless Settings turns Liquid Glass on.
+    func tideCard(cornerRadius: CGFloat, tint: Color? = nil, interactive: Bool = false) -> some View {
+        modifier(TideCardModifier(cornerRadius: cornerRadius, tint: tint, interactive: interactive))
     }
 }
 

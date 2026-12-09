@@ -130,7 +130,7 @@ struct WealthView: View {
                             }
                             .padding(14)
                             .contentShape(.rect(cornerRadius: 24))
-                            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
+                            .tideCard(cornerRadius: 24, interactive: true)
                         }
                         .buttonStyle(.plain)
                     }
@@ -150,7 +150,7 @@ struct WealthView: View {
                             }
                             .padding(14)
                             .contentShape(.rect(cornerRadius: 24))
-                            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
+                            .tideCard(cornerRadius: 24, interactive: true)
                         }
                         .buttonStyle(.plain)
                     }

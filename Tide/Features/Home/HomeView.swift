@@ -265,7 +265,7 @@ private struct CategoryTile: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         // The whole tile is the tap target, not just its text and icons.
         .contentShape(.rect(cornerRadius: 24))
-        .glassEffect(.regular.tint(item.category.color.opacity(0.08)).interactive(), in: .rect(cornerRadius: 24))
+        .tideCard(cornerRadius: 24, tint: item.category.color.opacity(0.08), interactive: true)
         .tideHover()
         .accessibilityElement(children: .combine)
     }

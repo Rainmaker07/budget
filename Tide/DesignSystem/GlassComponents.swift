@@ -12,13 +12,9 @@ struct GlassCard<Content: View>: View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(glass, in: .rect(cornerRadius: cornerRadius))
+            .tideCard(cornerRadius: cornerRadius, tint: tint?.opacity(0.18))
     }
 
-    private var glass: Glass {
-        if let tint { return .regular.tint(tint.opacity(0.18)) }
-        return .regular
-    }
 }
 
 /// A circular progress ring. Overflows past 100% wrap in the warning color.

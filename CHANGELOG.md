@@ -3,6 +3,17 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.2 — Mac: smoother screens
+
+### Changed
+- On the Mac, cards and tiles use a lighter frosted look instead of Liquid
+  Glass, which was slow with dozens of cards on a wide screen. Settings has
+  a “Liquid Glass cards” switch to bring it back. The iPhone is unchanged.
+- The column layout remembers its last arrangement instead of measuring every
+  tile twice.
+- The account menus in the transaction editor list the accounts you used
+  most recently first.
+
 ## 0.7.1 — Mac: calmer tab switching
 
 ### Fixed
