@@ -201,6 +201,18 @@ struct AdaptiveColumns: Layout {
     }
 }
 
+extension View {
+    /// Gives a sheet a sensible size on the Mac, where a sheet otherwise
+    /// shrinks to its content (a list then shows as an empty window).
+    func tideSheetSize(minWidth: CGFloat = 460, minHeight: CGFloat = 540) -> some View {
+        #if os(macOS)
+        frame(minWidth: minWidth, minHeight: minHeight)
+        #else
+        self
+        #endif
+    }
+}
+
 /// Settings key: draw Mac cards with Liquid Glass (prettier, slower with many
 /// cards) instead of the lighter frosted material.
 let tideLiquidGlassKey = "mac.liquidGlass"

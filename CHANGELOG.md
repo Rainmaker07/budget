@@ -3,6 +3,23 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.5 — Category, balances
+
+### Added
+- **Set balance…** in an account's menu: enter what the account holds (or
+  owes) right now. Tide moves the account's starting point (the latest
+  confirmed month-end, or the opening balance) by the difference; no
+  transaction is added.
+
+### Fixed
+- Tapping Category on a transaction's screen on the Mac opened an empty
+  window. Sheets there (category, exchange, counting, trips, repeat) now
+  have a proper size.
+- The month-end check-in showed Tide's own calculation even when you had
+  already confirmed a different balance for that month, so Wealth (which uses
+  the confirmed figure) seemed to disagree. It now shows the confirmed balance
+  and, beside it, what Tide calculated.
+
 ## 0.7.4 — Wealth and Reports load faster
 
 ### Fixed

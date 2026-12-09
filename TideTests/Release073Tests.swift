@@ -103,4 +103,23 @@ struct Release073Tests {
         let direct = AccountStore.netWorth(s.household, at: monthEnd)
         #expect(history[history.count - 2].worth.total == direct.total)
     }
+
+    @Test func settingTheBalanceMovesTheStartingPoint() {
+        let s = Setup()
+        let giro = s.account("Giro", opening: 100)
+        s.expense(30, from: giro)
+        #expect(AccountStore.balance(of: giro) == 70)
+        #expect(AccountStore.setBalance(500, for: giro, context: s.context))
+        #expect(AccountStore.balance(of: giro) == 500)
+        #expect(giro.opening == 530)
+
+        // With a confirmed month-end, that figure moves instead.
+        let last = MonthKey(date: .now).previous
+        AccountStore.confirm(200, for: giro, month: last, context: s.context)
+        s.expense(20, from: giro)
+        let before = AccountStore.balance(of: giro)
+        #expect(AccountStore.setBalance(before + 1000, for: giro, context: s.context))
+        #expect(AccountStore.balance(of: giro) == before + 1000)
+        #expect(AccountStore.snapshot(for: giro, month: last)?.balance?.decimalValue == 1200)
+    }
 }

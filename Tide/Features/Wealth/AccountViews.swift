@@ -267,6 +267,8 @@ struct AccountDetailView: View {
     @State private var addingHolding = false
     @State private var addingMetal = false
     @State private var correctingCash = false
+    @State private var settingBalance = false
+    @State private var balanceText = ""
     @State private var cashText = ""
     @State private var settingMetalPrice = false
     @State private var importingT212 = false
@@ -321,6 +323,12 @@ struct AccountDetailView: View {
                 }
             }
             Button("Edit account", systemImage: "pencil") { editing = .edit(account) }
+            if account.kind.hasOwnBalance {
+                Button("Set balance…", systemImage: "eurosign.circle") {
+                    balanceText = ""
+                    settingBalance = true
+                }
+            }
             if account.kind != .debitCard {
                 Button("Merge with…", systemImage: "arrow.triangle.merge") { merging = true }
             }
@@ -486,6 +494,21 @@ struct AccountDetailView: View {
         .sheet(item: $editing) { AccountEditorView(target: $0) }
         .sheet(isPresented: $addingHolding) { HoldingEditorView(account: account) }
         .sheet(isPresented: $addingMetal) { MetalItemEditor(account: account) }
+        .alert("Set balance", isPresented: $settingBalance) {
+            TextField(Money(account.kind.isLiability ? -AccountStore.balance(of: account) : AccountStore.balance(of: account),
+                            account.currency).formatted(), text: $balanceText)
+                .tideKeyboard(.decimal)
+            Button("Cancel", role: .cancel) {}
+            Button("Set") {
+                if let value = AmountParser.parse(balanceText) {
+                    AccountStore.setBalance(account.kind.isLiability ? -value : value, for: account, context: context)
+                }
+            }
+        } message: {
+            Text(account.kind.isLiability
+                 ? "Enter what you owe right now. Tide adjusts the starting point; no transaction is added."
+                 : "Enter the balance right now. Tide adjusts the starting point; no transaction is added.")
+        }
         .alert("Correct cash", isPresented: $correctingCash) {
             TextField(Money(InvestmentStore.portfolio(account).cash, account.currency).formatted(), text: $cashText)
                 .tideKeyboard(.decimal)
@@ -538,15 +561,20 @@ struct CheckInView: View {
                 Section {
                     ForEach(accounts, id: \.objectID) { account in
                         let computed = AccountStore.balance(of: account, at: monthEnd)
+                        let saved = AccountStore.snapshot(for: account, month: month)?.balance?.decimalValue
+                        let start = saved ?? computed
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 IconBadge(systemName: account.symbol, color: account.color, size: 28)
                                 AmountTextField(title: account.shortLabel,
-                                                value: Binding(get: { values[account.objectID] ?? display(computed, account) },
+                                                value: Binding(get: { values[account.objectID] ?? display(start, account) },
                                                                set: { values[account.objectID] = $0 }),
                                                 currency: account.currency)
                             }
-                            Text("Tide calculated \(Money(display(computed, account), account.currency).formatted())\(account.kind.isLiability ? " owed" : "")")
+                            Text((saved != nil && saved != computed
+                                  ? "Confirmed before: \(Money(display(start, account), account.currency).formatted()) · "
+                                  : "")
+                                 + "Tide calculated \(Money(display(computed, account), account.currency).formatted())\(account.kind.isLiability ? " owed" : "")")
                                 .font(.caption)
                                 .foregroundStyle(TidePalette.secondaryText)
                         }
@@ -575,7 +603,8 @@ struct CheckInView: View {
 
     private func confirm() {
         for account in accounts {
-            let computed = AccountStore.balance(of: account, at: monthEnd)
+            let computed = AccountStore.snapshot(for: account, month: month)?.balance?.decimalValue
+                ?? AccountStore.balance(of: account, at: monthEnd)
             let shown = values[account.objectID] ?? display(computed, account)
             AccountStore.confirm(account.kind.isLiability ? -shown : shown, for: account, month: month, context: context)
         }

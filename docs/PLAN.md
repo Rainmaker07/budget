@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.7.5 — Category, balances
+Category sheet on the Mac, Set balance…, check-in shows the confirmed balance.
+
 ### ✅ v0.7.4 — Wealth and Reports load faster
 Month-end balance histories load each account's transactions once; tab timing test on CI.
 

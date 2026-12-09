@@ -58,6 +58,7 @@ struct EntryDetailView: View {
         }
         .sheet(item: $editorMode) { mode in
             EntryEditorView(mode: mode)
+                .tideSheetSize(minHeight: 680)
         }
         .addOtherPayer(isPresented: $addingOtherPayer, household: model.household) { name in
             OtherPayerStore.mark(entry, paidBy: name)
@@ -65,15 +66,19 @@ struct EntryDetailView: View {
         }
         .sheet(isPresented: $editingExchange) {
             ExchangeEditorView(entry: entry)
+                .tideSheetSize()
         }
         .sheet(isPresented: $editingCounting) {
             CountingSheet(entry: entry)
+                .tideSheetSize()
         }
         .sheet(isPresented: $addingOriginalPrice) {
             OriginalPriceSheet(entry: entry)
+                .tideSheetSize()
         }
         .sheet(isPresented: $assigningTrip) {
             TripAssignSheet(entry: entry)
+                .tideSheetSize()
         }
         .tideFullScreenCover(isPresented: $showsReceipt) {
             if let data = entry.receiptData {
@@ -130,9 +135,11 @@ struct EntryDetailView: View {
         }
         .sheet(item: $recurringTarget) { target in
             RecurringEditorView(target: target)
+                .tideSheetSize()
         }
         .sheet(isPresented: $pickingCategory) {
             QuickCategoryPicker(entry: entry)
+                .tideSheetSize()
         }
         .sheet(isPresented: $pickingCountry) {
             CountryPicker(selection: Binding(

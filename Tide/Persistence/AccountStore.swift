@@ -289,6 +289,32 @@ enum AccountStore {
         return ownBalanceAccounts(household).filter { $0.holdingList.isEmpty && snapshot(for: $0, month: month) == nil }
     }
 
+    /// Makes the account's balance `target` right now. Balances run from the
+    /// latest confirmed month-end (or the opening balance) plus every
+    /// transaction since, so the difference goes into that starting point; no
+    /// transaction is invented. Returns false for accounts that can't be set
+    /// this way (metals, investments with holdings).
+    @discardableResult
+    static func setBalance(_ target: Decimal, for account: Account, context: NSManagedObjectContext, now: Date = .now) -> Bool {
+        let base = account.balanceAccount
+        guard base.kind != .metals, base.holdingList.isEmpty else { return false }
+        let difference = target - balance(of: base, at: now)
+        guard difference != 0 else { return true }
+        // The starting point balance(of:at:) uses: the latest check-in whose month has ended.
+        let start = snapshots(for: base).last { snapshot in
+            guard let id = snapshot.monthID, let month = MonthKey(id: id) else { return false }
+            return month.next.firstDay() <= now
+        }
+        if let start {
+            start.balance = ((start.balance?.decimalValue ?? 0) + difference).number
+        } else {
+            base.openingBalance = (base.opening + difference).number
+        }
+        try? context.save()
+        invalidateCache()
+        return true
+    }
+
     /// Confirms (or corrects) an account's balance at the end of `month`.
     static func confirm(_ balance: Decimal, for account: Account, month: MonthKey, context: NSManagedObjectContext) {
         let snapshot = self.snapshot(for: account, month: month) ?? BalanceSnapshot(context: context)
