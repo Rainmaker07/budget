@@ -15,6 +15,9 @@ enum LaunchOptions {
         defaults.string(forKey: "tab").flatMap(AppTab.init(rawValue:)) ?? .home
     }
 
+    /// `-benchmark YES` times switching between the Mac tabs (CI).
+    static var benchmark: Bool { defaults.bool(forKey: "benchmark") }
+
     static var opensQuickAdd: Bool { defaults.bool(forKey: "quickadd") }
 
     /// `-activity places` opens Activity on the Places view.

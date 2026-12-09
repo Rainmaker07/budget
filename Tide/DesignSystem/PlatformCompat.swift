@@ -221,7 +221,7 @@ private struct TideCardModifier: ViewModifier {
     var cornerRadius: CGFloat
     var tint: Color?
     var interactive: Bool
-    @AppStorage(tideLiquidGlassKey) private var liquidGlass = false
+    @AppStorage(tideLiquidGlassKey) private var liquidGlass = true
 
     func body(content: Content) -> some View {
         #if os(macOS)

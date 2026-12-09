@@ -140,6 +140,7 @@ private struct MacWindowContent: View {
             .focusedSceneValue(\.tideModel, model)
             .onChange(of: activeState) { if activeState == .key { MacWindows.active = model } }
             .onAppear { MacWindows.active = model }
+            .task { if LaunchOptions.benchmark, model.isPrimary { await MacBenchmark.run(model) } }
             .onDisappear { MacWindows.release(model) }
             .frame(minWidth: 1000, minHeight: 640)
     }

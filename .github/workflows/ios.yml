@@ -258,6 +258,39 @@ jobs:
             | tee mac-build.log | grep -E "error:|warning: .*Tide/|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" mac-build.log
 
+      - name: Time Mac tab switches (Debug build)
+        continue-on-error: true
+        run: |
+          APP=build/Build/Products/Debug/Tide.app
+          "$APP/Contents/MacOS/Tide" -demo YES -benchmark YES > tab-timing-debug.log 2>&1 &
+          PID=$!
+          for i in $(seq 1 40); do grep -q "TABTIMING done" tab-timing-debug.log && break; sleep 3; done
+          kill "$PID" || true
+          grep "TABTIMING" tab-timing-debug.log || tail -20 tab-timing-debug.log
+
+      - name: Build the Mac app (Release)
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Tide.xcodeproj \
+            -scheme TideMac \
+            -configuration Release \
+            -destination "platform=macOS" \
+            -derivedDataPath build-release \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee mac-release.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+
+      - name: Time Mac tab switches (Release build)
+        continue-on-error: true
+        run: |
+          APP=build-release/Build/Products/Release/Tide.app
+          "$APP/Contents/MacOS/Tide" -demo YES -benchmark YES > tab-timing-release.log 2>&1 &
+          PID=$!
+          for i in $(seq 1 40); do grep -q "TABTIMING done" tab-timing-release.log && break; sleep 3; done
+          kill "$PID" || true
+          grep "TABTIMING" tab-timing-release.log || tail -20 tab-timing-release.log
+
       - name: Screenshot the Mac app
         continue-on-error: true
         run: |

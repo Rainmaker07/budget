@@ -17,7 +17,7 @@ struct SettingsView: View {
     @AppStorage("settings.verify.enabled") private var verifyEnabled = false
     @AppStorage(TideBackground.moodKey) private var backgroundFollowsBudget = false
     #if os(macOS)
-    @AppStorage(tideLiquidGlassKey) private var liquidGlass = false
+    @AppStorage(tideLiquidGlassKey) private var liquidGlass = true
     #endif
     @AppStorage("settings.rememberDateMinutes") private var rememberMinutes = 5
     @State private var pickingCountry = false
@@ -99,7 +99,7 @@ struct SettingsView: View {
                     Toggle(isOn: $liquidGlass) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Liquid Glass cards")
-                            Text("Off: lighter frosted cards, smoother when switching screens. On: full Liquid Glass, which looks richer but is slower with many cards.")
+                            Text("On: Liquid Glass cards (the original look). Off: flat frosted cards, which draw a little faster.")
                                 .font(.caption)
                                 .foregroundStyle(TidePalette.secondaryText)
                         }
