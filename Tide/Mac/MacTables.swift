@@ -55,7 +55,7 @@ struct MacTableSheet: View {
     }
 }
 
-private struct AccountRow: Identifiable {
+private struct MacAccountRow: Identifiable {
     let id: NSManagedObjectID
     let name: String
     let kind: String
@@ -68,13 +68,13 @@ private struct AccountsTable: View {
     var onClose: () -> Void
     @Environment(AppModel.self) private var model
     @State private var selection: NSManagedObjectID?
-    @State private var sortOrder = [KeyPathComparator(\AccountRow.name)]
+    @State private var sortOrder = [KeyPathComparator(\MacAccountRow.name)]
 
     var body: some View {
         let _ = model.dataVersion
         let rows = AccountStore.ownBalanceAccounts(model.household).filter { !$0.isArchived }.map { account in
             let balance = AccountStore.balance(of: account)
-            return AccountRow(id: account.objectID, name: account.displayName, kind: account.kind.title,
+            return MacAccountRow(id: account.objectID, name: account.displayName, kind: account.kind.title,
                               institution: account.institution ?? "", balance: balance,
                               balanceText: Money(balance, account.currency).formatted())
         }.sorted(using: sortOrder)
@@ -104,7 +104,7 @@ private struct AccountsTable: View {
     }
 }
 
-private struct BudgetRow: Identifiable {
+private struct MacBudgetRow: Identifiable {
     let id: NSManagedObjectID
     let name: String
     let budgeted: Decimal
@@ -115,13 +115,13 @@ private struct BudgetRow: Identifiable {
 
 private struct BudgetsTable: View {
     @Environment(AppModel.self) private var model
-    @State private var sortOrder = [KeyPathComparator(\BudgetRow.name)]
+    @State private var sortOrder = [KeyPathComparator(\MacBudgetRow.name)]
 
     var body: some View {
         let lines = model.snapshot.lines
-        let rows = model.household.categoryList.filter { $0.kind == .expense }.compactMap { category -> BudgetRow? in
+        let rows = model.household.categoryList.filter { $0.kind == .expense }.compactMap { category -> MacBudgetRow? in
             guard let line = lines[category.objectID], line.budgeted != 0 || line.actual != 0 || line.carryover != 0 else { return nil }
-            return BudgetRow(id: category.objectID, name: category.path, budgeted: line.budgeted, carryover: line.carryover,
+            return MacBudgetRow(id: category.objectID, name: category.path, budgeted: line.budgeted, carryover: line.carryover,
                              spent: line.actual, remaining: line.remaining)
         }.sorted(using: sortOrder)
         Table(rows, sortOrder: $sortOrder) {
@@ -142,7 +142,7 @@ private struct BudgetsTable: View {
     }
 }
 
-private struct PlaceRow: Identifiable {
+private struct MacPlaceRow: Identifiable {
     let id: NSManagedObjectID
     let name: String
     let visits: Int
@@ -153,16 +153,16 @@ private struct PlaceRow: Identifiable {
 private struct PlacesTable: View {
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
-    @State private var sortOrder = [KeyPathComparator(\PlaceRow.spent, order: .reverse)]
+    @State private var sortOrder = [KeyPathComparator(\MacPlaceRow.spent, order: .reverse)]
 
     var body: some View {
         let _ = model.dataVersion
-        let rows = PlaceStore.all(in: model.household, context: context).compactMap { place -> PlaceRow? in
+        let rows = PlaceStore.all(in: model.household, context: context).compactMap { place -> MacPlaceRow? in
             let entries = place.visibleEntryList
             guard !entries.isEmpty else { return nil }
             let spent = entries.filter { $0.kind == .expense }.reduce(Decimal(0)) { $0 + $1.base }
             let last = entries.compactMap(\.date).max() ?? .distantPast
-            return PlaceRow(id: place.objectID, name: place.displayName, visits: entries.count, spent: spent, last: last)
+            return MacPlaceRow(id: place.objectID, name: place.displayName, visits: entries.count, spent: spent, last: last)
         }.sorted(using: sortOrder)
         Table(rows, sortOrder: $sortOrder) {
             TableColumn("Place", value: \.name) { Text($0.name).fontWeight(.medium) }
