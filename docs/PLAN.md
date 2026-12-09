@@ -231,7 +231,10 @@ preview on the Mac.
 ### ✅ v0.6.4 — Change a transfer's destination in place
 Tap To on a transfer's detail screen to pick another account.
 
-### v0.6.5 — Mac polish
+### ✅ v0.6.5 — Wider Mac screens, account graphs
+Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account graph with every transaction, 15-transaction default with Show all.
+
+### v0.6.6 — Mac polish
 Multiple windows (each with its own screen and month).
 
 ### v0.7 — iCloud sync & couples (needs a paid Apple Developer account)

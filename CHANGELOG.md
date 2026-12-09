@@ -3,6 +3,31 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.6.5 — Wider screens on the Mac, and account graphs
+
+### New
+- **Account graph with every transaction** (iPhone and Mac): the line shows
+  the balance after each transaction and scrolls sideways through the
+  history. Press a point (Mac: hover) to see the transaction and the
+  balance it left; it is highlighted in the list below. Each transaction in
+  the list shows the balance after it.
+- **Transactions on account screens** show the last 15 by default, with a
+  **Show all transactions** button. Change the number in Settings →
+  Transactions on account screens (5 to 100, or All).
+- Mac **Plan**: a budget bar showing how the month's budget splits across
+  categories, Income / Saving & investing / Debts side by side, and the
+  expense cards in as many columns as fit.
+- Mac **Reports**: a small chart on every tile, and Ways to improve as a
+  strip across the top instead of a card among the tiles.
+- Mac **Home**: a wide "this month vs before" card with figures next to the
+  chart; budget tiles and goals use the full width; budget tiles fill as
+  many columns as fit.
+- Mac **Wealth**: accounts as tiles with a one-year line.
+- Screens use up to three columns on a large window.
+
+### Not yet
+- Hover values on the Home comparison chart, and multiple windows.
+
 ## 0.6.4 — Change a transfer's destination in place
 
 ### Fixed

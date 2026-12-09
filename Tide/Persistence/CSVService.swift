@@ -290,6 +290,12 @@ enum AppSettings {
         set { defaults.set(newValue, forKey: "settings.rememberDateMinutes") }
     }
 
+    /// How many transactions an account screen lists before "Show all" (0 = all). Default 15.
+    static var accountTransactionLimit: Int {
+        get { defaults.object(forKey: "settings.accountTransactions") as? Int ?? 15 }
+        set { defaults.set(newValue, forKey: "settings.accountTransactions") }
+    }
+
     /// Pre-fill RevPoints on card payments from a rate.
     static var suggestsPoints: Bool {
         get { defaults.bool(forKey: "settings.points.suggest") }

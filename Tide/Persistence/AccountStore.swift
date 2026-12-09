@@ -51,6 +51,33 @@ enum AccountStore {
         return all.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
     }
 
+    /// One transaction and the balance right after it.
+    struct TrailPoint: Identifiable {
+        let id: NSManagedObjectID
+        let date: Date
+        let title: String
+        let balance: Decimal
+        /// What the transaction added to (or took from) the account.
+        let change: Decimal
+    }
+
+    /// The balance after every transaction up to `now`, oldest first. It is
+    /// worked out backwards from today's balance, so the last point always
+    /// equals the balance shown for the account.
+    static func balanceTrail(of account: Account, now: Date = .now) -> [TrailPoint] {
+        let base = account.balanceAccount
+        var running = balance(of: account, at: now)
+        var points: [TrailPoint] = []
+        // `entries(for:)` is newest first.
+        for entry in entries(for: account) {
+            guard let date = entry.date, date <= now else { continue }
+            let change = flow(of: entry, for: base)
+            points.append(TrailPoint(id: entry.objectID, date: date, title: entry.title, balance: running, change: change))
+            running -= change
+        }
+        return points.reversed()
+    }
+
     static func snapshots(for account: Account) -> [BalanceSnapshot] {
         ((account.snapshots as? Set<BalanceSnapshot>) ?? []).sorted { ($0.monthID ?? "") < ($1.monthID ?? "") }
     }

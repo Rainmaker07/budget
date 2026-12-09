@@ -175,6 +175,27 @@ struct ComparisonCard: View {
             showsDetail = true
         } label: {
             GlassCard {
+                #if os(macOS)
+                HStack(alignment: .top, spacing: 32) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("This month vs. before").font(.caption.weight(.bold)).textCase(.uppercase)
+                            .foregroundStyle(TidePalette.secondaryText)
+                        Text(headline(result))
+                            .font(.title2.weight(.bold))
+                        Text(subline(result))
+                            .font(.subheadline)
+                            .foregroundStyle(result.baselineTotal == 0 ? Color.secondary
+                                             : result.difference > 0 ? TidePalette.accent(for: .watch) : TidePalette.income)
+                        Divider()
+                        statRow("So far this month", model.money(result.currentTotal).formatted(cents: false))
+                        statRow("By this day in \(result.baselineLabel)", model.money(result.baselineTotal).formatted(cents: false))
+                        statRow("Difference", model.money(result.difference).formatted(cents: false, signed: true))
+                    }
+                    .frame(width: 320, alignment: .leading)
+                    ComparisonChart(result: result, compact: false)
+                        .frame(height: 210)
+                }
+                #else
                 VStack(alignment: .leading, spacing: 10) {
                     Text(headline(result))
                         .font(.headline)
@@ -185,6 +206,7 @@ struct ComparisonCard: View {
                     ComparisonChart(result: result, compact: true)
                         .frame(height: 90)
                 }
+                #endif
             }
         }
         .buttonStyle(.plain)
@@ -196,6 +218,16 @@ struct ComparisonCard: View {
         }
         .accessibilityHint("Shows the full comparison")
     }
+
+    #if os(macOS)
+    private func statRow(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title).font(.callout).foregroundStyle(TidePalette.secondaryText)
+            Spacer()
+            Text(value).font(.callout.weight(.semibold)).monospacedDigit()
+        }
+    }
+    #endif
 
     private func headline(_ result: ComparisonStore.Result) -> String {
         let date = model.month.firstDay().addingTimeInterval(Double(result.day - 1) * 86_400)

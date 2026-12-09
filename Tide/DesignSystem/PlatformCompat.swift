@@ -95,6 +95,15 @@ extension View {
         layoutValue(key: SpansColumns.self, value: true)
     }
 
+    /// Full width on the Mac (where sections sit in columns); unchanged on the iPhone.
+    @ViewBuilder func spansColumnsOnMac() -> some View {
+        #if os(macOS)
+        spansColumns()
+        #else
+        self
+        #endif
+    }
+
     /// Side padding of a scrolling screen: narrow on the iPhone, roomier on the Mac.
     func tideContentPadding() -> some View {
         #if os(macOS)
@@ -172,7 +181,7 @@ struct TideSections<Content: View>: View {
 
     var body: some View {
         #if os(macOS)
-        AdaptiveColumns(spacing: spacing) { content }
+        AdaptiveColumns(spacing: spacing, minColumnWidth: 340) { content }
         #else
         VStack(alignment: .leading, spacing: spacing) { content }
         #endif

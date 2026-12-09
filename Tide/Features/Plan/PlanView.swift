@@ -53,6 +53,10 @@ struct PlanView: View {
 
                     goalsSection
 
+                    #if os(macOS)
+                    macBudgetBoard
+                        .spansColumns()
+                    #else
                     ForEach(CategoryKind.assignable) { kind in
                         let tops = model.household.topCategories(kind)
                         if !tops.isEmpty {
@@ -68,6 +72,7 @@ struct PlanView: View {
                     }
 
                     incomeSection
+                    #endif
 
                     SubscriptionsCard()
 
@@ -284,6 +289,56 @@ struct PlanView: View {
         }
     }
 }
+
+#if os(macOS)
+extension PlanView {
+    /// The Mac's Plan: the budget bar, Income / Saving & investing / Debts side
+    /// by side, then the expense cards in as many columns as fit.
+    @ViewBuilder
+    fileprivate var macBudgetBoard: some View {
+        let income = model.household.topCategories(.income)
+        let saving = model.household.topCategories(.savings) + model.household.topCategories(.investment)
+        let debts = model.household.topCategories(.debt)
+        let expenses = model.household.topCategories(.expense)
+        VStack(alignment: .leading, spacing: 24) {
+            MacBudgetBar(items: snapshot.expenseCategories, currency: model.currency)
+
+            AdaptiveColumns(spacing: 16, minColumnWidth: 320, maxColumns: 3) {
+                macGroup("Income", detail: incomeDetail(income), tops: income)
+                macGroup("Saving & investing", detail: sectionDetail(saving), tops: saving)
+                macGroup("Debts", detail: sectionDetail(debts), tops: debts)
+            }
+
+            if !expenses.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionHeader(title: CategoryKind.expense.title, detail: sectionDetail(expenses))
+                    AdaptiveColumns(spacing: 16, minColumnWidth: 320, maxColumns: 3) {
+                        ForEach(expenses, id: \.objectID) { top in
+                            CategoryBudgetCard(top: top, snapshot: snapshot, currency: model.currency) { category in
+                                editingBudget = ObjectRef(object: category)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func macGroup(_ title: String, detail: String?, tops: [BudgetCategory]) -> some View {
+        if !tops.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader(title: title, detail: detail)
+                ForEach(tops, id: \.objectID) { top in
+                    CategoryBudgetCard(top: top, snapshot: snapshot, currency: model.currency) { category in
+                        editingBudget = ObjectRef(object: category)
+                    }
+                }
+            }
+        }
+    }
+}
+#endif
 
 /// Previous / next month with the month name.
 struct MonthStepper: View {

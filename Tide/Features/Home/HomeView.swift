@@ -39,6 +39,7 @@ struct HomeView: View {
 
                     ComparisonCard()
                         .monthSwipe(latest: MonthKey(date: .now))
+                        .spansColumnsOnMac()
 
                     OwedCard()
 
@@ -51,6 +52,7 @@ struct HomeView: View {
                             SectionHeader(title: "Budgets", detail: spentDetail)
                             CategoryGrid(items: snapshot.expenseCategories, currency: model.currency)
                         }
+                        .spansColumnsOnMac()
                     }
 
                     if !snapshot.transferCategories.isEmpty {
@@ -66,6 +68,7 @@ struct HomeView: View {
                             SectionHeader(title: "Goals")
                             GoalStrip(goals: snapshot.goals, currency: model.currency)
                         }
+                        .spansColumnsOnMac()
                     }
 
                     if AppExpiry.isSoon(), let expiry = AppExpiry.date {
@@ -202,9 +205,18 @@ private struct CategoryGrid: View {
     var items: [MonthSnapshot.CategoryProgress]
     var currency: CurrencyCode
 
+    /// Two tiles across on the iPhone; as many as fit on the Mac.
+    private var columns: [GridItem] {
+        #if os(macOS)
+        [GridItem(.adaptive(minimum: 190, maximum: 280), spacing: 12)]
+        #else
+        [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+        #endif
+    }
+
     var body: some View {
         GlassEffectContainer(spacing: 12) {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+            LazyVGrid(columns: columns, spacing: 12) {
                 ForEach(items) { item in
                     NavigationLink {
                         CategoryMonthView(category: item.category)

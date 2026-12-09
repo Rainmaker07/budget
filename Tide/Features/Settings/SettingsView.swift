@@ -26,6 +26,7 @@ struct SettingsView: View {
     @State private var recalculation: PointsStore.Recalculation?
     @State private var opensIcons = LaunchOptions.opensIcons
     @State private var fillingPoints = false
+    @AppStorage("settings.accountTransactions") private var accountTransactions = 15
 
     var body: some View {
         @Bindable var model = model
@@ -43,6 +44,15 @@ struct SettingsView: View {
                     } label: {
                         Label("Paid by others", systemImage: "gift.fill")
                     }
+                }
+
+                Section {
+                    Picker("Transactions on account screens", selection: $accountTransactions) {
+                        ForEach([5, 10, 15, 25, 50, 100], id: \.self) { Text("\($0)").tag($0) }
+                        Text("All").tag(0)
+                    }
+                } footer: {
+                    Text("How many transactions an account lists before “Show all transactions”.")
                 }
 
                 Section {

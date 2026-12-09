@@ -21,12 +21,15 @@ struct ReportsView: View {
         var pointsThisMonth: Decimal
         /// Net worth expected in a year at the past months' pace.
         var worthInAYear: Decimal?
+        /// Mac tiles: net worth by month and savings rate by month.
+        var worthHistory: [Double] = []
+        var savingsRates: [Double] = []
     }
 
     private func loadHub() -> Hub {
         let household = model.household
         let month = MonthKey(date: .now)
-        return Hub(
+        var hub = Hub(
             daily: ReportsStore.dailySpending(household, context: context, month: month),
             slices: ReportsStore.breakdown(household, context: context, in: ReportPeriod.thisMonth.interval(), by: .category),
             flow: ReportsStore.monthlyFlow(household, context: context, last: month, count: 6),
@@ -40,12 +43,17 @@ struct ReportsView: View {
                 return result.basedOnMonths > 0 ? result.end?.expected : nil
             }()
         )
+        #if os(macOS)
+        hub.worthHistory = AccountStore.netWorthHistory(household).map { $0.worth.total.doubleValue }
+        hub.savingsRates = AccountStore.savingsRates(household, context: context, months: 6).map { $0.rate ?? 0 }
+        #endif
+        return hub
     }
 
     /// Two tiles across on the iPhone; as many as fit on the Mac.
     private var tileColumns: [GridItem] {
         #if os(macOS)
-        [GridItem(.adaptive(minimum: 240), spacing: 14)]
+        [GridItem(.adaptive(minimum: 300), spacing: 14)]
         #else
         [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
         #endif
@@ -66,6 +74,10 @@ struct ReportsView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 TideSections(spacing: 14) {
+                    #if os(macOS)
+                    macInsights(tips)
+                        .spansColumns()
+                    #endif
                     card(.calendar, title: "Calendar", symbol: "calendar",
                          detail: "Spent \(model.money(daily.reduce(0, +)).formatted(cents: false)) this month") {
                         MiniHeatMap(month: month, values: daily)
@@ -94,27 +106,47 @@ struct ReportsView: View {
                         CashFlowBars(months: flow, height: 90, compact: true)
                     }
 
+                    #if os(iOS)
                     card(.insights, title: "Ways to improve", symbol: "lightbulb.fill",
                          detail: tips.isEmpty ? "Nothing to flag right now" : "\(tips.count) tips") {
                         if let tip = tips.first {
                             InsightRow(tip: tip, compact: true)
                         }
                     }
+                    #endif
 
                     LazyVGrid(columns: tileColumns, spacing: 14) {
                         tile(.income, title: "Income", symbol: "arrow.down.circle",
-                             detail: flow.last.map { "\(model.money($0.income).formatted(cents: false)) this month" })
+                             detail: flow.last.map { "\(model.money($0.income).formatted(cents: false)) this month" }) {
+                            TileBars(values: flow.map { $0.income.doubleValue }, color: TidePalette.income)
+                        }
                         tile(.projection, title: "Net worth ahead", symbol: "chart.line.text.clipboard",
-                             detail: data.worthInAYear.map { "\(model.money($0).formatted(cents: false)) in a year" })
-                        tile(.flow, title: "Where money goes", symbol: "arrow.triangle.branch")
-                        tile(.trends, title: "Trends & movers", symbol: "chart.line.uptrend.xyaxis")
-                        tile(.budgets, title: "Budget history", symbol: "checklist")
-                        tile(.year, title: "Year overview", symbol: "calendar.badge.clock")
-                        tile(.savings, title: "Savings & investing", symbol: "banknote.fill")
+                             detail: data.worthInAYear.map { "\(model.money($0).formatted(cents: false)) in a year" }) {
+                            TileLine(values: data.worthHistory)
+                        }
+                        tile(.flow, title: "Where money goes", symbol: "arrow.triangle.branch") {
+                            TileSplit(slices: Array(slices.prefix(6)))
+                        }
+                        tile(.trends, title: "Trends & movers", symbol: "chart.line.uptrend.xyaxis") {
+                            TileBars(values: flow.map { $0.spending.doubleValue }, color: TidePalette.accent(for: .calm))
+                        }
+                        tile(.budgets, title: "Budget history", symbol: "checklist") {
+                            TileProgress(items: model.snapshot.expenseCategories)
+                        }
+                        tile(.year, title: "Year overview", symbol: "calendar.badge.clock") {
+                            TileBars(values: flow.map { $0.net.doubleValue }, color: TidePalette.income)
+                        }
+                        tile(.savings, title: "Savings & investing", symbol: "banknote.fill") {
+                            TileBars(values: data.savingsRates, color: TidePalette.accent(for: .calm))
+                        }
                         tile(.trips, title: "Trips", symbol: "airplane",
-                             detail: "\(data.countryCount) countries · \(data.tripCount) trips")
+                             detail: "\(data.countryCount) countries · \(data.tripCount) trips") {
+                            TileFigure(value: "\(data.countryCount)", caption: data.countryCount == 1 ? "country visited" : "countries visited")
+                        }
                         tile(.points, title: "RevPoints", symbol: "sparkle",
-                             detail: "\(RevPoints.format(data.pointsThisMonth)) this month")
+                             detail: "\(RevPoints.format(data.pointsThisMonth)) this month") {
+                            TileFigure(value: RevPoints.format(data.pointsThisMonth), caption: "earned this month")
+                        }
                     }
                     .spansColumns()
                 }
@@ -175,10 +207,15 @@ struct ReportsView: View {
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 28))
     }
 
-    private func tile(_ page: Page, title: String, symbol: String, detail: String? = nil) -> some View {
+    private func tile<Graphic: View>(_ page: Page, title: String, symbol: String, detail: String? = nil,
+                                   @ViewBuilder chart: () -> Graphic = { EmptyView() }) -> some View {
         NavigationLink(value: page) {
             VStack(alignment: .leading, spacing: 10) {
                 IconBadge(systemName: symbol, color: TidePalette.accent(for: .calm), size: 34)
+                #if os(macOS)
+                chart()
+                    .frame(height: 64)
+                #endif
                 Spacer(minLength: 0)
                 Text(title).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading)
                 if let detail {
@@ -186,11 +223,153 @@ struct ReportsView: View {
                 }
             }
             .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: tileHeight, alignment: .leading)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
+    }
+}
+
+#if os(macOS)
+extension ReportsView {
+    /// "Ways to improve" as a strip across the top, not a card among the tiles.
+    @ViewBuilder
+    fileprivate func macInsights(_ tips: [Insights.Insight]) -> some View {
+        NavigationLink(value: Page.insights) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    IconBadge(systemName: "lightbulb.fill", color: TidePalette.accent(for: .calm), size: 30)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Ways to improve").font(.headline)
+                        Text(tips.isEmpty ? "Nothing to flag right now" : "\(tips.count) tips")
+                            .font(.caption).foregroundStyle(TidePalette.secondaryText)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                if !tips.isEmpty {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 20, alignment: .top)], alignment: .leading, spacing: 12) {
+                        ForEach(Array(tips.prefix(3).enumerated()), id: \.offset) { _, tip in
+                            InsightRow(tip: tip, compact: true)
+                        }
+                    }
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 28))
+    }
+}
+#endif
+
+private var tileHeight: CGFloat {
+    #if os(macOS)
+    168
+    #else
+    112
+    #endif
+}
+
+// MARK: - Tile charts (Mac)
+
+private struct TileBars: View {
+    var values: [Double]
+    var color: Color
+
+    var body: some View {
+        Chart {
+            ForEach(Array(values.enumerated()), id: \.offset) { index, value in
+                BarMark(x: .value("Month", index), y: .value("Amount", value))
+                    .foregroundStyle(value >= 0 ? color : TidePalette.accent(for: .over))
+                    .cornerRadius(2)
+            }
+        }
+        .chartXAxis(.hidden)
+        .chartYAxis(.hidden)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct TileLine: View {
+    var values: [Double]
+
+    var body: some View {
+        Chart {
+            ForEach(Array(values.enumerated()), id: \.offset) { index, value in
+                LineMark(x: .value("Month", index), y: .value("Amount", value))
+                    .foregroundStyle(TidePalette.accent(for: .calm))
+                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                AreaMark(x: .value("Month", index), y: .value("Amount", value))
+                    .foregroundStyle(TidePalette.accent(for: .calm).opacity(0.15))
+            }
+        }
+        .chartXAxis(.hidden)
+        .chartYAxis(.hidden)
+        .chartYScale(domain: .automatic(includesZero: false))
+        .accessibilityHidden(true)
+    }
+}
+
+/// One bar split by where the month's money went.
+private struct TileSplit: View {
+    var slices: [ReportSlice]
+
+    var body: some View {
+        let total = slices.reduce(Decimal(0)) { $0 + $1.amount }
+        GeometryReader { geometry in
+            if total > 0 {
+                HStack(spacing: 2) {
+                    ForEach(slices) { slice in
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(slice.color)
+                            .frame(width: max(4, (geometry.size.width - 10) * (slice.amount.doubleValue / total.doubleValue)))
+                    }
+                }
+                .frame(maxHeight: .infinity, alignment: .center)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// This month's expense budgets: how much of the money is used up.
+private struct TileProgress: View {
+    var items: [MonthSnapshot.CategoryProgress]
+
+    var body: some View {
+        let available = items.reduce(Decimal(0)) { $0 + $1.line.available }
+        let actual = items.reduce(Decimal(0)) { $0 + $1.line.actual }
+        let used = available > 0 ? min(1, actual.doubleValue / available.doubleValue) : 0
+        VStack(alignment: .leading, spacing: 6) {
+            Spacer(minLength: 0)
+            Text("\(Int((used * 100).rounded())) % used")
+                .font(.title3.weight(.bold))
+                .monospacedDigit()
+            Capsule().fill(TidePalette.accent(for: .calm).opacity(0.18))
+                .frame(height: 8)
+                .overlay(alignment: .leading) {
+                    GeometryReader { geometry in
+                        Capsule().fill(TidePalette.accent(for: .calm)).frame(width: geometry.size.width * used)
+                    }
+                }
+        }
+    }
+}
+
+private struct TileFigure: View {
+    var value: String
+    var caption: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Spacer(minLength: 0)
+            Text(value).font(.system(size: 30, weight: .bold)).monospacedDigit()
+            Text(caption).font(.caption).foregroundStyle(TidePalette.secondaryText)
+        }
     }
 }
 

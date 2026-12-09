@@ -60,6 +60,18 @@ struct WealthView: View {
                     ForEach(groups, id: \.title) { group in
                         VStack(alignment: .leading, spacing: 12) {
                             SectionHeader(title: group.title, detail: groupTotal(group.accounts))
+                            #if os(macOS)
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260, maximum: 380), spacing: 12)], spacing: 12) {
+                                ForEach(group.accounts, id: \.objectID) { account in
+                                    NavigationLink {
+                                        AccountDetailView(account: account)
+                                    } label: {
+                                        MacAccountTile(account: account, currency: model.currency)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            #else
                             GlassCard(padding: 4) {
                                 VStack(spacing: 0) {
                                     ForEach(Array(group.accounts.enumerated()), id: \.element.objectID) { index, account in
@@ -77,7 +89,9 @@ struct WealthView: View {
                                     }
                                 }
                             }
+                            #endif
                         }
+                        .spansColumnsOnMac()
                     }
 
                     Button {

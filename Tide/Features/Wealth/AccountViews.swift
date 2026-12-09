@@ -275,6 +275,8 @@ struct AccountDetailView: View {
     @State private var merging = false
     @State private var convertingToPocket = false
     @State private var otherPayment: EntryEditorView.Mode?
+    @State private var selectedEntry: NSManagedObjectID?
+    @State private var showsAllTransactions = false
     @Environment(\.dismiss) private var dismiss
 
     private struct T212Request: Identifiable {
@@ -327,6 +329,11 @@ struct AccountDetailView: View {
         let balance = AccountStore.balance(of: account)
         let history = AccountStore.balanceHistory(account)
         let entries = AccountStore.entries(for: account)
+        let showsTrail = account.kind.hasOwnBalance && (account.kind != .investment || account.holdingList.isEmpty)
+        let trail = showsTrail ? AccountStore.balanceTrail(of: account) : []
+        let balances = Dictionary(trail.map { ($0.id, $0.balance) }, uniquingKeysWith: { first, _ in first })
+        let limit = AppSettings.accountTransactionLimit
+        let shown = (showsAllTransactions || limit == 0) ? entries : Array(entries.prefix(limit))
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -350,6 +357,10 @@ struct AccountDetailView: View {
 
                 if account.kind.hasOwnBalance, account.kind != .investment || account.holdingList.isEmpty {
                     GlassCard {
+                        if trail.count >= 2 {
+                            AccountTrailChart(trail: trail, color: account.color, currency: account.currency, selected: $selectedEntry)
+                                .frame(height: 190)
+                        } else {
                         Chart {
                             ForEach(history, id: \.month) { point in
                                 LineMark(x: .value("Month", point.month.firstDay(), unit: .month),
@@ -368,6 +379,7 @@ struct AccountDetailView: View {
                             }
                         }
                         .frame(height: 150)
+                        }
                     }
                 }
 
@@ -390,17 +402,39 @@ struct AccountDetailView: View {
                     SectionHeader(title: "Transactions", detail: "\(entries.count)")
                     GlassCard(padding: 4) {
                         LazyVStack(spacing: 0) {
-                            ForEach(entries.prefix(200), id: \.objectID) { entry in
-                                NavigationLink {
-                                    EntryDetailView(entry: entry)
-                                } label: {
-                                    EntryRow(entry: entry, showsDate: true)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 10)
+                            ForEach(shown, id: \.objectID) { entry in
+                                VStack(alignment: .trailing, spacing: 0) {
+                                    NavigationLink {
+                                        EntryDetailView(entry: entry)
+                                    } label: {
+                                        EntryRow(entry: entry, showsDate: true)
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 10)
+                                    }
+                                    .buttonStyle(.plain)
+                                    if let after = balances[entry.objectID] {
+                                        Text("Balance after: \(Money(after, account.currency).formatted())")
+                                            .font(.caption2)
+                                            .monospacedDigit()
+                                            .foregroundStyle(TidePalette.secondaryText)
+                                            .padding(.horizontal, 12)
+                                            .padding(.bottom, 8)
+                                    }
                                 }
-                                .buttonStyle(.plain)
+                                .background(selectedEntry == entry.objectID ? account.color.opacity(0.15) : Color.clear,
+                                            in: .rect(cornerRadius: 16))
                             }
                         }
+                    }
+                    if shown.count < entries.count {
+                        Button {
+                            showsAllTransactions = true
+                        } label: {
+                            Label("Show all transactions (\(entries.count))", systemImage: "list.bullet")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.large)
                     }
                 }
             }
