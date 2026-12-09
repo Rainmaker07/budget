@@ -3,6 +3,26 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.3 — Faster screens, Activity filters on the Mac
+
+### Added
+- **Activity filters on the Mac**, next to the type chips: a time frame menu
+  (presets, any of the last 24 months, or a custom range), a Filters button
+  (category with its subcategories, account, amount range) and Clear. The
+  totals above the table follow the filters; an account picked in the
+  sidebar keeps them.
+
+### Fixed
+- **Switching tabs was slow** because account balances were worked out again
+  and again while a screen was drawn: each one goes through all of an
+  account's transactions, and the Wealth tiles did that 13 times per account
+  for their small charts. Current balances and month-end histories are now
+  worked out once and reused until any data changes (unsaved edits always
+  get fresh numbers), on the iPhone too.
+- The Activity table builds its rows once per data or filter change instead
+  of on every redraw (selecting a row no longer rebuilds thousands of rows).
+- Home keeps its “this month vs. before” comparison between visits.
+
 ## 0.7.2 — Mac: smoother screens
 
 ### Changed

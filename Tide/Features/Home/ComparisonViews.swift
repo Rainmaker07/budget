@@ -165,7 +165,9 @@ struct ComparisonCard: View {
     @Environment(\.managedObjectContext) private var context
     @State private var showsDetail = false
     /// Worked out once per month and data change, not on every redraw.
-    @State private var cached: (key: String, result: ComparisonStore.Result)?
+    @State private var cached: (key: String, result: ComparisonStore.Result)? = ComparisonCard.lastResult
+    /// Kept between visits, so coming back to Home doesn't work it out again.
+    private static var lastResult: (key: String, result: ComparisonStore.Result)?
     #if os(macOS)
     /// The day under the pointer on the chart (nil: today).
     @State private var hoverDay: Int?
@@ -218,7 +220,10 @@ struct ComparisonCard: View {
         }
         .buttonStyle(.plain)
         .task(id: cacheKey) {
-            cached = (cacheKey, ComparisonStore.compare(model.month, with: .lastMonth, household: model.household, context: context))
+            guard cached?.key != cacheKey else { return }
+            let fresh = (key: cacheKey, result: ComparisonStore.compare(model.month, with: .lastMonth, household: model.household, context: context))
+            cached = fresh
+            Self.lastResult = fresh
         }
         .sheet(isPresented: $showsDetail) {
             ComparisonDetailView()

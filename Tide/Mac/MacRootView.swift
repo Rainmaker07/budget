@@ -17,7 +17,6 @@ struct MacRootView: View {
         HStack(spacing: 0) {
             if showsSidebar {
                 MacSidebar()
-                    .transition(.move(edge: .leading).combined(with: .opacity))
             }
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

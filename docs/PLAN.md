@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.7.3 — Faster screens, Mac Activity filters
+Balance cache, Activity rows built once, comparison kept; time frame, category/account/amount filters on the Mac.
+
 ### ✅ v0.7.2 — Mac: smoother screens
 Lighter cards on the Mac (Liquid Glass optional), layout cache, recent accounts first.
 

@@ -82,8 +82,66 @@ enum AccountStore {
         ((account.snapshots as? Set<BalanceSnapshot>) ?? []).sorted { ($0.monthID ?? "") < ($1.monthID ?? "") }
     }
 
-    /// The balance at `date` (end of that moment).
+    // MARK: - Cache of current balances
+
+    /// Current balances and month-end histories, worked out once and reused
+    /// until any data changes (or a minute passes, for prices and exchange
+    /// rates). Every screen asks for the same balances many times while it
+    /// draws; going through all of an account's transactions each time made
+    /// switching screens slow.
+    private static var cache: [String: Any] = [:]
+    private static var cacheStarted = Date.distantPast
+    private static var observers: [NSObjectProtocol] = []
+
+    /// Forgets every cached balance (called on any Core Data change).
+    static func invalidateCache() {
+        cache.removeAll()
+    }
+
+    private static func startObserving() {
+        guard observers.isEmpty else { return }
+        let handler: @Sendable (Notification) -> Void = { _ in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { AccountStore.invalidateCache() }
+            } else {
+                Task { @MainActor in AccountStore.invalidateCache() }
+            }
+        }
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(forName: .NSManagedObjectContextObjectsDidChange, object: nil, queue: nil, using: handler),
+            center.addObserver(forName: .NSManagedObjectContextDidSave, object: nil, queue: nil, using: handler),
+        ]
+    }
+
+    /// The cached value for `key` and `account`, worked out when missing.
+    /// Unsaved changes skip the cache, so a balance is never out of date.
+    private static func cached<Value>(_ key: String, for account: Account, compute: () -> Value) -> Value {
+        startObserving()
+        guard let context = account.managedObjectContext, !context.hasChanges, !account.objectID.isTemporaryID else {
+            return compute()
+        }
+        if Date.now.timeIntervalSince(cacheStarted) > 60 {
+            cache.removeAll()
+            cacheStarted = .now
+        }
+        let fullKey = "\(key)|\(account.objectID.uriRepresentation().absoluteString)"
+        if let hit = cache[fullKey] as? Value { return hit }
+        let value = compute()
+        cache[fullKey] = value
+        return value
+    }
+
+    /// The balance at `date` (end of that moment). The current balance is
+    /// cached until data changes.
     static func balance(of account: Account, at date: Date = .now) -> Decimal {
+        if abs(date.timeIntervalSinceNow) < 1 {
+            return cached("balance", for: account) { computeBalance(of: account, at: date) }
+        }
+        return computeBalance(of: account, at: date)
+    }
+
+    private static func computeBalance(of account: Account, at date: Date) -> Decimal {
         let account = account.balanceAccount
         // Precious metals: what the metal is worth (buying it isn't cash here).
         if account.kind == .metals {
@@ -161,6 +219,13 @@ enum AccountStore {
 
     /// Balance of one account at the end of each month, oldest first.
     static func balanceHistory(_ account: Account, months: Int = 12, now: Date = .now) -> [(month: MonthKey, balance: Decimal)] {
+        if abs(now.timeIntervalSinceNow) < 1 {
+            return cached("history\(months)", for: account) { computeBalanceHistory(account, months: months, now: now) }
+        }
+        return computeBalanceHistory(account, months: months, now: now)
+    }
+
+    private static func computeBalanceHistory(_ account: Account, months: Int, now: Date) -> [(month: MonthKey, balance: Decimal)] {
         let current = MonthKey(date: now)
         return (0..<months).reversed().map { offset in
             let month = current.adding(months: -offset)

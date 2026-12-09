@@ -50,10 +50,19 @@ struct MacActivityView: View {
     @State private var editorMode: EntryEditorView.Mode?
     @State private var deleting: NSManagedObjectID?
     @State private var quickLookURL: URL?
+    @State private var timeFrame: TimeFrame = .any
+    @State private var advanced = AdvancedFilter()
+    @State private var showsFilterSheet = false
+    @State private var choosingCustomFrame = false
+    /// The table's rows, built when the data or a filter changes (not on
+    /// every redraw, such as selecting a row).
+    @State private var cachedRows: [Row] = []
+    /// Bumped on every change in the store, so the rows follow edits at once.
+    @State private var revision = 0
     @State private var printError: String?
 
     var body: some View {
-        let rows = self.rows
+        let rows = cachedRows
         VStack(alignment: .leading, spacing: 14) {
             header(rows)
             filterBar(rows)
@@ -62,6 +71,19 @@ struct MacActivityView: View {
         .padding(.horizontal, 24)
         .padding(.top, 18)
         .onChange(of: selection) { if selection != nil { showsInspector = true } }
+        .onChange(of: rowsKey, initial: true) { cachedRows = buildRows() }
+        .onChange(of: sortOrder) { cachedRows.sort(using: sortOrder) }
+        .onReceive(NotificationCenter.default.publisher(for: .NSManagedObjectContextObjectsDidChange, object: context)) { _ in
+            revision += 1
+        }
+        .sheet(isPresented: $showsFilterSheet) {
+            ActivityFilterSheet(filter: $advanced)
+                .frame(minWidth: 460, minHeight: 440)
+        }
+        .sheet(isPresented: $choosingCustomFrame) {
+            TimeFrameSheet(frame: $timeFrame)
+                .frame(minWidth: 420, minHeight: 360)
+        }
         .inspector(isPresented: $showsInspector) {
             inspector
                 .inspectorColumnWidth(min: 300, ideal: 350, max: 460)
@@ -125,6 +147,19 @@ struct MacActivityView: View {
     private func filterBar(_ rows: [Row]) -> some View {
         HStack(spacing: 6) {
             filterButtons
+            timeFrameMenu
+            advancedButton
+            if isFiltered {
+                Button("Clear") {
+                    filter = .all
+                    timeFrame = .any
+                    advanced = AdvancedFilter()
+                    search = ""
+                }
+                .buttonStyle(.borderless)
+                .labelStyle(.titleOnly)
+                .help("Show every transaction again")
+            }
             Spacer(minLength: 12)
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(TidePalette.secondaryText)
@@ -148,6 +183,62 @@ struct MacActivityView: View {
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
+    }
+
+    /// Whether anything narrows the list (account scope aside).
+    private var isFiltered: Bool {
+        filter != .all || !timeFrame.isAny || advanced.count > 0 || !search.isEmpty
+    }
+
+    private var timeFrameMenu: some View {
+        Menu {
+            ForEach(TimeFrame.presets, id: \.self) { frame in
+                Button {
+                    timeFrame = frame
+                } label: {
+                    if frame == timeFrame { Label(frame.title(), systemImage: "checkmark") } else { Text(frame.title()) }
+                }
+            }
+            Menu("Month") {
+                ForEach(0..<24, id: \.self) { offset in
+                    let month = MonthKey(date: .now).adding(months: -offset)
+                    Button(month.firstDay().formatted(.dateTime.month(.wide).year())) { timeFrame = .month(month) }
+                }
+            }
+            Divider()
+            Button("Custom Range…", systemImage: "calendar") { choosingCustomFrame = true }
+        } label: {
+            Label(timeFrame.isAny ? "Any time" : timeFrame.title(), systemImage: "calendar")
+                .labelStyle(.titleAndIcon)
+                .font(.callout.weight(.semibold))
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+                .foregroundStyle(timeFrame.isAny ? Color.primary : Color.white)
+                .background(timeFrame.isAny ? Color.primary.opacity(0.07) : TidePalette.accent(for: .calm), in: .capsule)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Show one time frame")
+    }
+
+    private var advancedButton: some View {
+        Button {
+            showsFilterSheet = true
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "line.3.horizontal.decrease")
+                Text(advanced.count > 0 ? "Filters · \(advanced.count)" : "Filters")
+            }
+            .font(.callout.weight(.semibold))
+            .padding(.horizontal, 12)
+            .frame(height: 28)
+            .foregroundStyle(advanced.count > 0 ? Color.white : Color.primary)
+            .background(advanced.count > 0 ? TidePalette.accent(for: .calm) : Color.primary.opacity(0.07), in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .help("Filter by category, account or amount")
     }
 
     private var filterButtons: some View {
@@ -288,12 +379,29 @@ struct MacActivityView: View {
 
     // MARK: - Data
 
-    private var rows: [Row] {
+    /// Everything the rows depend on, as one value to watch.
+    private var rowsKey: String {
+        let interval = timeFrame.interval().map { "\($0.start.timeIntervalSince1970)-\($0.end.timeIntervalSince1970)" } ?? "any"
+        return [
+            "\(model.dataVersion)", "\(revision)", "\(entries.count)", filter.rawValue, search, interval,
+            model.accountFilter?.uriRepresentation().absoluteString ?? "",
+            model.pocketFilter?.uriRepresentation().absoluteString ?? "",
+            advanced.categoryID?.uriRepresentation().absoluteString ?? "",
+            advanced.accountID?.uriRepresentation().absoluteString ?? "",
+            "\(advanced.minimum)", "\(advanced.maximum)",
+        ].joined(separator: "|")
+    }
+
+    private func buildRows() -> [Row] {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
         let currency = model.currency
         let scope = scopeIDs
+        let interval = timeFrame.interval()
+        let advanced = self.advanced
         return entries.compactMap { entry -> Row? in
             if let scope, !scope.contains(entry.objectID) { return nil }
+            if let interval, let date = entry.date, date < interval.start || date >= interval.end { return nil }
+            if !advanced.matches(entry) { return nil }
             if let pocketID = model.pocketFilter, entry.pocket?.objectID != pocketID, entry.toPocket?.objectID != pocketID { return nil }
             switch filter {
             case .all: break
