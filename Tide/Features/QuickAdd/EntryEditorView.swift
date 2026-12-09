@@ -619,7 +619,7 @@ struct EntryEditorView: View {
 
                     if otherPayer == nil {
                     Menu {
-                        ForEach(spendingAccounts, id: \.objectID) { option in
+                        ForEach(RecentAccounts.sorted(spendingAccounts), id: \.objectID) { option in
                             Button(option.shortLabel, systemImage: option.symbol) {
                                 account = option
                                 accountChosenByUser = true
@@ -643,7 +643,7 @@ struct EntryEditorView: View {
                             .font(.caption.weight(.bold))
                             .foregroundStyle(TidePalette.secondaryText)
                         Menu {
-                            ForEach(household.accountList.filter { $0 != account && $0.kind.hasOwnBalance }, id: \.objectID) { option in
+                            ForEach(RecentAccounts.sorted(household.accountList.filter { $0 != account && $0.kind.hasOwnBalance }), id: \.objectID) { option in
                                 Button(option.shortLabel, systemImage: option.symbol) { toAccount = option }
                             }
                         } label: {
@@ -1013,6 +1013,8 @@ struct EntryEditorView: View {
         entry.baseAmount = baseAmount.number
         entry.category = category
         entry.account = account
+        RecentAccounts.remember(account)
+        if kind == .transfer { RecentAccounts.remember(toAccount) }
         entry.payer = payer
         entry.place = resolvedPlace
         entry.payee = resolvedPlace?.name
