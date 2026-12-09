@@ -161,6 +161,70 @@ public enum MarketHours {
         return priceTime < lastClose(before: now).addingTimeInterval(-15 * 60)
     }
 
+    // MARK: Two price updates a day (0.6.6)
+
+    /// A trading day as `yyyy-MM-dd` in Frankfurt time (how daily closes are keyed).
+    public static func dayID(_ date: Date) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    /// Whether a quote taken at `time` is the closing price (17:30 or later on a trading day).
+    public static func isClosingPrice(at time: Date) -> Bool {
+        guard isTradingDay(time) else { return false }
+        let parts = calendar.dateComponents([.hour, .minute], from: time)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0) >= 17 * 60 + 30
+    }
+
+    /// The latest of the two update moments at or before `now`: 9:20 (Xetra
+    /// has opened; prices are 15 minutes delayed) and 17:50 (after the
+    /// close and the closing auction), on trading days.
+    public static func latestPriceMoment(before now: Date) -> Date? {
+        var day = now
+        for _ in 0..<10 {
+            if isTradingDay(day) {
+                let open = calendar.date(bySettingHour: 9, minute: 20, second: 0, of: day)!
+                let close = calendar.date(bySettingHour: 17, minute: 50, second: 0, of: day)!
+                if close <= now { return close }
+                if open <= now { return open }
+            }
+            day = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: day))!
+                .addingTimeInterval(23 * 3600 + 59 * 60)
+        }
+        return nil
+    }
+
+    /// True if prices were last fetched before the latest update moment, so
+    /// each symbol is fetched at most twice a day.
+    public static func needsPriceUpdate(lastFetch: Date?, now: Date) -> Bool {
+        guard let lastFetch else { return true }
+        guard let moment = latestPriceMoment(before: now) else { return false }
+        return lastFetch < moment
+    }
+
+    /// A price is out of date when it is older than the latest update moment
+    /// (with half an hour for the 15-minute delay).
+    public static func isPriceStale(priceTime: Date?, now: Date) -> Bool {
+        guard let priceTime else { return true }
+        guard let moment = latestPriceMoment(before: now) else { return false }
+        return priceTime < moment.addingTimeInterval(-30 * 60)
+    }
+
+    /// Whether the daily history has to be asked for: the first time, or
+    /// when closes are missing. Today's close alone is not missing: the
+    /// evening quote provides it.
+    public static func needsHistory(lastDayID: String?, now: Date) -> Bool {
+        guard let lastDayID else { return true }
+        let close = lastClose(before: now)
+        let closeDay = dayID(close)
+        if lastDayID >= closeDay { return false }
+        var before = calendar.date(byAdding: .day, value: -1, to: close)!
+        for _ in 0..<10 where !isTradingDay(before) {
+            before = calendar.date(byAdding: .day, value: -1, to: before)!
+        }
+        return !(closeDay == dayID(now) && lastDayID == dayID(before))
+    }
+
     /// Whether to fetch a new price now.
     public static func shouldRefresh(priceTime: Date?, now: Date, refreshInterval: TimeInterval) -> Bool {
         guard let priceTime else { return true }

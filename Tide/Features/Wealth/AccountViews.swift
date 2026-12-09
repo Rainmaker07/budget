@@ -467,7 +467,7 @@ struct AccountDetailView: View {
             ConvertToPocketSheet(source: account) { dismiss() }
         }
         .refreshable {
-            if account.kind == .investment { await MarketData.shared.refresh(model.household, context: context, force: true) }
+            if account.kind == .investment { await MarketData.shared.refresh(model.household, context: context) }
         }
         .sheet(item: $editing) { AccountEditorView(target: $0) }
         .sheet(isPresented: $addingHolding) { HoldingEditorView(account: account) }

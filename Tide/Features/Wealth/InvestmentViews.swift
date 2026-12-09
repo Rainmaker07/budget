@@ -373,8 +373,7 @@ struct PriceLabel: View {
     @ObservedObject var holding: Holding
 
     var body: some View {
-        let stale = MarketHours.isStale(priceTime: holding.lastPriceAt, now: .now,
-                                        refreshInterval: TimeInterval(MarketData.refreshMinutes * 60))
+        let stale = MarketHours.isPriceStale(priceTime: holding.lastPriceAt, now: .now)
         HStack(spacing: 4) {
             if let price = InvestmentStore.price(of: holding) {
                 Text(Money(price, holding.currency).formatted())
@@ -525,7 +524,7 @@ struct HoldingDetailView: View {
         }
         .tideBackground(model.snapshot.summary.health)
         .inlineTitle()
-        .refreshable { await MarketData.shared.refresh(model.household, context: context, force: true) }
+        .refreshable { await MarketData.shared.refresh(model.household, context: context) }
         .toolbar {
             ToolbarItem(placement: .tideTrailing) {
                 Button("Edit") { editing = true }

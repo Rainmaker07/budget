@@ -9,7 +9,6 @@ struct ConnectionsView: View {
 
     @State private var eodhdKey = Keychain.get(.eodhd) ?? ""
     @State private var logoKey = Keychain.get(.logoDev) ?? ""
-    @State private var refreshMinutes = MarketData.refreshMinutes
     @State private var autoLogos = LogoService.isEnabled
     @State private var eodhdResult: String?
     @State private var logoResult: String?
@@ -23,12 +22,6 @@ struct ConnectionsView: View {
                     .autocorrectionDisabled()
                     .tideCapitalization(.never)
                     .onSubmit(saveKeys)
-                Picker("Update prices every", selection: $refreshMinutes) {
-                    Text("15 minutes").tag(15)
-                    Text("30 minutes").tag(30)
-                    Text("Hour").tag(60)
-                }
-                .onChange(of: refreshMinutes) { MarketData.refreshMinutes = refreshMinutes }
                 Button("Test with VGVE (Xetra)", systemImage: "checkmark.circle") {
                     saveKeys()
                     working = true
@@ -48,7 +41,7 @@ struct ConnectionsView: View {
             } header: {
                 Text("Investment prices · EODHD")
             } footer: {
-                Text("Prices are about 15 minutes delayed and only fetched during Xetra trading hours (Mon–Fri 9:00–17:30). The free plan allows 20 requests a day; Tide uses at most 18. With 3 ETFs, hourly updates fit; 15 minutes needs a paid plan.")
+                Text("Prices are fetched twice a day on trading days: after Xetra opens (about 9:20) and after it closes (about 17:50), all holdings and metals in one request. The evening price is that day's close. The free plan allows 20 calls a day, and each ticker counts as one call; Tide uses at most 18. “Update prices” on an account fetches right away.")
             }
 
             Section {

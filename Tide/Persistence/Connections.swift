@@ -45,9 +45,9 @@ enum Keychain {
     }
 }
 
-/// Prices from EODHD (eodhd.com). Free plan: 20 requests a day, so Tide
-/// refreshes only during Xetra hours, at most once per interval, and keeps
-/// a daily budget with 2 requests in reserve.
+/// Prices from EODHD (eodhd.com). Free plan: 20 calls a day (one per
+/// ticker), so Tide fetches prices twice a day (after Xetra opens and after
+/// it closes), in one batch, and keeps a daily budget with 2 calls in reserve.
 @MainActor
 @Observable
 final class MarketData {
@@ -59,12 +59,6 @@ final class MarketData {
     private(set) var lastError: String?
 
     var hasKey: Bool { Keychain.get(.eodhd) != nil }
-
-    /// Refresh interval in minutes (15, 30 or 60).
-    static var refreshMinutes: Int {
-        get { UserDefaults.standard.object(forKey: "settings.priceRefreshMinutes") as? Int ?? 60 }
-        set { UserDefaults.standard.set(newValue, forKey: "settings.priceRefreshMinutes") }
-    }
 
     // MARK: Request budget
 
@@ -147,79 +141,158 @@ final class MarketData {
         return nil
     }
 
+    // MARK: Fetch times
+
+    private static let fetchedKey = "eodhd.fetched"
+
+    /// When a symbol's price was last asked for (not the quote's own time,
+    /// which can be 15 minutes behind).
+    private func fetchedAt(_ symbol: String) -> Date? {
+        let times = UserDefaults.standard.dictionary(forKey: Self.fetchedKey) as? [String: Double]
+        return times?[symbol.uppercased()].map(Date.init(timeIntervalSince1970:))
+    }
+
+    private func markFetched(_ symbols: [String]) {
+        var times = UserDefaults.standard.dictionary(forKey: Self.fetchedKey) as? [String: Double] ?? [:]
+        for symbol in symbols { times[symbol.uppercased()] = Date.now.timeIntervalSince1970 }
+        UserDefaults.standard.set(times, forKey: Self.fetchedKey)
+    }
+
+    // MARK: Batch quotes
+
+    /// Latest prices for several symbols in as few requests as possible: up
+    /// to 15 tickers per request (`s=`). EODHD still counts one call per
+    /// ticker, so this saves round trips, not budget.
+    func quotes(_ symbols: [String]) async throws -> [String: Quote] {
+        var result: [String: Quote] = [:]
+        var start = 0
+        while start < symbols.count {
+            let chunk = Array(symbols[start..<min(start + 15, symbols.count)])
+            start += 15
+            guard spend(chunk.count) else { throw MarketError.budget }
+            let extra = chunk.dropFirst().joined(separator: ",")
+            let data = try await get("real-time/\(chunk[0])", query: extra.isEmpty ? [:] : ["s": extra])
+            let object = try JSONSerialization.jsonObject(with: data)
+            let items = (object as? [[String: Any]]) ?? (object as? [String: Any]).map { [$0] } ?? []
+            for (index, item) in items.enumerated() {
+                guard let close = Self.decimal(item["close"]) else { continue }
+                let time = (item["timestamp"] as? Double).map { Date(timeIntervalSince1970: $0) } ?? .now
+                // Matched by the returned code; by position if it's missing.
+                let code = (item["code"] as? String)?.uppercased() ?? (items.count == chunk.count ? chunk[index].uppercased() : nil)
+                if let code { result[code] = Quote(price: close, time: time) }
+            }
+        }
+        return result
+    }
+
     // MARK: Refreshing holdings
 
-    /// Refreshes holdings whose price is due (see MarketHours), and fills in
-    /// daily closes missing since the last one. Safe to call often.
+    /// Prices twice a day: once after Xetra opens and once after it closes
+    /// (see `MarketHours.needsPriceUpdate`), every holding and metal in one
+    /// batch. The evening quote is that day's close, so the daily history
+    /// is only asked for when days are missing (first time, or the app
+    /// wasn't opened). `force` is for a deliberate "Update prices".
     func refresh(_ household: Household, context: NSManagedObjectContext, force: Bool = false) async {
         guard hasKey, !isRefreshing, !LaunchOptions.isDemo else { return }
         isRefreshing = true
         defer { isRefreshing = false }
         lastError = nil
-        let interval = TimeInterval(Self.refreshMinutes * 60)
+        let now = Date.now
         let holdings = InvestmentStore.holdings(household).filter { !$0.position.isClosed && $0.symbol != nil && !$0.manualPrice }
+
+        // Missing daily closes (rare).
         for holding in holdings {
             guard let symbol = holding.symbol else { continue }
+            let lastDay = holding.priceList.last?.dayID
+            guard MarketHours.needsHistory(lastDayID: lastDay, now: now) else { continue }
             do {
-                // Daily closes: once per trading day, catching up gaps (one request).
-                let lastDay = holding.priceList.last?.dayID
-                let lastCloseDay = MarketHours.lastClose(before: .now).formatted(.iso8601.year().month().day())
-                if lastDay == nil || lastDay! < lastCloseDay {
-                    let from = lastDay.flatMap { ISO8601DateFormatter.day.date(from: $0) }
-                        ?? holding.tradeList.first?.date ?? Calendar.current.date(byAdding: .year, value: -1, to: .now)!
-                    let rows = try await history(symbol, from: from)
-                    InvestmentStore.storeCloses(rows, for: holding, context: context)
-                }
-                if force || MarketHours.shouldRefresh(priceTime: holding.lastPriceAt, now: .now, refreshInterval: interval),
-                   MarketHours.isOpen(at: .now) || holding.lastPriceAt == nil {
-                    let quote = try await quote(symbol)
-                    holding.lastPrice = quote.price.number
-                    holding.lastPriceAt = quote.time
-                    IntradayLog.record(holding, price: quote.price, at: quote.time)
-                }
+                let from = lastDay.flatMap { ISO8601DateFormatter.day.date(from: $0) }
+                    ?? holding.tradeList.first?.date ?? Calendar.current.date(byAdding: .year, value: -1, to: now)!
+                let rows = try await history(symbol, from: from)
+                InvestmentStore.storeCloses(rows, for: holding, context: context)
             } catch {
                 lastError = error.localizedDescription
                 if case MarketError.budget = error { break }
                 if case MarketError.limit = error { break }
             }
         }
+
+        // Prices, all in one batch.
+        let due = holdings.filter { holding in
+            guard let symbol = holding.symbol else { return false }
+            return force || MarketHours.needsPriceUpdate(lastFetch: fetchedAt(symbol), now: now)
+        }
+        let metals = dueMetals(household, force: force)
+        var symbols: [String] = []
+        for symbol in due.compactMap(\.symbol) + metals.map(\.spotSymbol) where !symbols.contains(where: { $0.caseInsensitiveCompare(symbol) == .orderedSame }) {
+            symbols.append(symbol)
+        }
+        if !symbols.isEmpty {
+            do {
+                let prices = try await quotes(symbols)
+                markFetched(symbols.filter { prices[$0.uppercased()] != nil })
+                for holding in due {
+                    guard let symbol = holding.symbol, let quote = prices[symbol.uppercased()] else { continue }
+                    holding.lastPrice = quote.price.number
+                    holding.lastPriceAt = quote.time
+                    IntradayLog.record(holding, price: quote.price, at: quote.time)
+                    if MarketHours.isClosingPrice(at: quote.time) {
+                        InvestmentStore.storeCloses([(MarketHours.dayID(quote.time), quote.price)], for: holding, context: context)
+                    }
+                }
+                await applyMetals(metals, prices: prices, household: household, context: context)
+            } catch {
+                lastError = error.localizedDescription
+            }
+        }
         try? context.save()
-        await refreshMetals(household, context: context, force: force)
     }
 
     // MARK: Precious metals
 
-    /// Metal prices twice a day: after Xetra opens (9:00) and after it closes
-    /// (17:30), the first time Tide is open after each. One request per metal.
-    func refreshMetals(_ household: Household, context: NSManagedObjectContext, force: Bool = false) async {
+    /// The metals to update now: on the same two moments as the ETFs.
+    private func dueMetals(_ household: Household, force: Bool) -> [Metal] {
         let items = InvestmentStore.holdings(household).filter { $0.isMetal && !$0.position.isClosed }
-        for metal in Metal.allCases {
+        let now = Date.now
+        return Metal.allCases.filter { metal in
             let group = items.filter { $0.metal == metal }
-            guard !group.isEmpty, !group.contains(where: \.manualPrice) else { continue }
-            let last = group.compactMap(\.lastPriceAt).max()
-            guard force || Metal.needsUpdate(lastUpdate: last, now: .now) else { continue }
+            guard !group.isEmpty, !group.contains(where: \.manualPrice) else { return false }
+            return force || MarketHours.needsPriceUpdate(lastFetch: fetchedAt(metal.spotSymbol), now: now)
+        }
+    }
+
+    /// Updates the metals alone (the metal screen's "Update prices").
+    func refreshMetals(_ household: Household, context: NSManagedObjectContext, force: Bool = false) async {
+        let metals = dueMetals(household, force: force)
+        guard !metals.isEmpty, hasKey else { return }
+        do {
+            let prices = try await quotes(metals.map(\.spotSymbol))
+            markFetched(metals.map(\.spotSymbol).filter { prices[$0.uppercased()] != nil })
+            await applyMetals(metals, prices: prices, household: household, context: context)
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    private func applyMetals(_ metals: [Metal], prices: [String: Quote], household: Household, context: NSManagedObjectContext) async {
+        for metal in metals {
             do {
-                let perGram = try await metalPricePerGram(metal)
+                let perGram: Decimal
+                if let quote = prices[metal.spotSymbol.uppercased()],
+                   let rate = ExchangeRateService.shared.rates?.rate(from: .usd, to: .eur, on: .now) {
+                    perGram = Metal.perGram(fromOunce: rate.convert(Money(quote.price, .usd)).amount)
+                } else if metal == .gold {
+                    // Xetra-Gold (one unit = 1 g of gold, in euros).
+                    perGram = try await quote("4GLD.XETRA").price
+                } else {
+                    throw MarketError.noData
+                }
                 InvestmentStore.setMetalPrice(perGram, for: metal, in: household, manual: false, context: context)
             } catch {
                 lastError = "\(metal.title): \(error.localizedDescription)"
                 if case MarketError.budget = error { return }
                 if case MarketError.limit = error { return }
             }
-        }
-    }
-
-    /// Spot price per troy ounce in dollars, converted with the ECB rate.
-    /// Gold falls back to Xetra-Gold (one unit = 1 g of gold, in euros).
-    func metalPricePerGram(_ metal: Metal) async throws -> Decimal {
-        do {
-            let quote = try await quote(metal.spotSymbol)
-            guard let rate = ExchangeRateService.shared.rates?.rate(from: .usd, to: .eur, on: .now) else { throw MarketError.noData }
-            return Metal.perGram(fromOunce: rate.convert(Money(quote.price, .usd)).amount)
-        } catch {
-            guard metal == .gold else { throw error }
-            if case MarketError.budget = error { throw error }
-            return try await quote("4GLD.XETRA").price
         }
     }
 }

@@ -3,6 +3,24 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.6.6 — Fewer price requests
+
+### Changed
+- **Prices are fetched twice a day** on trading days: after Xetra opens
+  (about 9:20) and after it closes (about 17:50), the same for gold, silver,
+  platinum and palladium. The hourly refresh and its 15 / 30 / 60 minute
+  setting are gone.
+- **One request for everything:** all ETFs and metals due are asked for
+  together (up to 15 tickers per request). EODHD still counts one call per
+  ticker, so this saves round trips, not budget.
+- **The evening price is the day's close**, so the daily history is only
+  requested when days are missing (first time, or days the app wasn't
+  opened). That removes about one call per ETF per day.
+- Pull to refresh no longer fetches prices outside those moments; "Update
+  prices" in an account's menu still fetches right away.
+- A price now shows as out of date only when it is older than the latest
+  of those two moments.
+
 ## 0.6.5 — Wider screens on the Mac, and account graphs
 
 ### New
