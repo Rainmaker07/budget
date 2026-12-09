@@ -280,6 +280,30 @@ struct AccountDetailView: View {
     @State private var selectedEntry: NSManagedObjectID?
     @State private var showsAllTransactions = false
 
+    /// The transactions, the balance after each and the graph's points:
+    /// worked out once per data change, not on every redraw (picking a point
+    /// on the graph or scrolling must not go through every transaction again).
+    private struct DetailData {
+        let key: String
+        let entries: [LedgerEntry]
+        let trail: [AccountStore.TrailPoint]
+        let balances: [NSManagedObjectID: Decimal]
+    }
+
+    private static var lastData: DetailData?
+
+    private var detailData: DetailData {
+        let key = "\(account.objectID.uriRepresentation().absoluteString)|\(model.dataVersion)|\(account.opening)"
+        if let cached = Self.lastData, cached.key == key { return cached }
+        let entries = AccountStore.entries(for: account)
+        let showsTrail = account.kind.hasOwnBalance && (account.kind != .investment || account.holdingList.isEmpty)
+        let trail = showsTrail ? AccountStore.balanceTrail(of: account) : []
+        let balances = Dictionary(trail.map { ($0.id, $0.balance) }, uniquingKeysWith: { first, _ in first })
+        let data = DetailData(key: key, entries: entries, trail: trail, balances: balances)
+        Self.lastData = data
+        return data
+    }
+
     private func pickedFromList(_ id: NSManagedObjectID) {
         guard selectedEntry != id else { return }
         selectedEntry = id
@@ -341,10 +365,10 @@ struct AccountDetailView: View {
     var body: some View {
         let balance = AccountStore.balance(of: account)
         let history = AccountStore.balanceHistory(account)
-        let entries = AccountStore.entries(for: account)
-        let showsTrail = account.kind.hasOwnBalance && (account.kind != .investment || account.holdingList.isEmpty)
-        let trail = showsTrail ? AccountStore.balanceTrail(of: account) : []
-        let balances = Dictionary(trail.map { ($0.id, $0.balance) }, uniquingKeysWith: { first, _ in first })
+        let data = detailData
+        let entries = data.entries
+        let trail = data.trail
+        let balances = data.balances
         let limit = AppSettings.accountTransactionLimit
         let shown = (showsAllTransactions || limit == 0) ? entries : Array(entries.prefix(limit))
         ScrollViewReader { proxy in
@@ -442,9 +466,6 @@ struct AccountDetailView: View {
                                         pickedFromList(entry.objectID)
                                     }
                                 }
-                                #if os(macOS)
-                                .onHover { inside in if inside { pickedFromList(entry.objectID) } }
-                                #endif
                             }
                         }
                     }

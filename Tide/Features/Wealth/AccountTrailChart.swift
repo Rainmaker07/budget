@@ -12,6 +12,11 @@ struct AccountTrailChart: View {
     let currency: CurrencyCode
     @Binding var selected: NSManagedObjectID?
 
+    /// The points drawn: with many transactions, the last balance of each day
+    /// (several steps within one day can't be told apart at this scale, and
+    /// thousands of marks make the graph slow).
+    private let drawn: [AccountStore.TrailPoint]
+
     @State private var pickedDate: Date?
     @State private var scrollX: Date
 
@@ -22,10 +27,23 @@ struct AccountTrailChart: View {
         self.color = color
         self.currency = currency
         _selected = selected
+        drawn = Self.thinned(trail)
         let last = trail.last?.date ?? .now
         let first = trail.first?.date ?? last
         let visible = Self.visibleLength(first: first, last: last)
         _scrollX = State(initialValue: last.addingTimeInterval(-visible))
+    }
+
+    private static func thinned(_ trail: [AccountStore.TrailPoint]) -> [AccountStore.TrailPoint] {
+        guard trail.count > 400 else { return trail }
+        let calendar = Calendar.current
+        var result: [AccountStore.TrailPoint] = []
+        result.reserveCapacity(trail.count / 2)
+        for (index, point) in trail.enumerated() {
+            let isLastOfDay = index == trail.count - 1 || !calendar.isDate(point.date, inSameDayAs: trail[index + 1].date)
+            if isLastOfDay { result.append(point) }
+        }
+        return result
     }
 
     /// Up to about four months at a time; shorter histories fit whole.
@@ -44,12 +62,12 @@ struct AccountTrailChart: View {
 
     var body: some View {
         Chart {
-            ForEach(trail) { item in
+            ForEach(drawn) { item in
                 LineMark(x: .value("Date", item.date), y: .value("Balance", item.balance.doubleValue))
                     .foregroundStyle(color)
                     .interpolationMethod(.stepEnd)
                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineJoin: .round))
-                if trail.count <= 150 {
+                if drawn.count <= 150 {
                     PointMark(x: .value("Date", item.date), y: .value("Balance", item.balance.doubleValue))
                         .foregroundStyle(color)
                         .symbolSize(16)

@@ -3,6 +3,24 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.6 — Scrolling accounts again, Liquid Glass back
+
+### Fixed
+- **An account's transactions could hardly be scrolled.** Since 0.7.0, the
+  pointer passing over a transaction picked it on the graph, and every pick
+  rebuilt the whole page: all transactions sorted again, the balance after
+  each worked out again, the graph redrawn and scrolled. Rows no longer react
+  to the pointer (right-click → Show on graph still works, and picking a
+  point on the graph still highlights its row); the page's figures are worked
+  out once per data change; graphs with many transactions draw one point per
+  day.
+- **Liquid Glass cards are back** on the Mac. The flat cards from 0.7.2 didn't
+  make switching tabs noticeably smoother; the switch in Settings stays.
+
+### Added
+- CI times switching between the Mac tabs (Debug and Release builds), so the
+  remaining lag can be measured instead of guessed.
+
 ## 0.7.5 — Category, balances
 
 ### Added
