@@ -87,4 +87,20 @@ struct Release073Tests {
         #expect(history.map(\.balance) == again.map(\.balance))
         #expect(history.last?.balance == cached)
     }
+
+    @Test func netWorthHistoryMatchesDirectNetWorth() {
+        let s = Setup()
+        let giro = s.account("Giro", opening: 1500)
+        let savings = s.account("Savings", opening: 300)
+        for day in 1...60 {
+            s.expense(Decimal(day), from: day % 2 == 0 ? giro : savings, date: .now.addingTimeInterval(Double(-day) * 86_400))
+        }
+        let history = AccountStore.netWorthHistory(s.household, months: 6)
+        #expect(history.count == 6)
+        #expect(history.last?.worth.total == AccountStore.netWorth(s.household).total)
+        // A past month-end worked out the long way gives the same figure.
+        let monthEnd = MonthKey(date: .now).previous.next.firstDay().addingTimeInterval(-1)
+        let direct = AccountStore.netWorth(s.household, at: monthEnd)
+        #expect(history[history.count - 2].worth.total == direct.total)
+    }
 }

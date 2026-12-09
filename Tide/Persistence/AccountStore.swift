@@ -116,7 +116,7 @@ enum AccountStore {
 
     /// The cached value for `key` and `account`, worked out when missing.
     /// Unsaved changes skip the cache, so a balance is never out of date.
-    private static func cached<Value>(_ key: String, for account: Account, compute: () -> Value) -> Value {
+    private static func cached<Value>(_ key: String, for account: NSManagedObject, compute: () -> Value) -> Value {
         startObserving()
         guard let context = account.managedObjectContext, !context.hasChanges, !account.objectID.isTemporaryID else {
             return compute()
@@ -141,7 +141,9 @@ enum AccountStore {
         return computeBalance(of: account, at: date)
     }
 
-    private static func computeBalance(of account: Account, at date: Date) -> Decimal {
+    /// `preloaded` are the account's transactions (see `entries(for:)`), so a
+    /// history of many dates loads and sorts them once instead of per date.
+    private static func computeBalance(of account: Account, at date: Date, preloaded: [LedgerEntry]? = nil) -> Decimal {
         let account = account.balanceAccount
         // Precious metals: what the metal is worth (buying it isn't cash here).
         if account.kind == .metals {
@@ -151,7 +153,7 @@ enum AccountStore {
         // Investment accounts with holdings: cash (deposits, income, trades)
         // plus the market value of what's held. No check-ins needed.
         if !account.holdingList.isEmpty {
-            let cash = entries(for: account).reduce(account.opening + (account.cashAdjustment?.decimalValue ?? 0)) { total, entry in
+            let cash = (preloaded ?? entries(for: account)).reduce(account.opening + (account.cashAdjustment?.decimalValue ?? 0)) { total, entry in
                 guard let when = entry.date, when <= date else { return total }
                 return total + flow(of: entry, for: account)
             } + InvestmentStore.tradeCashFlow(account, until: date)
@@ -173,7 +175,7 @@ enum AccountStore {
                 break
             }
         }
-        return entries(for: account).reduce(start) { total, entry in
+        return (preloaded ?? entries(for: account)).reduce(start) { total, entry in
             guard let when = entry.date, when >= since, when <= date else { return total }
             return total + flow(of: entry, for: account)
         }
@@ -209,11 +211,27 @@ enum AccountStore {
     /// Net worth at the end of each of the last `months` months (the current
     /// month as of now), oldest first.
     static func netWorthHistory(_ household: Household, months: Int = 12, now: Date = .now) -> [(month: MonthKey, worth: NetWorth)] {
+        if abs(now.timeIntervalSinceNow) < 1 {
+            return cached("worthHistory\(months)", for: household) { computeNetWorthHistory(household, months: months, now: now) }
+        }
+        return computeNetWorthHistory(household, months: months, now: now)
+    }
+
+    private static func computeNetWorthHistory(_ household: Household, months: Int, now: Date) -> [(month: MonthKey, worth: NetWorth)] {
         let current = MonthKey(date: now)
+        let accounts = ownBalanceAccounts(household)
+        // Each account's transactions are loaded and sorted once, not once
+        // per month.
+        let lists = Dictionary(uniqueKeysWithValues: accounts.map { ($0.objectID, entries(for: $0.balanceAccount)) })
         return (0..<months).reversed().map { offset in
             let month = current.adding(months: -offset)
             let date = offset == 0 ? now : month.next.firstDay().addingTimeInterval(-1)
-            return (month, netWorth(household, at: date))
+            var worth = NetWorth(assets: 0, debts: 0)
+            for account in accounts {
+                let value = inBase(computeBalance(of: account, at: date, preloaded: lists[account.objectID]), account: account, on: date)
+                if value >= 0 { worth.assets += value } else { worth.debts += -value }
+            }
+            return (month, worth)
         }
     }
 
@@ -227,10 +245,11 @@ enum AccountStore {
 
     private static func computeBalanceHistory(_ account: Account, months: Int, now: Date) -> [(month: MonthKey, balance: Decimal)] {
         let current = MonthKey(date: now)
+        let list = entries(for: account.balanceAccount)
         return (0..<months).reversed().map { offset in
             let month = current.adding(months: -offset)
             let date = offset == 0 ? now : month.next.firstDay().addingTimeInterval(-1)
-            return (month, balance(of: account, at: date))
+            return (month, computeBalance(of: account, at: date, preloaded: list))
         }
     }
 
