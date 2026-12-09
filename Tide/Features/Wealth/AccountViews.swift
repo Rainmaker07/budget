@@ -277,6 +277,11 @@ struct AccountDetailView: View {
     @State private var otherPayment: EntryEditorView.Mode?
     @State private var selectedEntry: NSManagedObjectID?
     @State private var showsAllTransactions = false
+
+    private func pickedFromList(_ id: NSManagedObjectID) {
+        guard selectedEntry != id else { return }
+        selectedEntry = id
+    }
     @Environment(\.dismiss) private var dismiss
 
     private struct T212Request: Identifiable {
@@ -291,7 +296,7 @@ struct AccountDetailView: View {
             Button("Add item", systemImage: "plus") { addingMetal = true }
             Button("Update prices", systemImage: "arrow.clockwise") {
                 for holding in account.holdingList where holding.isMetal { holding.manualPrice = false }
-                Task { await MarketData.shared.refreshMetals(model.household, context: context, force: true) }
+                Task { await MarketData.shared.refreshMetals(model.household, context: context) }
             }
             Button("Set price…", systemImage: "eurosign") { settingMetalPrice = true }
             Divider()
@@ -305,7 +310,7 @@ struct AccountDetailView: View {
                 correctingCash = true
             }
             Button("Update prices", systemImage: "arrow.clockwise") {
-                Task { await MarketData.shared.refresh(model.household, context: context, force: true) }
+                Task { await MarketData.shared.refresh(model.household, context: context) }
             }
             Divider()
             Button("Edit account", systemImage: "pencil") { editing = .edit(account) }
@@ -423,6 +428,15 @@ struct AccountDetailView: View {
                                 }
                                 .background(selectedEntry == entry.objectID ? account.color.opacity(0.15) : Color.clear,
                                             in: .rect(cornerRadius: 16))
+                                .contentShape(.rect)
+                                .contextMenu {
+                                    Button("Show on graph", systemImage: "chart.xyaxis.line") {
+                                        pickedFromList(entry.objectID)
+                                    }
+                                }
+                                #if os(macOS)
+                                .onHover { inside in if inside { pickedFromList(entry.objectID) } }
+                                #endif
                             }
                         }
                     }

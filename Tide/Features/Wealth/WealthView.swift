@@ -11,7 +11,9 @@ struct WealthView: View {
 
     /// Net worth, its history and savings rates are worked out once per data
     /// change (`model.dataVersion`), not on every redraw.
-    @State private var figures: Figures?
+    /// Kept between visits so switching tabs doesn't recompute it.
+    @State private var figures: Figures? = WealthView.lastFigures
+    private static var lastFigures: Figures?
 
     private struct Figures {
         var version: Int
@@ -160,7 +162,10 @@ struct WealthView: View {
             .tideBackground(model.snapshot.summary.health)
             .navigationTitle("Wealth")
             .task(id: model.dataVersion) {
-                if figures?.version != model.dataVersion { figures = loadFigures() }
+                if figures?.version != model.dataVersion {
+                    figures = loadFigures()
+                    Self.lastFigures = figures
+                }
             }
             .toolbar {
                 ToolbarItem(placement: .tideTrailing) {

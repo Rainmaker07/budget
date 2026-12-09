@@ -2,12 +2,14 @@
 import AppKit
 import CoreData
 import PDFKit
+import QuickLook
 import SwiftUI
 import TideKit
 
 /// Activity on the Mac: every transaction in a sortable table, quick filters
 /// and search above it, and the selected transaction in the inspector on the
-/// right. Double-click edits, ⌫ deletes, Space marks it verified.
+/// right. Double-click edits, ⌫ deletes, Space marks it verified (or, with
+/// verifying off, opens the receipt in Quick Look).
 struct MacActivityView: View {
     enum Filter: String, CaseIterable, Identifiable {
         case all = "All", expenses = "Expenses", income = "Income", transfers = "Transfers", unverified = "Unverified", verified = "Verified"
@@ -47,7 +49,7 @@ struct MacActivityView: View {
     @State private var sortOrder = [KeyPathComparator(\Row.date, order: .reverse)]
     @State private var editorMode: EntryEditorView.Mode?
     @State private var deleting: NSManagedObjectID?
-    @State private var receiptPreview: Data?
+    @State private var quickLookURL: URL?
     @State private var printError: String?
 
     var body: some View {
@@ -68,11 +70,9 @@ struct MacActivityView: View {
                     .keyboardShortcut("p")
             }
             ToolbarItem(placement: .primaryAction) {
-                Button("Receipt", systemImage: "eye") {
-                    if let id = selection, let data = entry(id)?.receiptData { receiptPreview = data }
-                }
+                Button("Receipt", systemImage: "eye") { quickLookReceipt() }
                 .disabled(selection.flatMap(entry)?.receiptData == nil)
-                .help("Preview the receipt of the selected transaction (⌘Y)")
+                .help("Quick Look at the receipt of the selected transaction (⌘Y)")
                 .keyboardShortcut("y")
             }
             ToolbarItem(placement: .primaryAction) {
@@ -85,12 +85,7 @@ struct MacActivityView: View {
             inspector
                 .inspectorColumnWidth(min: 300, ideal: 350, max: 460)
         }
-        .sheet(isPresented: Binding(get: { receiptPreview != nil }, set: { if !$0 { receiptPreview = nil } })) {
-            if let data = receiptPreview {
-                ReceiptPhotoView(data: data)
-                    .frame(minWidth: 520, minHeight: 640)
-            }
-        }
+        .quickLookPreview($quickLookURL)
         .alert("Couldn't print", isPresented: Binding(get: { printError != nil }, set: { if !$0 { printError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -218,7 +213,13 @@ struct MacActivityView: View {
         }
         .onKeyPress(.space) {
             guard let selection else { return .ignored }
-            toggleVerified(selection)
+            if verifyEnabled {
+                toggleVerified(selection)
+            } else if entry(selection)?.receiptData != nil {
+                quickLookReceipt()
+            } else {
+                return .ignored
+            }
             return .handled
         }
     }
@@ -233,6 +234,20 @@ struct MacActivityView: View {
         } else {
             ContentUnavailableView("No Transaction Selected", systemImage: "list.bullet.rectangle",
                                    description: Text("Select a transaction to see and change it here."))
+        }
+    }
+
+    // MARK: - Quick Look
+
+    /// The selected transaction's receipt in the system's Quick Look panel.
+    private func quickLookReceipt() {
+        guard let id = selection, let data = entry(id)?.receiptData else { return }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Receipt \(UUID().uuidString.prefix(6)).jpg")
+        do {
+            try data.write(to: url)
+            quickLookURL = url
+        } catch {
+            printError = error.localizedDescription
         }
     }
 

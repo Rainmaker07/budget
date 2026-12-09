@@ -10,6 +10,14 @@ struct TideForm<Content: View>: View {
             Group { content }
                 .listRowBackground(GlassRowBackground())
         }
+        #if os(macOS)
+        // Mac forms: grouped sections, labels left and controls right, switches
+        // and menus instead of iPhone-style wheels, and a readable width.
+        .formStyle(.grouped)
+        .controlSize(.regular)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        #endif
         .tideListChrome()
     }
 }

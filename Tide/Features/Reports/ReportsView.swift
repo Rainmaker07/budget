@@ -9,7 +9,9 @@ struct ReportsView: View {
     @Environment(\.managedObjectContext) private var context
     @State private var path = NavigationPath()
     /// Previews are worked out once, then again only when data changes.
-    @State private var hub: Hub?
+    /// Kept between visits so switching tabs doesn't recompute it.
+    @State private var hub: Hub? = ReportsView.lastHub?.hub
+    private static var lastHub: (version: Int, hub: Hub)?
 
     struct Hub {
         var daily: [Decimal]
@@ -24,6 +26,12 @@ struct ReportsView: View {
         /// Mac tiles: net worth by month and savings rate by month.
         var worthHistory: [Double] = []
         var savingsRates: [Double] = []
+        /// Mac tiles: share of the budget used per month, flags of visited
+        /// countries, biggest category changes, RevPoints per month.
+        var budgetUsed: [Double] = []
+        var flags: [String] = []
+        var movers: [Double] = []
+        var pointsByMonth: [Double] = []
     }
 
     private func loadHub() -> Hub {
@@ -46,6 +54,20 @@ struct ReportsView: View {
         #if os(macOS)
         hub.worthHistory = AccountStore.netWorthHistory(household).map { $0.worth.total.doubleValue }
         hub.savingsRates = AccountStore.savingsRates(household, context: context, months: 6).map { $0.rate ?? 0 }
+        let history = ReportsStore.budgetHistory(household, context: context, last: month, count: 6)
+        hub.budgetUsed = (0..<6).map { index in
+            let records = history.compactMap { row in index < row.months.count ? row.months[index].record : nil }.filter { $0.budgeted > 0 }
+            let budgeted = records.reduce(Decimal(0)) { $0 + $1.budgeted }
+            let actual = records.reduce(Decimal(0)) { $0 + $1.actual }
+            return budgeted > 0 ? (actual / budgeted).doubleValue : 0
+        }
+        hub.flags = ReportsStore.visitedCountries(household, context: context).sorted().prefix(24).map { Country.flag($0) }
+        let last = month.previous
+        let moved = ReportMath.movers(current: ReportsStore.categoryTotals(household, context: context, in: last.interval()),
+                                      previous: ReportsStore.categoryTotals(household, context: context, in: last.previous.interval()),
+                                      minimumChange: 5, limit: 4)
+        hub.movers = (moved.up + moved.down).map { $0.change.doubleValue }
+        hub.pointsByMonth = PointsStore.months(household, context: context, last: month, count: 6).map { $0.earned.doubleValue }
         #endif
         return hub
     }
@@ -128,10 +150,10 @@ struct ReportsView: View {
                             TileSplit(slices: Array(slices.prefix(6)))
                         }
                         tile(.trends, title: "Trends & movers", symbol: "chart.line.uptrend.xyaxis") {
-                            TileBars(values: flow.map { $0.spending.doubleValue }, color: TidePalette.accent(for: .calm))
+                            TileBars(values: data.movers, color: TidePalette.accent(for: .calm))
                         }
                         tile(.budgets, title: "Budget history", symbol: "checklist") {
-                            TileProgress(items: model.snapshot.expenseCategories)
+                            TileBudgetMonths(used: data.budgetUsed, fallback: model.snapshot.expenseCategories)
                         }
                         tile(.year, title: "Year overview", symbol: "calendar.badge.clock") {
                             TileBars(values: flow.map { $0.net.doubleValue }, color: TidePalette.income)
@@ -141,11 +163,20 @@ struct ReportsView: View {
                         }
                         tile(.trips, title: "Trips", symbol: "airplane",
                              detail: "\(data.countryCount) countries · \(data.tripCount) trips") {
-                            TileFigure(value: "\(data.countryCount)", caption: data.countryCount == 1 ? "country visited" : "countries visited")
+                            VStack(alignment: .leading, spacing: 4) {
+                                TileFigure(value: "\(data.countryCount)", caption: data.countryCount == 1 ? "country visited" : "countries visited")
+                                Text(data.flags.joined())
+                                    .font(.title3)
+                                    .lineLimit(1)
+                            }
                         }
                         tile(.points, title: "RevPoints", symbol: "sparkle",
                              detail: "\(RevPoints.format(data.pointsThisMonth)) this month") {
-                            TileFigure(value: RevPoints.format(data.pointsThisMonth), caption: "earned this month")
+                            VStack(alignment: .leading, spacing: 4) {
+                                TileLine(values: data.pointsByMonth)
+                                    .frame(height: 28)
+                                TileFigure(value: RevPoints.format(data.pointsThisMonth), caption: "earned this month")
+                            }
                         }
                     }
                     .spansColumns()
@@ -172,9 +203,12 @@ struct ReportsView: View {
                 case .projection: ProjectionReportView()
                 }
             }
-            .task { if hub == nil { hub = loadHub() } }
-            .onReceive(NotificationCenter.default.publisher(for: .NSManagedObjectContextDidSave)) { _ in
-                hub = loadHub()
+            .task(id: model.dataVersion) {
+                if Self.lastHub?.version != model.dataVersion || hub == nil {
+                    let loaded = loadHub()
+                    hub = loaded
+                    Self.lastHub = (model.dataVersion, loaded)
+                }
             }
             .task {
                 if let page = LaunchOptions.reportPage.flatMap(Page.init(rawValue:)), path.isEmpty {
@@ -205,6 +239,7 @@ struct ReportsView: View {
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 28))
+        .tideHover(cornerRadius: 28)
     }
 
     private func tile<Graphic: View>(_ page: Page, title: String, symbol: String, detail: String? = nil,
@@ -228,6 +263,7 @@ struct ReportsView: View {
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
+        .tideHover()
     }
 }
 
@@ -262,6 +298,7 @@ extension ReportsView {
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 28))
+        .tideHover(cornerRadius: 28)
     }
 }
 #endif
@@ -356,6 +393,32 @@ private struct TileProgress: View {
                         Capsule().fill(TidePalette.accent(for: .calm)).frame(width: geometry.size.width * used)
                     }
                 }
+        }
+    }
+}
+
+/// Share of the budget used in each of the last months (bars; over 100 % in red).
+private struct TileBudgetMonths: View {
+    var used: [Double]
+    var fallback: [MonthSnapshot.CategoryProgress]
+
+    var body: some View {
+        if used.contains(where: { $0 > 0 }) {
+            Chart {
+                ForEach(Array(used.enumerated()), id: \.offset) { index, value in
+                    BarMark(x: .value("Month", index), y: .value("Used", min(value, 1.5)))
+                        .foregroundStyle(value > 1 ? TidePalette.accent(for: .over) : TidePalette.accent(for: .calm))
+                        .cornerRadius(2)
+                }
+                RuleMark(y: .value("Budget", 1))
+                    .foregroundStyle(.secondary.opacity(0.5))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            }
+            .chartXAxis(.hidden)
+            .chartYAxis(.hidden)
+            .accessibilityHidden(true)
+        } else {
+            TileProgress(items: fallback)
         }
     }
 }

@@ -81,6 +81,12 @@ struct AccountTrailChart: View {
             guard let date = pickedDate else { return }
             selected = trail.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }?.id
         }
+        .onChange(of: selected) {
+            // A row picked in the list: scroll the graph so its marker is in view.
+            guard let point, pickedDate == nil || abs(point.date.timeIntervalSince(pickedDate ?? point.date)) > Self.day else { return }
+            let half = visible / 2
+            withAnimation(.snappy) { scrollX = point.date.addingTimeInterval(-half) }
+        }
         .accessibilityLabel("Balance after each transaction")
     }
 

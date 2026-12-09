@@ -41,7 +41,7 @@ struct ConnectionsView: View {
             } header: {
                 Text("Investment prices · EODHD")
             } footer: {
-                Text("Prices are fetched twice a day on trading days: after Xetra opens (about 9:20) and after it closes (about 17:50), all holdings and metals in one request. The evening price is that day's close. The free plan allows 20 calls a day, and each ticker counts as one call; Tide uses at most 18. “Update prices” on an account fetches right away.")
+                Text("Prices are fetched twice a day on trading days: after Xetra opens (about 9:20) and after it closes (about 17:50), all holdings and metals in one request. The evening price is that day's close. The free plan allows 20 calls a day, and each ticker counts as one call; Tide uses at most 18. “Update prices” only fetches when one of those two updates is due; it never makes extra calls.")
             }
 
             Section {

@@ -22,7 +22,6 @@ struct MacRootView: View {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-            .animation(.snappy, value: showsSidebar)
             .dropDestination(for: URL.self) { urls, _ in
                 guard let url = urls.first(where: { ["csv", "tide", "json"].contains($0.pathExtension.lowercased()) }) else { return false }
                 model.droppedFile = url

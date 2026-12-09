@@ -237,10 +237,10 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
-### v0.6.7 — Mac polish
-Multiple windows (each with its own screen and month).
+### ✅ v0.7.0 — A fuller Mac app
+Several windows, Quick Look, hover and right-click menus, Mac forms, linked account graph, tile charts, Recent table, compact Plan cards, update check, two price updates a day only.
 
-### v0.7 — iCloud sync & couples (needs a paid Apple Developer account)
+### v0.8 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your iPhone and Mac with end-to-end encrypted sensitive fields
 (amounts, places, notes, account names, balances), partner invite (CloudKit
 share), "who paid" from iCloud identity, private categories, splits and

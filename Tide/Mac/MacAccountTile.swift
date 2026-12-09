@@ -8,6 +8,7 @@ import TideKit
 struct MacAccountTile: View {
     @ObservedObject var account: Account
     let currency: CurrencyCode
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         let balance = AccountStore.balance(of: account)
@@ -50,6 +51,14 @@ struct MacAccountTile: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect(cornerRadius: 24))
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
+        .tideHover()
+        .contextMenu {
+            Button("Show Transactions", systemImage: "list.bullet.rectangle") {
+                model.accountFilter = account.objectID
+                model.pocketFilter = nil
+                model.selectedTab = .activity
+            }
+        }
         .accessibilityElement(children: .combine)
     }
 

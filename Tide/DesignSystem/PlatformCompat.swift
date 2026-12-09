@@ -95,6 +95,15 @@ extension View {
         layoutValue(key: SpansColumns.self, value: true)
     }
 
+    /// Mac: a soft outline and a touch of lift while the pointer is over it.
+    @ViewBuilder func tideHover(cornerRadius: CGFloat = 24) -> some View {
+        #if os(macOS)
+        modifier(TideHoverModifier(cornerRadius: cornerRadius))
+        #else
+        self
+        #endif
+    }
+
     /// Full width on the Mac (where sections sit in columns); unchanged on the iPhone.
     @ViewBuilder func spansColumnsOnMac() -> some View {
         #if os(macOS)
@@ -108,6 +117,8 @@ extension View {
     func tideContentPadding() -> some View {
         #if os(macOS)
         padding(.horizontal, 28).padding(.top, 8).padding(.bottom, 32)
+            .frame(maxWidth: 1800)
+            .frame(maxWidth: .infinity)
         #else
         padding(.horizontal, 16).padding(.bottom, 32)
         #endif
@@ -172,6 +183,25 @@ struct AdaptiveColumns: Layout {
         }
     }
 }
+
+#if os(macOS)
+private struct TideHoverModifier: ViewModifier {
+    var cornerRadius: CGFloat
+    @State private var hovering = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .strokeBorder(TidePalette.accent(for: .calm).opacity(hovering ? 0.55 : 0), lineWidth: 1.5)
+                    .allowsHitTesting(false)
+            }
+            .scaleEffect(hovering ? 1.006 : 1)
+            .animation(.easeOut(duration: 0.12), value: hovering)
+            .onHover { hovering = $0 }
+    }
+}
+#endif
 
 /// The sections of a scrolling screen: one column on the iPhone, a masonry
 /// of columns on the Mac.

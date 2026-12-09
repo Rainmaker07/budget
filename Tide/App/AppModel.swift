@@ -50,8 +50,13 @@ final class AppModel {
     /// Roll-over and Every Euro history per month, until the data changes.
     @ObservationIgnored let history: MonthSnapshot.HistoryCache
 
-    init(context: NSManagedObjectContext) {
+    /// The first model does the launch upkeep and answers Control Center; the
+    /// Mac's extra windows (0.7) each have their own month, tab and filters.
+    let isPrimary: Bool
+
+    init(context: NSManagedObjectContext, isPrimary: Bool = true) {
         self.context = context
+        self.isPrimary = isPrimary
         // Start watching changes before anything is changed at launch.
         _ = MonthTotalsCache.shared
         let household = HouseholdBootstrap.ensureHousehold(in: context)
@@ -64,8 +69,10 @@ final class AppModel {
         let history = MonthSnapshot.HistoryCache()
         self.history = history
         self.snapshot = MonthSnapshot.build(for: month, household: household, context: context, history: history)
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated { self?.launchUpkeep() }
+        if isPrimary {
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { self?.launchUpkeep() }
+            }
         }
 
         observer = NotificationCenter.default.addObserver(
@@ -77,9 +84,11 @@ final class AppModel {
                 self?.scheduleRefresh(dataChanged: true)
             }
         }
-        controlObserver = NotificationCenter.default.addObserver(forName: .tideControlAction, object: nil, queue: .main) { [weak self] note in
-            let action = (note.userInfo?["action"] as? String).flatMap(ControlAction.init(rawValue:))
-            MainActor.assumeIsolated { self?.handleControlAction(action) }
+        if isPrimary {
+            controlObserver = NotificationCenter.default.addObserver(forName: .tideControlAction, object: nil, queue: .main) { [weak self] note in
+                let action = (note.userInfo?["action"] as? String).flatMap(ControlAction.init(rawValue:))
+                MainActor.assumeIsolated { self?.handleControlAction(action) }
+            }
         }
     }
 

@@ -9,6 +9,7 @@ struct PlanView: View {
     @Environment(\.managedObjectContext) private var context
 
     @State private var editingBudget: ObjectRef<BudgetCategory>?
+    @AppStorage("plan.compact") private var compactCards = false
     @State private var goalTarget: GoalEditorView.Target?
     @State private var recurringTarget: RecurringEditorView.Target?
     @State private var movingMoney = false
@@ -158,11 +159,14 @@ struct PlanView: View {
 
     private var planMenu: some View {
         @Bindable var model = model
-        return StableMenu(key: model.budgetMode, accessibilityLabel: "Plan options") {
+        return StableMenu(key: ["\(model.budgetMode)", compactCards ? "compact" : "full"], accessibilityLabel: "Plan options") {
             Section {
                 Button("Copy last month", systemImage: "doc.on.doc", action: copyLastMonth)
                 Button("Fill with 3-month averages", systemImage: "chart.bar.fill", action: fillAverages)
                 Button("Move money", systemImage: "arrow.left.arrow.right") { movingMoney = true }
+            }
+            Section {
+                Toggle("Compact cards", systemImage: "rectangle.compress.vertical", isOn: $compactCards)
             }
             Section {
                 Picker("Budgeting style", selection: $model.budgetMode) {
@@ -449,6 +453,7 @@ private struct CategoryBudgetCard: View {
     let snapshot: MonthSnapshot
     let currency: CurrencyCode
     var onSelect: (BudgetCategory) -> Void
+    @AppStorage("plan.compact") private var compact = false
 
     var body: some View {
         let children = top.childList
@@ -473,7 +478,7 @@ private struct CategoryBudgetCard: View {
                 }
                 .padding(12)
 
-                ForEach(rows, id: \.objectID) { category in
+                ForEach(compact && !children.isEmpty ? [] : rows, id: \.objectID) { category in
                     Divider().padding(.leading, 12)
                     Button {
                         onSelect(category)
@@ -489,6 +494,7 @@ private struct CategoryBudgetCard: View {
                 }
             }
         }
+        .tideHover(cornerRadius: 28)
     }
 }
 

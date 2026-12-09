@@ -96,6 +96,7 @@ struct HomeView: View {
                         SectionHeader(title: "Recent")
                         RecentList(entries: snapshot.recentEntries)
                     }
+                    .spansColumnsOnMac()
 
                     Text(AppInfo.fullVersion)
                         .font(.caption2)
@@ -265,6 +266,7 @@ private struct CategoryTile: View {
         // The whole tile is the tap target, not just its text and icons.
         .contentShape(.rect(cornerRadius: 24))
         .glassEffect(.regular.tint(item.category.color.opacity(0.08)).interactive(), in: .rect(cornerRadius: 24))
+        .tideHover()
         .accessibilityElement(children: .combine)
     }
 
@@ -365,6 +367,14 @@ private struct RecentList: View {
     var entries: [LedgerEntry]
 
     var body: some View {
+        #if os(macOS)
+        if !entries.isEmpty { MacRecentTable(entries: entries) } else { emptyOrList }
+        #else
+        emptyOrList
+        #endif
+    }
+
+    private var emptyOrList: some View {
         GlassCard(padding: 4) {
             if entries.isEmpty {
                 ContentUnavailableView("No transactions yet", systemImage: "drop",

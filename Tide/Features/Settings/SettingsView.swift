@@ -226,6 +226,11 @@ struct SettingsView: View {
                 Section("About") {
                     LabeledContent("Version", value: AppInfo.version)
                     LabeledContent("Build", value: AppInfo.build)
+                    #if os(macOS)
+                    Button("Check for updates…", systemImage: "arrow.down.circle") {
+                        NSWorkspace.shared.open(UpdateCheck.releasesURL)
+                    }
+                    #endif
                     if let expiry = AppExpiry.date {
                         VStack(alignment: .leading, spacing: 3) {
                             LabeledContent("Expires", value: expiry.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()))

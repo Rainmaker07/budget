@@ -2,15 +2,17 @@
 import SwiftUI
 import TideKit
 
-/// Tide on the Mac (0.6): the same data model and screens as the iPhone, in
-/// a Mac window with the sections in the toolbar, a transaction table with an
+/// Tide on the Mac: the same data model and screens as the iPhone, in Mac
+/// windows (as many as you like, each with its own screen, month and
+/// filters) with the sections in the toolbar, a transaction table with an
 /// inspector, menu commands and a Settings window. Data moves between the
-/// iPhone and the Mac with backups (Settings → Data) until iCloud sync.
+/// iPhone and the Mac with backups or a sync folder until iCloud sync.
 @main
 struct TideMacApp: App {
     @State private var model: AppModel
     @State private var lock = AppLock()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openWindow) private var openWindow
 
     init() {
         let persistence = PersistenceController.shared
@@ -21,22 +23,12 @@ struct TideMacApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("Tide") {
-            MacRootView()
-                .environment(model)
-                .environment(\.managedObjectContext, model.context)
-                .overlay {
-                    if lock.isLocked { LockScreen(lock: lock) }
-                }
-                .onOpenURL { url in model.open(url) }
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-                    model.syncWriteOnExit()
-                }
-                .frame(minWidth: 1000, minHeight: 640)
+        WindowGroup("Tide", id: "main") {
+            MacWindowRoot(primary: model, lock: lock)
         }
         .defaultSize(width: 1320, height: 860)
         .windowToolbarStyle(.unified)
-        .commands { MacCommands(model: model) }
+        .commands { MacCommands() }
         .onChange(of: scenePhase) {
             switch scenePhase {
             case .active:
@@ -52,7 +44,16 @@ struct TideMacApp: App {
         MenuBarExtra("Tide", systemImage: "drop.fill") {
             Button("Add Transaction…") {
                 NSApp.activate(ignoringOtherApps: true)
-                model.showsQuickAdd = true
+                if NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) {
+                    (MacWindows.active ?? model).showsQuickAdd = true
+                } else {
+                    openWindow(id: "main")
+                    model.showsQuickAdd = true
+                }
+            }
+            Button("New Window") {
+                NSApp.activate(ignoringOtherApps: true)
+                openWindow(id: "main")
             }
             Button("Open Tide") { NSApp.activate(ignoringOtherApps: true) }
             Divider()
@@ -69,45 +70,142 @@ struct TideMacApp: App {
     }
 }
 
-/// The menu bar: New Transaction (⌘N), import and export (⇧⌘I), and the
-/// sections in a Go menu (⌘1 – ⌘5).
-struct MacCommands: Commands {
+/// Which window's model is which.
+@MainActor
+enum MacWindows {
+    private static var primaryClaimed = false
+    /// The model of the window that was used last.
+    static weak var active: AppModel?
+
+    /// The first window uses the app's own model (launch upkeep, price and
+    /// sync checks); every other window gets a model of its own on the same data.
+    static func claim(_ primary: AppModel) -> AppModel {
+        if !primaryClaimed {
+            primaryClaimed = true
+            return primary
+        }
+        return AppModel(context: primary.context, isPrimary: false)
+    }
+
+    static func release(_ model: AppModel) {
+        if model.isPrimary { primaryClaimed = false }
+    }
+}
+
+struct FocusedModelKey: FocusedValueKey {
+    typealias Value = AppModel
+}
+
+extension FocusedValues {
+    var tideModel: AppModel? {
+        get { self[FocusedModelKey.self] }
+        set { self[FocusedModelKey.self] = newValue }
+    }
+}
+
+/// One window: waits until it has its model, then shows the screens.
+struct MacWindowRoot: View {
+    let primary: AppModel
+    let lock: AppLock
+    @State private var model: AppModel?
+
+    var body: some View {
+        Group {
+            if let model {
+                MacWindowContent(model: model, lock: lock)
+            } else {
+                Color.clear
+            }
+        }
+        .onAppear { if model == nil { model = MacWindows.claim(primary) } }
+    }
+}
+
+private struct MacWindowContent: View {
     let model: AppModel
+    let lock: AppLock
+    @Environment(\.controlActiveState) private var activeState
+
+    var body: some View {
+        MacRootView()
+            .environment(model)
+            .environment(\.managedObjectContext, model.context)
+            .overlay {
+                if lock.isLocked { LockScreen(lock: lock) }
+            }
+            .onOpenURL { url in model.open(url) }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                if model.isPrimary { model.syncWriteOnExit() }
+            }
+            .focusedSceneValue(\.tideModel, model)
+            .onChange(of: activeState) { if activeState == .key { MacWindows.active = model } }
+            .onAppear { MacWindows.active = model }
+            .onDisappear { MacWindows.release(model) }
+            .frame(minWidth: 1000, minHeight: 640)
+    }
+}
+
+/// The menu bar: New Transaction (⌘N), New Window (⌥⌘N), import and export
+/// (⇧⌘I), and the sections in a Go menu (⌘1 – ⌘5). Every command acts on
+/// the window in front.
+struct MacCommands: Commands {
+    @FocusedValue(\.tideModel) private var model
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New Transaction") { model.showsQuickAdd = true }
+            Button("New Transaction") { model?.showsQuickAdd = true }
                 .keyboardShortcut("n")
-            Button("Import & Export…") { model.showsDataSheet = true }
+                .disabled(model == nil)
+            Button("New Window") { openWindow(id: "main") }
+                .keyboardShortcut("n", modifiers: [.command, .option])
+            Button("Import & Export…") { model?.showsDataSheet = true }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
+                .disabled(model == nil)
+        }
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") { NSWorkspace.shared.open(UpdateCheck.releasesURL) }
         }
         CommandGroup(after: .sidebar) {
-            Button("Accounts Sidebar") { MacSidebarSetting.toggle(model.selectedTab) }
+            Button("Accounts Sidebar") { if let model { MacSidebarSetting.toggle(model.selectedTab) } }
                 .keyboardShortcut("s", modifiers: [.command, .control])
+                .disabled(model == nil)
         }
         CommandMenu("Go") {
-            Button("Previous Month") { model.month = model.month.adding(months: -1) }
+            Button("Previous Month") { if let model { model.month = model.month.adding(months: -1) } }
                 .keyboardShortcut("[")
+                .disabled(model == nil)
             Button("Next Month") {
-                let next = model.month.adding(months: 1)
-                if next <= MonthKey(date: .now) { model.month = next }
+                if let model {
+                    let next = model.month.adding(months: 1)
+                    if next <= MonthKey(date: .now) { model.month = next }
+                }
             }
             .keyboardShortcut("]")
+            .disabled(model == nil)
             Divider()
             ForEach(Array(AppTab.allCases.enumerated()), id: \.element) { index, tab in
-                Button(tab.title) { model.selectedTab = tab }
+                Button(tab.title) { model?.selectedTab = tab }
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
+                    .disabled(model == nil)
             }
             Divider()
             ForEach(Array(MacTable.allCases.enumerated()), id: \.element) { index, table in
-                Button("\(table.title) Table") { model.macTableName = table.rawValue }
+                Button("\(table.title) Table") { model?.macTableName = table.rawValue }
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 6))))
+                    .disabled(model == nil)
             }
             Divider()
-            Button("Sync Folder Now") { model.syncWithFolder(force: true) }
-                .disabled(!SyncFolder.isOn)
+            Button("Sync Folder Now") { model?.syncWithFolder(force: true) }
+                .disabled(model == nil || !SyncFolder.isOn)
         }
     }
+}
+
+/// "Check for updates": Tide is built in Xcode, so this opens the project's
+/// Releases page to compare with the version in Settings → About.
+enum UpdateCheck {
+    static let releasesURL = URL(string: "https://github.com/Rainmaker07/budget/releases")!
 }
 
 extension AppTab {

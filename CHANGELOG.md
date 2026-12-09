@@ -3,6 +3,37 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.0 — A fuller Mac app
+
+### Added
+- **Several windows** on the Mac (File → New Window, ⌥⌘N, or from the menu
+  bar icon). Each window has its own tab, month and filters.
+- **Quick Look** on receipts in the Activity table: press Space.
+- **Hover highlights** on tiles, cards and sidebar rows, and right-click
+  menus (account tiles: Show Transactions; transaction rows: Show on graph).
+- **Mac-style forms**: grouped sections with labels left and controls right.
+- **Hover values** on Home's “This month vs. before” chart: move the pointer
+  over a day to read both months.
+- **Account graph and list are linked**: hover or right-click a transaction
+  to find it on the graph; pick a point on the graph to highlight the row.
+- **Reports tiles with real charts**: Budget history (share of budget used per
+  month), Trips (flags of visited countries), Trends & movers (biggest
+  category changes), RevPoints (sparkline by month).
+- **Home Recent** is a table on the Mac (payee, category, account, date,
+  amount) with hover.
+- **Plan: compact cards** toggle in the Plan menu.
+- **Check for updates…** in the app menu and Settings → About opens the
+  Releases page.
+- Content is centered with a maximum width of about 1800 points.
+
+### Changed
+- “Update prices” no longer forces a fetch: prices are only ever fetched at
+  the two daily updates (after Xetra opens and after it closes).
+
+### Fixed
+- Switching tabs on the Mac is faster: Reports and Wealth keep their
+  figures instead of recomputing them on every visit.
+
 ## 0.6.6 — Fewer price requests
 
 ### Changed

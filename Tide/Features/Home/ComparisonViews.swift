@@ -166,6 +166,10 @@ struct ComparisonCard: View {
     @State private var showsDetail = false
     /// Worked out once per month and data change, not on every redraw.
     @State private var cached: (key: String, result: ComparisonStore.Result)?
+    #if os(macOS)
+    /// The day under the pointer on the chart (nil: today).
+    @State private var hoverDay: Int?
+    #endif
 
     private var cacheKey: String { "\(model.month.id)|\(model.dataVersion)" }
 
@@ -187,12 +191,15 @@ struct ComparisonCard: View {
                             .foregroundStyle(result.baselineTotal == 0 ? Color.secondary
                                              : result.difference > 0 ? TidePalette.accent(for: .watch) : TidePalette.income)
                         Divider()
-                        statRow("So far this month", model.money(result.currentTotal).formatted(cents: false))
-                        statRow("By this day in \(result.baselineLabel)", model.money(result.baselineTotal).formatted(cents: false))
-                        statRow("Difference", model.money(result.difference).formatted(cents: false, signed: true))
+                        let day = hoverDay.map { min(max(1, $0), max(1, result.current.count)) } ?? result.day
+                        let now = hoverDay == nil ? result.currentTotal : SpendingComparison.total(result.current, onDay: min(day, result.day))
+                        let before = hoverDay == nil ? result.baselineTotal : SpendingComparison.total(result.baseline, onDay: day)
+                        statRow(hoverDay == nil ? "So far this month" : "This month by day \(day)", model.money(now).formatted(cents: false))
+                        statRow(hoverDay == nil ? "By this day in \(result.baselineLabel)" : "\(result.baselineLabel) by day \(day)", model.money(before).formatted(cents: false))
+                        statRow("Difference", model.money(now - before).formatted(cents: false, signed: true))
                     }
                     .frame(width: 320, alignment: .leading)
-                    ComparisonChart(result: result, compact: false)
+                    ComparisonChart(result: result, compact: false, selectedDay: $hoverDay)
                         .frame(height: 210)
                 }
                 #else

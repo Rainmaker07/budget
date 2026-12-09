@@ -137,6 +137,7 @@ struct MacSidebar: View {
             .contentShape(.rect(cornerRadius: 10))
         }
         .buttonStyle(.plain)
+        .tideHover(cornerRadius: 10)
     }
 
     private func grouped(_ accounts: [Account]) -> [(title: String, accounts: [Account])] {

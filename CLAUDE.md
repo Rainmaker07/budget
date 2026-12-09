@@ -8,6 +8,10 @@
 - **Small fixes: plan and run together.** For small fixes (a bug, a text or
   layout tweak) write a two-line plan and build in the same turn; wait for
   **run** only for new features or anything touching data, schema or totals.
+- **Never leave out what was asked.** When the owner tells you to include
+  something in a release, build all of it. If part of it truly can't be done
+  (needs a paid account, can't be tested here, a platform limit), say so
+  *before* building and ask; never silently defer or shrink it.
 - **Release in batches.** Collect related fixes into one release instead of
   one release per fix; the version bump, docs and CI wait cost the same each
   time. Say so when a fix is small enough to wait for the next release.
