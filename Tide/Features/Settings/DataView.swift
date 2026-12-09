@@ -12,8 +12,9 @@ struct DataView: View {
     @State private var shared: SharedFile?
     @State private var importing: ImportKind?
     @State private var showsImporter = false
+    @State private var syncName = SyncFolder.folderName
 
-    private enum ImportKind { case backup, csv }
+    private enum ImportKind { case backup, csv, folder }
     @State private var restore: RestoreRequest?
     @State private var csvTable: CSVImportRequest?
     @State private var revolutTable: CSVImportRequest?
@@ -68,6 +69,32 @@ struct DataView: View {
             }
 
             Section {
+                if let name = syncName {
+                    LabeledContent("Folder", value: name)
+                    if let last = SyncFolder.lastWrite {
+                        LabeledContent("Last saved", value: last.formatted(date: .abbreviated, time: .shortened))
+                    }
+                    Button("Sync now", systemImage: "arrow.triangle.2.circlepath") {
+                        model.syncWithFolder(force: true)
+                        syncName = SyncFolder.folderName
+                    }
+                    Button("Stop syncing", systemImage: "xmark.circle", role: .destructive) {
+                        SyncFolder.stop()
+                        syncName = nil
+                    }
+                } else {
+                    Button("Choose sync folder…", systemImage: "folder.badge.gearshape") {
+                        importing = .folder
+                        showsImporter = true
+                    }
+                }
+            } header: {
+                Text("Sync folder")
+            } footer: {
+                Text("Pick a folder your cloud app keeps in step (Proton Drive, Dropbox, …) on this device and the others. Each device saves its own backup there and Tide asks before restoring or merging a newer one from another device. Use one device at a time and let the cloud app finish uploading before switching.")
+            }
+
+            Section {
                 Button("Restore from backup…", systemImage: "arrow.counterclockwise") {
                     importing = .backup
                     showsImporter = true
@@ -111,8 +138,18 @@ struct DataView: View {
         .sheet(item: $csvTable) { request in CSVImportView(request: request) }
         .sheet(item: $revolutTable) { request in RevolutImportView(request: request) }
         .fileImporter(isPresented: $showsImporter,
-                      allowedContentTypes: importing == .csv ? [.commaSeparatedText, .plainText, .text, .data] : [.data, .json, .item]) { result in
+                      allowedContentTypes: importing == .folder ? [.folder] : importing == .csv ? [.commaSeparatedText, .plainText, .text, .data] : [.data, .json, .item]) { result in
             guard case .success(let url) = result else { return }
+            if importing == .folder {
+                do {
+                    try SyncFolder.choose(url)
+                    syncName = SyncFolder.folderName
+                    model.syncWithFolder(force: true)
+                } catch {
+                    self.error = error.localizedDescription
+                }
+                return
+            }
             if importing == .backup {
                 openBackup(url)
                 return

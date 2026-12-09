@@ -37,6 +37,7 @@ struct TideApp: App {
                 model.becameActive()
             case .background:
                 lock.didEnterBackground()
+                model.syncWriteOnExit()
             default:
                 break
             }

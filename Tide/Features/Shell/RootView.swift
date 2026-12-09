@@ -33,6 +33,7 @@ struct RootView: View {
         #if os(iOS)
         .tabBarMinimizeBehavior(.never)
         #endif
+        .sheet(item: $model.pendingSync) { request in RestoreView(request: request) }
         .sheet(isPresented: $model.showsQuickAdd) {
             EntryEditorView(mode: .new)
         }

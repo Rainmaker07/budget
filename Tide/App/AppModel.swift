@@ -29,6 +29,10 @@ final class AppModel {
     var accountFilter: NSManagedObjectID?
     /// A backup or CSV file dropped on the Mac window; Import & Export picks it up.
     var droppedFile: URL?
+    /// The Mac table sheet being shown (accounts, budgets, places).
+    var macTableName: String?
+    /// A newer backup from another device found in the sync folder, waiting for a choice.
+    var pendingSync: RestoreRequest?
     var pocketFilter: NSManagedObjectID?
     /// Something asked Activity to filter (a tapped card on Home).
     var activityRequest: ActivityRequest?
@@ -131,6 +135,7 @@ final class AppModel {
         if month < current, month == current.previous { month = current }
         refresh()
         AutoBackup.runIfDue(context: context)
+        syncWithFolder()
         let household = household
         let context = context
         Task {
@@ -141,6 +146,23 @@ final class AppModel {
             LogoService.processExisting(household, context: context)
             await LogoService.fillMissing(household, context: context)
         }
+    }
+
+    /// With a sync folder: offers a newer backup from another device, otherwise
+    /// writes this device's file. `force` writes even if the last save is recent.
+    func syncWithFolder(force: Bool = false) {
+        guard SyncFolder.isOn, !LaunchOptions.isDemo, pendingSync == nil else { return }
+        if let request = SyncFolder.newerBackup() {
+            pendingSync = request
+        } else {
+            SyncFolder.write(context: context, force: force)
+        }
+    }
+
+    /// Leaving the app: save this device's file unless a choice is still open.
+    func syncWriteOnExit() {
+        guard SyncFolder.isOn, !LaunchOptions.isDemo, pendingSync == nil else { return }
+        SyncFolder.write(context: context, force: true)
     }
 
     /// After restoring a backup the household object may have changed.

@@ -3,6 +3,24 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.6.3 — Sync folder and Mac tools
+
+### New
+- **Sync folder** (iPhone and Mac): Settings → Data → Sync folder. Pick a
+  folder your cloud app keeps in step (Proton Drive, Dropbox, …). Each
+  device saves its own backup there when you leave the app; when another
+  device has a newer one, Tide asks whether to restore or merge it (your
+  current data is backed up first). Mac: Go ▸ Sync Folder Now.
+- **Receipts from PDF or image files** (iPhone and Mac): Scan receipt →
+  Choose a PDF or image file.
+- Mac: **Accounts, Budgets and Places tables** (Go menu, ⌘6 – ⌘8), sortable;
+  double-click an account to see its transactions.
+- Mac: **Print** the transactions shown in Activity (⌘P).
+- Mac: **Receipt preview** for the selected transaction (⌘Y).
+
+### Not yet
+- Multiple windows (each window would show the same screen for now).
+
 ## 0.6.2 — Verified filter, Mac extras
 
 ### New

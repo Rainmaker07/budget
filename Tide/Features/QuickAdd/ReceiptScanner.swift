@@ -1,6 +1,8 @@
+import PDFKit
 import PhotosUI
 import SwiftUI
 import TideKit
+import UniformTypeIdentifiers
 import Vision
 #if os(iOS)
 import VisionKit
@@ -93,6 +95,7 @@ struct ReceiptScanSheet: View {
     @State private var photo: PhotosPickerItem?
     @State private var reading = false
     @State private var failed = false
+    @State private var choosingFile = false
 
     var body: some View {
         NavigationStack {
@@ -127,6 +130,13 @@ struct ReceiptScanSheet: View {
                         }
                         .buttonStyle(.glass)
                         .controlSize(.large)
+                        Button {
+                            choosingFile = true
+                        } label: {
+                            Label("Choose a PDF or image file", systemImage: "doc.richtext").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.large)
                     }
                     .padding(.horizontal, 24)
                 }
@@ -154,6 +164,10 @@ struct ReceiptScanSheet: View {
             .ignoresSafeArea()
         }
         #endif
+        .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.pdf, .image]) { result in
+            guard case .success(let url) = result else { return }
+            if let image = Self.image(from: url) { read(image) } else { failed = true }
+        }
         .onChange(of: photo) {
             guard let photo else { return }
             Task {
@@ -162,6 +176,22 @@ struct ReceiptScanSheet: View {
                 }
             }
         }
+    }
+
+    /// The picture in an image file, or the first page of a PDF.
+    private static func image(from url: URL) -> UIImage? {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        if url.pathExtension.lowercased() == "pdf" {
+            guard let page = PDFDocument(url: url)?.page(at: 0) else { return nil }
+            let box = page.bounds(for: .mediaBox)
+            guard box.width > 0, box.height > 0 else { return nil }
+            // About 2000 px on the long side reads small print well.
+            let scale = 2000 / max(box.width, box.height)
+            return page.thumbnail(of: CGSize(width: box.width * scale, height: box.height * scale), for: .mediaBox)
+        }
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return UIImage(data: data)
     }
 
     private func read(_ image: UIImage) {

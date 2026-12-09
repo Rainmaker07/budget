@@ -223,9 +223,13 @@ Home, Plan, Wealth and Reports, month shortcuts.
 Verified filter, drag and drop for backups and CSV, menu bar Add Transaction,
 PDF export on the Mac, Edit for pocket-move transfers.
 
-### v0.6.3 — Mac polish
-Tables for accounts, budgets and places, printing, Quick Look, multiple
-windows, receipt reading from photos and PDFs.
+### ✅ v0.6.3 — Sync folder and Mac tools
+Sync through any cloud folder (ask before restoring or merging), receipts
+from PDF files, Accounts / Budgets / Places tables, printing, receipt
+preview on the Mac.
+
+### v0.6.4 — Mac polish
+Multiple windows (each with its own screen and month).
 
 ### v0.7 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your iPhone and Mac with end-to-end encrypted sensitive fields

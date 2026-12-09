@@ -1,5 +1,7 @@
 #if os(macOS)
+import AppKit
 import CoreData
+import PDFKit
 import SwiftUI
 import TideKit
 
@@ -45,6 +47,8 @@ struct MacActivityView: View {
     @State private var sortOrder = [KeyPathComparator(\Row.date, order: .reverse)]
     @State private var editorMode: EntryEditorView.Mode?
     @State private var deleting: NSManagedObjectID?
+    @State private var receiptPreview: Data?
+    @State private var printError: String?
 
     var body: some View {
         let rows = self.rows
@@ -59,6 +63,19 @@ struct MacActivityView: View {
         .searchable(text: $search, placement: .toolbar, prompt: "Search transactions")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
+                Button("Print", systemImage: "printer") { printTransactions(rows) }
+                    .help("Print the transactions shown (⌘P)")
+                    .keyboardShortcut("p")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button("Receipt", systemImage: "eye") {
+                    if let id = selection, let data = entry(id)?.receiptData { receiptPreview = data }
+                }
+                .disabled(selection.flatMap(entry)?.receiptData == nil)
+                .help("Preview the receipt of the selected transaction (⌘Y)")
+                .keyboardShortcut("y")
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Button("Inspector", systemImage: "sidebar.right") { showsInspector.toggle() }
                     .help("Show or hide the inspector (⌥⌘I)")
                     .keyboardShortcut("i", modifiers: [.command, .option])
@@ -67,6 +84,17 @@ struct MacActivityView: View {
         .inspector(isPresented: $showsInspector) {
             inspector
                 .inspectorColumnWidth(min: 300, ideal: 350, max: 460)
+        }
+        .sheet(isPresented: Binding(get: { receiptPreview != nil }, set: { if !$0 { receiptPreview = nil } })) {
+            if let data = receiptPreview {
+                ReceiptPhotoView(data: data)
+                    .frame(minWidth: 520, minHeight: 640)
+            }
+        }
+        .alert("Couldn't print", isPresented: Binding(get: { printError != nil }, set: { if !$0 { printError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(printError ?? "")
         }
         .sheet(item: $editorMode) { mode in
             EntryEditorView(mode: mode)
@@ -205,6 +233,32 @@ struct MacActivityView: View {
         } else {
             ContentUnavailableView("No Transaction Selected", systemImage: "list.bullet.rectangle",
                                    description: Text("Select a transaction to see and change it here."))
+        }
+    }
+
+    // MARK: - Print
+
+    /// Prints the table as shown (filter, search and sorting included).
+    private func printTransactions(_ rows: [Row]) {
+        let subtitle = [scopeTitle, filter == .all ? nil : filter.rawValue, search.isEmpty ? nil : "“\(search)”"]
+            .compactMap { $0 }.joined(separator: " · ")
+        let table = ReportDocument.Table(
+            title: "\(rows.count) transactions",
+            header: ["Payee", "Date", "Category", "Account", "Amount"],
+            rows: rows.map { row in
+                [row.payee, row.date.formatted(date: .abbreviated, time: .omitted), row.category, row.account, row.amountText]
+            })
+        let document = ReportDocument(title: "Activity", subtitle: subtitle.isEmpty ? "All transactions" : subtitle, tables: [table])
+        do {
+            let url = try document.pdfFile()
+            guard let pdf = PDFDocument(url: url),
+                  let operation = pdf.printOperation(for: .shared, scalingMode: .pageScaleToFit, autoRotate: true) else {
+                printError = "The print job could not be created."
+                return
+            }
+            operation.run()
+        } catch {
+            printError = error.localizedDescription
         }
     }
 

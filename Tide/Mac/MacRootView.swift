@@ -60,6 +60,14 @@ struct MacRootView: View {
                 EntryEditorView(mode: .new)
                     .frame(minWidth: 520, minHeight: 680)
             }
+            .sheet(item: Binding(get: { model.macTableName.flatMap(MacTable.init(rawValue:)) },
+                                 set: { model.macTableName = $0?.rawValue })) { table in
+                MacTableSheet(table: table)
+            }
+            .sheet(item: $model.pendingSync) { request in
+                RestoreView(request: request)
+                    .frame(minWidth: 480, minHeight: 520)
+            }
             .sheet(isPresented: $model.showsDataSheet) {
                 NavigationStack {
                     DataView()

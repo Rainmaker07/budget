@@ -29,6 +29,9 @@ struct TideMacApp: App {
                     if lock.isLocked { LockScreen(lock: lock) }
                 }
                 .onOpenURL { url in model.open(url) }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                    model.syncWriteOnExit()
+                }
                 .frame(minWidth: 1000, minHeight: 640)
         }
         .defaultSize(width: 1320, height: 860)
@@ -95,6 +98,14 @@ struct MacCommands: Commands {
                 Button(tab.title) { model.selectedTab = tab }
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
             }
+            Divider()
+            ForEach(Array(MacTable.allCases.enumerated()), id: \.element) { index, table in
+                Button("\(table.title) Table") { model.macTableName = table.rawValue }
+                    .keyboardShortcut(KeyEquivalent(Character(String(index + 6))))
+            }
+            Divider()
+            Button("Sync Folder Now") { model.syncWithFolder(force: true) }
+                .disabled(!SyncFolder.isOn)
         }
     }
 }
