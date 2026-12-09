@@ -8,12 +8,27 @@ import TideKit
 /// whole window.
 struct MacRootView: View {
     @Environment(AppModel.self) private var model
+    @AppStorage(MacSidebarSetting.key) private var hiddenSidebars = ""
+
+    private var showsSidebar: Bool { MacSidebarSetting.isVisible(model.selectedTab, in: hiddenSidebars) }
 
     var body: some View {
         @Bindable var model = model
-        content
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        HStack(spacing: 0) {
+            if showsSidebar {
+                MacSidebar()
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+            }
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+            .animation(.snappy, value: showsSidebar)
+            .tideBackground(model.snapshot.summary.health)
             .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button("Accounts Sidebar", systemImage: "sidebar.left") { MacSidebarSetting.toggle(model.selectedTab) }
+                        .help("Show or hide the accounts sidebar on this screen (⌃⌘S)")
+                }
                 ToolbarItem(placement: .principal) {
                     Picker("Section", selection: $model.selectedTab) {
                         ForEach(AppTab.allCases, id: \.self) { tab in

@@ -4,6 +4,9 @@ import TideKit
 
 /// Settings: household, budgeting style, categories, places, about.
 struct SettingsView: View {
+    #if os(macOS)
+    @AppStorage(MacSidebarSetting.key) private var hiddenSidebars = ""
+    #endif
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -195,6 +198,20 @@ struct SettingsView: View {
                          ? "Tide asks for \(AppLock.biometryName) when it opens and after being away. Your passcode works too. Balances are hidden in the app switcher."
                          : "Ask for \(AppLock.biometryName) when Tide opens.")
                 }
+
+                #if os(macOS)
+                Section("Accounts sidebar") {
+                    ForEach(AppTab.allCases, id: \.self) { tab in
+                        Toggle(tab.title, isOn: Binding(
+                            get: { MacSidebarSetting.isVisible(tab, in: hiddenSidebars) },
+                            set: { hiddenSidebars = MacSidebarSetting.setting(tab, visible: $0, in: hiddenSidebars) }
+                        ))
+                    }
+                    Text("Show the accounts and net worth on the left of these screens.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                #endif
 
                 Section("About") {
                     LabeledContent("Version", value: AppInfo.version)

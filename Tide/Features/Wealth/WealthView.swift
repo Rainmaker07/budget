@@ -43,7 +43,7 @@ struct WealthView: View {
 
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                TideSections(spacing: 24) {
                     NavigationLink {
                         SavingsTrendsView()
                     } label: {
@@ -51,6 +51,7 @@ struct WealthView: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .spansColumns()
 
                     if !pending.isEmpty, let month = AccountStore.checkInMonth() {
                         checkInCard(month: month, count: pending.count)
@@ -138,8 +139,7 @@ struct WealthView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 32)
+                .tideContentPadding()
             }
             .scrollIndicators(.hidden)
             .defaultScrollAnchor(LaunchOptions.scrollsToBottom ? .bottom : .top)

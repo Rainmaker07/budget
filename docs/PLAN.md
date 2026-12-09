@@ -215,10 +215,14 @@ toolbar, Activity as a sortable table with an inspector, menu commands and
 keyboard shortcuts, Settings window. Data moves between iPhone and Mac with
 backups until iCloud sync.
 
-### v0.6.x — Mac polish
-Mac-shaped Home, Plan, Wealth and Reports (wider layouts, tables), menu bar
-Quick Add, drag and drop for CSV and backup files, PDF export and printing,
-receipt reading from photos and PDFs.
+### ✅ v0.6.1 — Desktop look
+Accounts sidebar (per-screen toggle) that filters Activity, multi-column
+Home, Plan, Wealth and Reports, month shortcuts.
+
+### v0.6.2 — Mac polish
+Tables for accounts, budgets and places, drag and drop for CSV and backup
+files, Quick Look, menu bar Quick Add, PDF export and printing, multiple
+windows, receipt reading from photos and PDFs.
 
 ### v0.7 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your iPhone and Mac with end-to-end encrypted sensitive fields

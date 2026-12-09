@@ -3,6 +3,23 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.6.1 — A more desktop look for the Mac app
+
+### New
+- **Accounts sidebar** on every screen: net worth on top, then every
+  account with its balance and its pockets underneath. Click an account
+  (or a pocket) to see just its transactions in Activity; click the net
+  worth to open Wealth. Show or hide it per screen from Settings → Accounts
+  sidebar, the toolbar button, or View ▸ Accounts Sidebar (⌃⌘S).
+- **Multi-column screens**: Home, Plan, Wealth and Reports lay their cards
+  out in two or three columns in a wide window instead of one stretched
+  phone column. The summary and month header stay full width.
+- Go ▸ Previous / Next Month (⌘[ and ⌘]).
+
+### Not yet
+- Tables for accounts, budgets and places, drag-and-drop import and Quick
+  Look are planned for 0.6.2.
+
 ## 0.6.0 — Tide for Mac
 
 ### New

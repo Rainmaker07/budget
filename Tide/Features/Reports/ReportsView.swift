@@ -42,6 +42,15 @@ struct ReportsView: View {
         )
     }
 
+    /// Two tiles across on the iPhone; as many as fit on the Mac.
+    private var tileColumns: [GridItem] {
+        #if os(macOS)
+        [GridItem(.adaptive(minimum: 240), spacing: 14)]
+        #else
+        [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+        #endif
+    }
+
     enum Page: String, Hashable, CaseIterable {
         case calendar, breakdown, cashFlow, flow, trends, insights, budgets, year, trips, savings, points, income, projection
     }
@@ -56,7 +65,7 @@ struct ReportsView: View {
 
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                TideSections(spacing: 14) {
                     card(.calendar, title: "Calendar", symbol: "calendar",
                          detail: "Spent \(model.money(daily.reduce(0, +)).formatted(cents: false)) this month") {
                         MiniHeatMap(month: month, values: daily)
@@ -92,7 +101,7 @@ struct ReportsView: View {
                         }
                     }
 
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
+                    LazyVGrid(columns: tileColumns, spacing: 14) {
                         tile(.income, title: "Income", symbol: "arrow.down.circle",
                              detail: flow.last.map { "\(model.money($0.income).formatted(cents: false)) this month" })
                         tile(.projection, title: "Net worth ahead", symbol: "chart.line.text.clipboard",
@@ -107,9 +116,9 @@ struct ReportsView: View {
                         tile(.points, title: "RevPoints", symbol: "sparkle",
                              detail: "\(RevPoints.format(data.pointsThisMonth)) this month")
                     }
+                    .spansColumns()
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 32)
+                .tideContentPadding()
             }
             .scrollIndicators(.hidden)
             .tideBackground(model.snapshot.summary.health)

@@ -82,6 +82,103 @@ extension View {
     }
 }
 
+// MARK: - Screen layout
+
+/// Marks a section that spans the whole width in `TideSections` on the Mac
+/// (a headline, a month stepper). Ignored on the iPhone.
+struct SpansColumns: LayoutValueKey {
+    static let defaultValue = false
+}
+
+extension View {
+    func spansColumns() -> some View {
+        layoutValue(key: SpansColumns.self, value: true)
+    }
+
+    /// Side padding of a scrolling screen: narrow on the iPhone, roomier on the Mac.
+    func tideContentPadding() -> some View {
+        #if os(macOS)
+        padding(.horizontal, 28).padding(.top, 8).padding(.bottom, 32)
+        #else
+        padding(.horizontal, 16).padding(.bottom, 32)
+        #endif
+    }
+}
+
+/// Places its children in as many columns as fit (a column is at least
+/// `minColumnWidth` wide, at most three): each child goes under the
+/// shortest column so far, children marked `spansColumns()` take the full
+/// width. With one column it stacks like a VStack.
+struct AdaptiveColumns: Layout {
+    var spacing: CGFloat = 24
+    var minColumnWidth: CGFloat = 440
+    var maxColumns = 3
+
+    struct Item {
+        var origin: CGPoint
+        var size: CGSize
+    }
+
+    private func columnCount(for width: CGFloat) -> Int {
+        let fit = Int(((width + spacing) / (minColumnWidth + spacing)).rounded(.down))
+        return max(1, min(maxColumns, fit))
+    }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> (items: [Item], height: CGFloat) {
+        let columns = columnCount(for: width)
+        let columnWidth = (width - spacing * CGFloat(columns - 1)) / CGFloat(columns)
+        var bottoms = Array(repeating: CGFloat(0), count: columns)
+        var items: [Item] = []
+        for subview in subviews {
+            let full = columns == 1 || subview[SpansColumns.self]
+            let itemWidth = full ? width : columnWidth
+            let size = subview.sizeThatFits(ProposedViewSize(width: itemWidth, height: nil))
+            if full {
+                let top = bottoms.max() ?? 0
+                let y = top > 0 ? top + spacing : 0
+                items.append(Item(origin: CGPoint(x: 0, y: y), size: CGSize(width: itemWidth, height: size.height)))
+                bottoms = Array(repeating: y + size.height, count: columns)
+            } else {
+                var shortest = 0
+                for index in 1..<columns where bottoms[index] < bottoms[shortest] { shortest = index }
+                let y = bottoms[shortest] > 0 ? bottoms[shortest] + spacing : 0
+                let x = CGFloat(shortest) * (columnWidth + spacing)
+                items.append(Item(origin: CGPoint(x: x, y: y), size: CGSize(width: itemWidth, height: size.height)))
+                bottoms[shortest] = y + size.height
+            }
+        }
+        return (items, bottoms.max() ?? 0)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? minColumnWidth
+        return CGSize(width: width, height: arrange(width: width, subviews: subviews).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let layout = arrange(width: bounds.width, subviews: subviews)
+        for (subview, item) in zip(subviews, layout.items) {
+            subview.place(at: CGPoint(x: bounds.minX + item.origin.x, y: bounds.minY + item.origin.y),
+                          anchor: .topLeading, proposal: ProposedViewSize(item.size))
+        }
+    }
+}
+
+/// The sections of a scrolling screen: one column on the iPhone, a masonry
+/// of columns on the Mac.
+struct TideSections<Content: View>: View {
+    var spacing: CGFloat = 24
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        #if os(macOS)
+        AdaptiveColumns(spacing: spacing) { content }
+        #else
+        VStack(alignment: .leading, spacing: spacing) { content }
+        #endif
+    }
+}
+
 /// The iPhone's Edit button for reordering lists; Mac lists reorder by
 /// dragging without one.
 struct TideEditButton: View {

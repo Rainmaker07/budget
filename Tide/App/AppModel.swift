@@ -25,6 +25,9 @@ final class AppModel {
     var showsQuickAdd = false
     /// Import & Export (the Mac's toolbar and ⇧⌘I).
     var showsDataSheet = false
+    /// The account (and pocket) picked in the Mac sidebar: Activity shows only its transactions.
+    var accountFilter: NSManagedObjectID?
+    var pocketFilter: NSManagedObjectID?
     /// Something asked Activity to filter (a tapped card on Home).
     var activityRequest: ActivityRequest?
     /// Quick Add opens with the receipt scanner (Control Center → Scan receipt).

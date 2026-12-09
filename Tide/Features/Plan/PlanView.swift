@@ -23,8 +23,9 @@ struct PlanView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                TideSections(spacing: 24) {
                     MonthStepper()
+                        .spansColumns()
                     NavigationLink {
                         BudgetHistoryReportView()
                     } label: {
@@ -32,6 +33,7 @@ struct PlanView: View {
                             .contentShape(.rect(cornerRadius: 28))
                     }
                     .buttonStyle(.plain)
+                    .spansColumns()
                     if snapshot.summary.mode == .limits, snapshot.summary.upcomingBills > 0 {
                         Button { showsBills = true } label: {
                             Label("\(model.money(snapshot.summary.upcomingBills).formatted(cents: false)) in bills still to come this month",
@@ -75,9 +77,9 @@ struct PlanView: View {
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                         .frame(maxWidth: .infinity)
+                        .spansColumns()
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 32)
+                .tideContentPadding()
             }
             .scrollIndicators(.hidden)
             .defaultScrollAnchor(LaunchOptions.scrollsToBottom ? .bottom : .top)

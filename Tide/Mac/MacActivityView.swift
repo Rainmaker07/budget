@@ -96,6 +96,21 @@ struct MacActivityView: View {
             Text("\(rows.count) transactions")
                 .font(.callout)
                 .foregroundStyle(TidePalette.secondaryText)
+            if let title = scopeTitle {
+                Button {
+                    model.accountFilter = nil
+                    model.pocketFilter = nil
+                } label: {
+                    Label(title, systemImage: "xmark.circle.fill")
+                        .labelStyle(.titleAndIcon)
+                        .font(.callout.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .frame(height: 26)
+                        .background(TidePalette.accent(for: .calm).opacity(0.18), in: .capsule)
+                }
+                .buttonStyle(.plain)
+                .help("Show all accounts again")
+            }
             Spacer()
             Text("Spent \(model.money(spent).formatted()) · Received \(model.money(received).formatted())")
                 .font(.callout.weight(.medium))
@@ -198,7 +213,10 @@ struct MacActivityView: View {
     private var rows: [Row] {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
         let currency = model.currency
+        let scope = scopeIDs
         return entries.compactMap { entry -> Row? in
+            if let scope, !scope.contains(entry.objectID) { return nil }
+            if let pocketID = model.pocketFilter, entry.pocket?.objectID != pocketID, entry.toPocket?.objectID != pocketID { return nil }
             switch filter {
             case .all: break
             case .expenses: guard entry.kind == .expense else { return nil }
@@ -231,6 +249,18 @@ struct MacActivityView: View {
                        account: account, amount: signed, amountText: text, verified: entry.verified)
         }
         .sorted(using: sortOrder)
+    }
+
+    /// Transactions of the account picked in the sidebar (nil: all accounts).
+    private var scopeIDs: Set<NSManagedObjectID>? {
+        guard let id = model.accountFilter, let account = try? context.existingObject(with: id) as? Account else { return nil }
+        return Set(AccountStore.entries(for: account).map(\.objectID))
+    }
+
+    private var scopeTitle: String? {
+        if let id = model.pocketFilter, let pocket = try? context.existingObject(with: id) as? Pocket { return pocket.displayName }
+        if let id = model.accountFilter, let account = try? context.existingObject(with: id) as? Account { return account.displayName }
+        return nil
     }
 
     private func accountText(_ entry: LedgerEntry) -> String {

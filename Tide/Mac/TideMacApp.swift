@@ -67,7 +67,19 @@ struct MacCommands: Commands {
             Button("Import & Export…") { model.showsDataSheet = true }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
         }
+        CommandGroup(after: .sidebar) {
+            Button("Accounts Sidebar") { MacSidebarSetting.toggle(model.selectedTab) }
+                .keyboardShortcut("s", modifiers: [.command, .control])
+        }
         CommandMenu("Go") {
+            Button("Previous Month") { model.month = model.month.adding(months: -1) }
+                .keyboardShortcut("[")
+            Button("Next Month") {
+                let next = model.month.adding(months: 1)
+                if next <= MonthKey(date: .now) { model.month = next }
+            }
+            .keyboardShortcut("]")
+            Divider()
             ForEach(Array(AppTab.allCases.enumerated()), id: \.element) { index, tab in
                 Button(tab.title) { model.selectedTab = tab }
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))

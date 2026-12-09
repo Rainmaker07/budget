@@ -21,7 +21,7 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
+                TideSections(spacing: 28) {
                     Button {
                         model.activityRequest = .month(model.month)
                         model.selectedTab = .activity
@@ -31,6 +31,7 @@ struct HomeView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Shows this month's transactions")
+                    .spansColumns()
 
                     if !snapshot.pendingEntries.isEmpty {
                         PendingCard(entries: snapshot.pendingEntries)
@@ -98,9 +99,9 @@ struct HomeView: View {
                         .foregroundStyle(.tertiary)
                         .frame(maxWidth: .infinity)
                         .padding(.top, 8)
+                        .spansColumns()
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 32)
+                .tideContentPadding()
             }
             .scrollIndicators(.hidden)
             .defaultScrollAnchor(LaunchOptions.scrollsToBottom ? .bottom : .top)
