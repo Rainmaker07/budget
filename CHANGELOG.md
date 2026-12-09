@@ -11,6 +11,10 @@ version is shown in the app (Settings → About, and at the bottom of Home).
   about 450 ms each, because every month reloaded and re-sorted all of an
   account's transactions. They are now loaded once per account and the result
   is kept until data changes.
+- Each transaction's effect on an account is worked out once for a whole
+  history instead of once per month.
+- Reports no longer freezes while its tiles are worked out: the page appears
+  first and fills in step by step.
 - A timing test for everything each tab works out now runs on CI.
 
 ## 0.7.3 — Faster screens, Activity filters on the Mac

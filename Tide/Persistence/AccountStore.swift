@@ -141,9 +141,23 @@ enum AccountStore {
         return computeBalance(of: account, at: date)
     }
 
+    /// What each transaction did to an account, with its date.
+    struct Flow {
+        let date: Date
+        let change: Decimal
+    }
+
+    /// Every dated transaction's effect on `account` (a balance account),
+    /// worked out once so a history of many dates only adds them up.
+    static func flows(for account: Account) -> [Flow] {
+        entries(for: account).compactMap { entry in
+            entry.date.map { Flow(date: $0, change: flow(of: entry, for: account)) }
+        }
+    }
+
     /// `preloaded` are the account's transactions (see `entries(for:)`), so a
     /// history of many dates loads and sorts them once instead of per date.
-    private static func computeBalance(of account: Account, at date: Date, preloaded: [LedgerEntry]? = nil) -> Decimal {
+    private static func computeBalance(of account: Account, at date: Date, preloaded: [Flow]? = nil) -> Decimal {
         let account = account.balanceAccount
         // Precious metals: what the metal is worth (buying it isn't cash here).
         if account.kind == .metals {
@@ -153,9 +167,9 @@ enum AccountStore {
         // Investment accounts with holdings: cash (deposits, income, trades)
         // plus the market value of what's held. No check-ins needed.
         if !account.holdingList.isEmpty {
-            let cash = (preloaded ?? entries(for: account)).reduce(account.opening + (account.cashAdjustment?.decimalValue ?? 0)) { total, entry in
-                guard let when = entry.date, when <= date else { return total }
-                return total + flow(of: entry, for: account)
+            let cash = (preloaded ?? flows(for: account)).reduce(account.opening + (account.cashAdjustment?.decimalValue ?? 0)) { total, item in
+                guard item.date <= date else { return total }
+                return total + item.change
             } + InvestmentStore.tradeCashFlow(account, until: date)
             let isNow = abs(date.timeIntervalSinceNow) < 60
             let market = account.holdingList.reduce(Decimal(0)) {
@@ -175,9 +189,9 @@ enum AccountStore {
                 break
             }
         }
-        return (preloaded ?? entries(for: account)).reduce(start) { total, entry in
-            guard let when = entry.date, when >= since, when <= date else { return total }
-            return total + flow(of: entry, for: account)
+        return (preloaded ?? flows(for: account)).reduce(start) { total, item in
+            guard item.date >= since, item.date <= date else { return total }
+            return total + item.change
         }
     }
 
@@ -222,7 +236,7 @@ enum AccountStore {
         let accounts = ownBalanceAccounts(household)
         // Each account's transactions are loaded and sorted once, not once
         // per month.
-        let lists = Dictionary(uniqueKeysWithValues: accounts.map { ($0.objectID, entries(for: $0.balanceAccount)) })
+        let lists = Dictionary(uniqueKeysWithValues: accounts.map { ($0.objectID, flows(for: $0.balanceAccount)) })
         return (0..<months).reversed().map { offset in
             let month = current.adding(months: -offset)
             let date = offset == 0 ? now : month.next.firstDay().addingTimeInterval(-1)
@@ -245,7 +259,7 @@ enum AccountStore {
 
     private static func computeBalanceHistory(_ account: Account, months: Int, now: Date) -> [(month: MonthKey, balance: Decimal)] {
         let current = MonthKey(date: now)
-        let list = entries(for: account.balanceAccount)
+        let list = flows(for: account.balanceAccount)
         return (0..<months).reversed().map { offset in
             let month = current.adding(months: -offset)
             let date = offset == 0 ? now : month.next.firstDay().addingTimeInterval(-1)

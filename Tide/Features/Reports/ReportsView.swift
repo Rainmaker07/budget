@@ -34,25 +34,48 @@ struct ReportsView: View {
         var pointsByMonth: [Double] = []
     }
 
-    private func loadHub() -> Hub {
+    /// Works the hub out in steps and lets the screen draw in between, so the
+    /// page appears at once and fills in instead of freezing for a moment.
+    /// Returns nil if the data changed meanwhile (the next run starts over).
+    private func loadHub() async -> Hub? {
         let household = model.household
         let month = MonthKey(date: .now)
-        var hub = Hub(
-            daily: ReportsStore.dailySpending(household, context: context, month: month),
-            slices: ReportsStore.breakdown(household, context: context, in: ReportPeriod.thisMonth.interval(), by: .category),
-            flow: ReportsStore.monthlyFlow(household, context: context, last: month, count: 6),
-            tips: ReportsStore.insights(household, context: context),
-            tripCount: TripStore.plan(household, context: context).visible.count,
-            countryCount: ReportsStore.visitedCountries(household, context: context).count,
-            pointsThisMonth: PointsStore.months(household, context: context, last: month, count: 1).first?.earned ?? 0,
-            worthInAYear: {
-                let result = ProjectionData.projection(household, context: context,
-                                                       current: AccountStore.netWorth(household).total, months: 12)
-                return result.basedOnMonths > 0 ? result.end?.expected : nil
-            }()
-        )
+        var hub = self.hub ?? Hub(daily: [], slices: [], flow: [], tips: [], tripCount: 0, countryCount: 0, pointsThisMonth: 0)
+
+        hub.daily = ReportsStore.dailySpending(household, context: context, month: month)
+        hub.slices = ReportsStore.breakdown(household, context: context, in: ReportPeriod.thisMonth.interval(), by: .category)
+        hub.flow = ReportsStore.monthlyFlow(household, context: context, last: month, count: 6)
+        hub.pointsThisMonth = PointsStore.months(household, context: context, last: month, count: 1).first?.earned ?? 0
+        self.hub = hub
+        await Task.yield()
+        if Task.isCancelled { return nil }
+
+        hub.tips = ReportsStore.insights(household, context: context)
+        self.hub = hub
+        await Task.yield()
+        if Task.isCancelled { return nil }
+
+        hub.tripCount = TripStore.plan(household, context: context).visible.count
+        let countries = ReportsStore.visitedCountries(household, context: context)
+        hub.countryCount = countries.count
+        #if os(macOS)
+        hub.flags = countries.sorted().prefix(24).map { Country.flag($0) }
+        #endif
+        self.hub = hub
+        await Task.yield()
+        if Task.isCancelled { return nil }
+
+        let result = ProjectionData.projection(household, context: context,
+                                               current: AccountStore.netWorth(household).total, months: 12)
+        hub.worthInAYear = result.basedOnMonths > 0 ? result.end?.expected : nil
         #if os(macOS)
         hub.worthHistory = AccountStore.netWorthHistory(household).map { $0.worth.total.doubleValue }
+        #endif
+        self.hub = hub
+        await Task.yield()
+        if Task.isCancelled { return nil }
+
+        #if os(macOS)
         hub.savingsRates = AccountStore.savingsRates(household, context: context, months: 6).map { $0.rate ?? 0 }
         let history = ReportsStore.budgetHistory(household, context: context, last: month, count: 6)
         hub.budgetUsed = (0..<6).map { index in
@@ -61,7 +84,6 @@ struct ReportsView: View {
             let actual = records.reduce(Decimal(0)) { $0 + $1.actual }
             return budgeted > 0 ? (actual / budgeted).doubleValue : 0
         }
-        hub.flags = ReportsStore.visitedCountries(household, context: context).sorted().prefix(24).map { Country.flag($0) }
         let last = month.previous
         let moved = ReportMath.movers(current: ReportsStore.categoryTotals(household, context: context, in: last.interval()),
                                       previous: ReportsStore.categoryTotals(household, context: context, in: last.previous.interval()),
@@ -205,9 +227,11 @@ struct ReportsView: View {
             }
             .task(id: model.dataVersion) {
                 if Self.lastHub?.version != model.dataVersion || hub == nil {
-                    let loaded = loadHub()
-                    hub = loaded
-                    Self.lastHub = (model.dataVersion, loaded)
+                    let version = model.dataVersion
+                    if let loaded = await loadHub() {
+                        hub = loaded
+                        Self.lastHub = (version, loaded)
+                    }
                 }
             }
             .task {
