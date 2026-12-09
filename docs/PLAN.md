@@ -228,7 +228,10 @@ Sync through any cloud folder (ask before restoring or merging), receipts
 from PDF files, Accounts / Budgets / Places tables, printing, receipt
 preview on the Mac.
 
-### v0.6.4 — Mac polish
+### ✅ v0.6.4 — Change a transfer's destination in place
+Tap To on a transfer's detail screen to pick another account.
+
+### v0.6.5 — Mac polish
 Multiple windows (each with its own screen and month).
 
 ### v0.7 — iCloud sync & couples (needs a paid Apple Developer account)

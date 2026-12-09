@@ -3,6 +3,12 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.6.4 — Change a transfer's destination in place
+
+### Fixed
+- A transaction's detail screen now lets you tap **To** on a transfer to
+  pick another account, like **From**, without opening Edit.
+
 ## 0.6.3 — Sync folder and Mac tools
 
 ### New

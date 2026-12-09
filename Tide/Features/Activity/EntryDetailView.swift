@@ -272,9 +272,32 @@ struct EntryDetailView: View {
                 .buttonStyle(.plain)
                 }
 
-                if entry.kind == .transfer, let to = entry.toAccount {
+                if entry.kind == .transfer {
                     divider
-                    row("To", value: to.shortLabel, icon: to.symbol)
+                    PopoverPicker(options: model.household.accountList.map { account in
+                        PickerOption(id: account.objectID.uriRepresentation().absoluteString, title: account.shortLabel,
+                                     subtitle: "\(account.kind.title) · \(account.ownerLabel)", systemImage: account.symbol,
+                                     color: account.color, isSelected: entry.toAccount == account) {
+                            entry.toAccount = account
+                            if entry.toPocket?.account != account.balanceAccount { entry.toPocket = nil }
+                            try? context.save()
+                        }
+                    }) {
+                        HStack(spacing: 12) {
+                            Image(systemName: entry.toAccount?.symbol ?? "tray.and.arrow.down")
+                                .foregroundStyle(entry.toAccount?.color ?? .secondary)
+                                .frame(width: 28)
+                            Text("To").foregroundStyle(TidePalette.secondaryText)
+                            Spacer()
+                            Text(entry.toAccount?.shortLabel ?? "Choose").multilineTextAlignment(.trailing)
+                            changeIndicator
+                        }
+                        .padding(12)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+                if entry.kind == .transfer, entry.toAccount != nil {
                     if let interest = entry.interestAmount?.decimalValue, let principal = entry.principalAmount?.decimalValue {
                         divider
                         row("Of which interest", value: model.money(interest).formatted(), icon: "percent")
