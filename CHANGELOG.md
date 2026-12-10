@@ -3,6 +3,36 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.9 — Mac tabs in macOS's own tab container
+
+On the CI Mac (no graphics card, so slower than a real Mac), the longest
+freeze when switching tabs went from about 140 ms on average in 0.7.8 to
+about 105 ms. Home (about 55 ms), Reports (about 35 ms) and Wealth (about
+50 ms) are under 100 ms; Plan went from about 280 ms to about 130 ms.
+Activity is unchanged at about 250 ms: its cost is the Mac table component
+putting each cell back into the window when the tab is shown.
+
+### Changed
+- **The Mac window uses SwiftUI's tab container.** The tabs used to be
+  stacked pages with all but one hidden; macOS's own tab view now keeps
+  them, which costs much less when a tab is shown again. The tab bar looks
+  the same (centred at the top of the window).
+
+### Added
+- **Help ▸ Measure Tab Switching.** Switches through every tab a few times
+  on your Mac and shows the longest freeze per tab, so the numbers come from
+  a real Mac instead of the CI machine.
+
+### Tried, not kept
+- Drawing the visible cards first and the rest a moment later, and lighter
+  hover effects on cards: neither made a measurable difference in three
+  interleaved CI runs each.
+
+### CI
+- Releases do one tab-timing pass (the three-way comparison only runs when
+  asked for), screenshot publishing fetches only the latest commit, and the
+  extra Debug timing step is gone: a run is about 15–20 minutes shorter.
+
 ## 0.7.8 — Quicker Mac tab switching
 
 Measured with a CPU profiler on CI this time (the main thread's call tree
