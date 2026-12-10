@@ -279,6 +279,15 @@ struct AccountDetailView: View {
     @State private var otherPayment: EntryEditorView.Mode?
     @State private var selectedEntry: NSManagedObjectID?
     @State private var showsAllTransactions = false
+    #if os(macOS)
+    // The Mac's transaction list (shared with Activity): sorting, page, the
+    // transaction opened by double-click, and one waiting to be deleted.
+    @State private var listSort = MacTransactionSort()
+    @State private var listPage = 0
+    @State private var openedEntry: LedgerEntry?
+    @State private var deletingEntry: NSManagedObjectID?
+    @AppStorage("settings.verify.enabled") private var verifyEnabled = false
+    #endif
 
     /// The transactions, the balance after each and the graph's points:
     /// worked out once per data change, not on every redraw (picking a point
@@ -303,6 +312,89 @@ struct AccountDetailView: View {
         Self.lastData = data
         return data
     }
+
+    #if os(macOS)
+    /// The rows of the Mac's transaction list, sorted: worked out once per
+    /// data change or sorting, not on every redraw (picking on the graph).
+    private static var lastRows: (key: String, rows: [MacTransactionRow])?
+
+    private func listRows(_ data: DetailData) -> [MacTransactionRow] {
+        let key = "\(data.key)|\(listSort.column.rawValue)|\(listSort.ascending)"
+        if let cached = Self.lastRows, cached.key == key { return cached.rows }
+        let base = account.balanceAccount
+        let currency = account.currency
+        let rows = data.entries.map { entry -> MacTransactionRow in
+            let flow = AccountStore.flow(of: entry, for: base)
+            let category: String
+            if entry.kind == .transfer, let to = entry.toAccount, let from = entry.account {
+                category = from.balanceAccount == base ? "→ \(to.shortLabel)" : "From \(from.shortLabel)"
+            } else {
+                category = entry.category?.path ?? entry.typeTitle
+            }
+            let after = data.balances[entry.objectID]
+            return MacTransactionRow(
+                id: entry.objectID, date: entry.date ?? .distantPast, payee: entry.title, category: category,
+                amount: flow,
+                amountText: flow == 0 ? Money(entry.base, model.currency).formatted() : Money(flow, currency).formatted(signed: true),
+                verified: entry.verified,
+                balance: after ?? 0,
+                balanceText: after.map { Money($0, currency).formatted() } ?? "")
+        }
+        .sorted(using: listSort.comparators)
+        Self.lastRows = (key, rows)
+        return rows
+    }
+
+    private func toggleVerified(_ id: NSManagedObjectID) {
+        guard let entry = try? context.existingObject(with: id) as? LedgerEntry else { return }
+        entry.setVerified(!entry.verified)
+        try? context.save()
+    }
+
+    private func ledgerEntry(_ id: NSManagedObjectID) -> LedgerEntry? {
+        guard let entry = try? context.existingObject(with: id) as? LedgerEntry, !entry.isDeleted else { return nil }
+        return entry
+    }
+
+    /// The transactions on the Mac: the list shared with Activity, 50 to a
+    /// page, inside this page's scroll view.
+    private func macTransactions(_ data: DetailData) -> some View {
+        let rows = listRows(data)
+        let columns: [MacTransactionSort.Column] = data.balances.isEmpty
+            ? [.date, .payee, .category, .amount]
+            : [.date, .payee, .category, .amount, .balance]
+        return MacTransactionList(rows: rows, columns: columns, sort: $listSort, selection: $selectedEntry, page: $listPage,
+                                  scrolls: false, tint: account.color, emptyText: "No transactions yet") { id in
+            openedEntry = ledgerEntry(id)
+        } onToggleVerified: { id in
+            toggleVerified(id)
+        } onDelete: { id in
+            deletingEntry = id
+        } onSpace: { id in
+            guard verifyEnabled else { return .ignored }
+            toggleVerified(id)
+            return .handled
+        } menu: { id in
+            if let entry = ledgerEntry(id) {
+                Button("Open") { openedEntry = entry }
+                Button("Edit…") { otherPayment = .edit(entry) }
+                Button("Duplicate…") { otherPayment = .duplicate(entry) }
+                Button(entry.verified ? "Mark as Not Verified" : "Mark as Verified") { toggleVerified(id) }
+                if !data.balances.isEmpty {
+                    Button("Show on graph", systemImage: "chart.xyaxis.line") { pickedFromList(id) }
+                }
+                Divider()
+                Button("Delete…", role: .destructive) { deletingEntry = id }
+            }
+        }
+        .onChange(of: selectedEntry) {
+            // Picked on the graph: show the page that holds it.
+            if let id = selectedEntry, let page = MacTransactionList<EmptyView>.page(of: id, in: rows), page != listPage {
+                listPage = page
+            }
+        }
+    }
+    #endif
 
     private func pickedFromList(_ id: NSManagedObjectID) {
         guard selectedEntry != id else { return }
@@ -437,6 +529,9 @@ struct AccountDetailView: View {
                 // under Cash instead; metals have no transactions.
                 if account.kind != .metals, account.kind != .investment || account.holdingList.isEmpty {
                     SectionHeader(title: "Transactions", detail: "\(entries.count)")
+                    #if os(macOS)
+                    macTransactions(data)
+                    #else
                     GlassCard(padding: 4) {
                         LazyVStack(spacing: 0) {
                             ForEach(shown, id: \.objectID) { entry in
@@ -479,6 +574,7 @@ struct AccountDetailView: View {
                         .buttonStyle(.glass)
                         .controlSize(.large)
                     }
+                    #endif
                 }
             }
             .padding(.horizontal, 16)
@@ -503,6 +599,21 @@ struct AccountDetailView: View {
             }
         }
         .sheet(item: $otherPayment) { EntryEditorView(mode: $0) }
+        #if os(macOS)
+        .navigationDestination(item: $openedEntry) { EntryDetailView(entry: $0) }
+        .confirmationDialog("Delete this transaction?",
+                            isPresented: Binding(get: { deletingEntry != nil }, set: { if !$0 { deletingEntry = nil } }),
+                            titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                if let id = deletingEntry, let entry = ledgerEntry(id) {
+                    if selectedEntry == id { selectedEntry = nil }
+                    context.delete(entry)
+                    try? context.save()
+                }
+                deletingEntry = nil
+            }
+        }
+        #endif
         .sheet(isPresented: $merging) {
             MergeAccountSheet(source: account) { dismiss() }
         }

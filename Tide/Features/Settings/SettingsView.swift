@@ -49,6 +49,8 @@ struct SettingsView: View {
                     }
                 }
 
+                #if os(iOS)
+                // The Mac lists an account's transactions 50 to a page.
                 Section {
                     Picker("Transactions on account screens", selection: $accountTransactions) {
                         ForEach([5, 10, 15, 25, 50, 100], id: \.self) { Text("\($0)").tag($0) }
@@ -57,6 +59,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("How many transactions an account lists before “Show all transactions”.")
                 }
+                #endif
 
                 Section {
                     Picker("Budgeting style", selection: $model.budgetMode) {
