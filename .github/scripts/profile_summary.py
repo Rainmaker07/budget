@@ -66,3 +66,37 @@ elif mode == "selfmod":
     for s, v in selfc.items():
         m = re.search(r"\(in ([^)]+)\)", s); mod[m.group(1) if m else "?"] += v
     for k, v in mod.most_common(30): print(f"{v:7d} {k}")
+
+if mode == "phases":
+    keys = ["NSToolbarView layout", "updateConstraintsForSubtreeIfNeeded]", "NSAnimationContext runAnimationGroup",
+            "AdaptiveColumns.arrange(", "ViewGraphRootValueUpdater.render(", "NSHostingView.layout()",
+            "ScrollViewLayoutComputer.Engine.sizeThatFits", "DynamicContainerInfo.updateItems",
+            "GlassEffect", "Text.Resolved", "CoreText", "NSTitlebar", "toolbar", "Toolbar"]
+    print("== phases (inclusive samples)")
+    for k in keys:
+        v = sum(c for s, c in incl.items() if k in s and not any(k in t for t in []))
+        best = max(((c, s) for s, c in incl.items() if k in s), default=(0, ""))
+        print(f"{best[0]:7d}  {k}   [{best[1][:110]}]")
+    print("== view bodies (inclusive)")
+    show(incl, lambda s: "body.getter" in s and "(in Tide)" in s and not s.startswith("closure") and "protocol witness" not in s, 40)
+
+if mode.startswith("under:"):
+    key = mode[6:]
+    sub = collections.Counter()
+    i = 0
+    while i < len(nodes):
+        d, c, s = nodes[i]
+        if key in s:
+            j = i + 1
+            path = []
+            while j < len(nodes) and nodes[j][0] > d:
+                d2, c2, s2 = nodes[j]
+                while path and path[-1][0] >= d2: path.pop()
+                if s2 not in {p[1] for p in path}: sub[s2] += c2
+                path.append((d2, s2))
+                j += 1
+            i = j
+        else:
+            i += 1
+    print(f"== under {key}")
+    show(sub, lambda s: True, 45)

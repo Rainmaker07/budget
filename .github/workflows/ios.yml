@@ -303,13 +303,15 @@ jobs:
             echo "=== $NAME"
             grep "TABTIMING summary" "tab-timing-$NAME.log" || tail -20 "tab-timing-$NAME.log"
           }
+          sample $$ 1 >/dev/null 2>&1 || true # the first sample of a run can come back empty
           run_timing release
+          run_timing notoolbar -benchToolbar minimal
           run_timing rebuilt -keepTabs NO
           cp tab-timing-*.log profile/ || true
           for f in profile/sample-*.txt; do
             [ -f "$f" ] || continue
             echo "=== PROFILE $f"
-            for mode in selfmod self tide all; do
+            for mode in phases tide "under:NSAnimationContext runAnimationGroup" "under:NSToolbarView layout" "under:ViewGraphRootValueUpdater.render("; do
               python3 .github/scripts/profile_summary.py "$f" "$mode" || true
             done
           done

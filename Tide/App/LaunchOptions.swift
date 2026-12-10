@@ -22,6 +22,10 @@ enum LaunchOptions {
     /// `-keepTabs NO` rebuilds the tab on every switch (CI compares both).
     static var keepsTabs: Bool { defaults.object(forKey: "keepTabs") == nil || defaults.bool(forKey: "keepTabs") }
 
+    /// `-benchToolbar minimal` (CI timing): the tabs add no toolbar items and
+    /// the window shows no title, to measure what the toolbar costs.
+    static var minimalToolbar: Bool { defaults.string(forKey: "benchToolbar") == "minimal" }
+
     static var opensQuickAdd: Bool { defaults.bool(forKey: "quickadd") }
 
     /// `-activity places` opens Activity on the Places view.

@@ -64,6 +64,7 @@ struct MacRootView: View {
                         .help("New transaction (⌘N)")
                 }
             }
+            .modifier(BenchTitle())
             .tint(TidePalette.accent(for: model.snapshot.summary.health))
             .sheet(isPresented: $model.showsQuickAdd) {
                 EntryEditorView(mode: .new)
@@ -102,7 +103,7 @@ struct MacRootView: View {
                 if visited.contains(tab) || tab == model.selectedTab {
                     let active = tab == model.selectedTab
                     screen(tab)
-                        .environment(\.tideTabActive, active)
+                        .environment(\.tideTabActive, active && !LaunchOptions.minimalToolbar)
                         .opacity(active ? 1 : 0)
                         .allowsHitTesting(active)
                         .accessibilityHidden(!active)
@@ -131,6 +132,16 @@ struct MacRootView: View {
         case .plan: PlanView()
         case .wealth: WealthView()
         case .reports: ReportsView()
+        }
+    }
+}
+/// `-benchToolbar minimal` (CI timing only): no window title.
+private struct BenchTitle: ViewModifier {
+    func body(content: Content) -> some View {
+        if LaunchOptions.minimalToolbar {
+            content.toolbar(removing: .title)
+        } else {
+            content
         }
     }
 }
