@@ -16,6 +16,9 @@ permissions:
 jobs:
   build:
     name: Test, build & screenshot
+    # "[mac-profile]" in the commit message: only the Mac job runs (quick
+    # timing and profiling rounds; a release always runs both).
+    if: ${{ !contains(github.event.head_commit.message, '[mac-profile]') }}
     runs-on: macos-26
     timeout-minutes: 60
     env:
@@ -285,11 +288,16 @@ jobs:
         continue-on-error: true
         run: |
           APP=build-release/Build/Products/Release/Tide.app
+          mkdir -p profile
           run_timing() {
             NAME=$1; shift
             "$APP/Contents/MacOS/Tide" -demo YES -benchmark YES "$@" > "tab-timing-$NAME.log" 2>&1 &
             PID=$!
+            # CPU profile of the switches: the main thread's call tree, sampled every 1 ms
+            # after the first screen has settled (the benchmark waits 6 s).
+            ( sleep 7; sample "$PID" 30 1 -mayDie -file "profile/sample-$NAME.txt" >/dev/null 2>&1 ) &
             for i in $(seq 1 40); do grep -q "TABTIMING done" "tab-timing-$NAME.log" && break; sleep 3; done
+            sleep 2
             kill "$PID" || true
             sleep 2
             echo "=== $NAME"
@@ -298,6 +306,16 @@ jobs:
           run_timing release
           run_timing noglass -mac.liquidGlass NO
           run_timing kepttabs -keepTabs YES
+          cp tab-timing-*.log profile/ || true
+          ls -la profile
+
+      - name: Upload the tab-switch profiles
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-profile
+          path: profile
+          if-no-files-found: ignore
 
       - name: Screenshot the Mac app
         continue-on-error: true
