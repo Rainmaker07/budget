@@ -314,10 +314,7 @@ jobs:
           # The setups compared, each three times, interleaved: one run on a
           # shared CI Mac varies by a third, more than the differences measured.
           SETUPS="shipped|
-          hosted|-macTabs hosted
-          native|-macTabs native
-          staged|-staged YES
-          heavy-hover|-heavyHover YES"
+          kept-0.7.8|-macTabs kept"
           for i in 1 2 3; do
             if [ "$i" = 1 ]; then PROFILE=yes; else PROFILE=no; fi
             while IFS='|' read -r name args; do
@@ -326,6 +323,9 @@ jobs:
               run_timing "$name-$i" $args
             done <<< "$SETUPS"
           done
+          # One tab at a time (switching between it and Home), for its profile.
+          PROFILE=yes run_timing only-plan -benchTabs plan,home
+          PROFILE=yes run_timing only-activity -benchTabs activity,home
           echo "=== Averages over the three runs (ALL tabs, then per tab)"
           while IFS='|' read -r name args; do
             name=$(echo "$name" | xargs)
@@ -340,7 +340,7 @@ jobs:
           for f in profile/sample-*.txt; do
             [ -f "$f" ] || continue
             echo "=== PROFILE $f"
-            for mode in phases "under:ViewGraphRootValueUpdater.render("; do
+            for mode in phases tide "under:ViewGraphRootValueUpdater.render("; do
               python3 .github/scripts/profile_summary.py "$f" "$mode" || true
             done
           done

@@ -26,9 +26,8 @@ struct MacRootView: View {
                     MacTabScreen(tab: model.selectedTab)
                 } else {
                     switch MacTabStyle.current {
-                    case .kept: keptTabs
-                    case .hosted: MacHostedTabs(selected: model.selectedTab, model: model)
                     case .native: MacNativeTabs()
+                    case .kept: keptTabs
                     }
                 }
             }

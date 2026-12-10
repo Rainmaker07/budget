@@ -66,7 +66,10 @@ enum MacBenchmark {
         }
         startPinging()
         try? await Task.sleep(for: settle)
-        let tabs: [AppTab] = [.activity, .plan, .wealth, .reports, .home]
+        // `-benchTabs plan,home` (CI): only those tabs, to profile one of them.
+        let tabs: [AppTab] = UserDefaults.standard.string(forKey: "benchTabs")
+            .map { $0.split(separator: ",").compactMap { AppTab(rawValue: String($0)) } }
+            .flatMap { $0.isEmpty ? nil : $0 } ?? [.activity, .plan, .wealth, .reports, .home]
         var worstByTab: [AppTab: [Double]] = [:]
         var stalledByTab: [AppTab: [Double]] = [:]
         var cpuAtRound2 = 0.0
