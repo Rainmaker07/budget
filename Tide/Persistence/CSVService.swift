@@ -270,7 +270,7 @@ enum CSVService {
 
 extension Account {
     var defaultForMembersList: [Member] {
-        ((value(forKey: "defaultForMembers") as? Set<Member>) ?? []).sorted { $0.sortOrder < $1.sortOrder }
+        ((value(forKey: "defaultForMembers") as? Set<Member>) ?? []).inStableOrder(\.sortOrder)
     }
 }
 

@@ -27,6 +27,13 @@ took about 166 ms to show again and Plan about 106 ms (the others about 50).
 - Home's "Owed to you" card no longer reloads each time Home is shown, only
   when your data changes.
 
+### Fixed
+- **The Mac sidebar's accounts no longer change places** when you mark a
+  transaction verified (or anything else redraws the sidebar). Accounts with
+  the same position in the list came back in a random order each time; they
+  now always keep the same order. Categories, goals, cards, members and splits
+  got the same fix.
+
 ## 0.7.9 — Mac tabs in macOS's own tab container
 
 On the CI Mac (no graphics card, so slower than a real Mac), the longest

@@ -43,15 +43,15 @@ final class Household: TideObject {
     }
 
     var memberList: [Member] {
-        (members as? Set<Member> ?? []).sorted { $0.sortOrder < $1.sortOrder }
+        (members as? Set<Member> ?? []).inStableOrder(\.sortOrder)
     }
 
     var categoryList: [BudgetCategory] {
-        (categories as? Set<BudgetCategory> ?? []).sorted { $0.sortOrder < $1.sortOrder }
+        (categories as? Set<BudgetCategory> ?? []).inStableOrder(\.sortOrder)
     }
 
     var accountList: [Account] {
-        (accounts as? Set<Account> ?? []).filter { !$0.isArchived }.sorted { $0.sortOrder < $1.sortOrder }
+        (accounts as? Set<Account> ?? []).filter { !$0.isArchived }.inStableOrder(\.sortOrder)
     }
 
     /// Accounts and cards money is spent from or received into.
@@ -60,7 +60,7 @@ final class Household: TideObject {
     }
 
     var goalList: [SavingsGoal] {
-        (goals as? Set<SavingsGoal> ?? []).sorted { $0.sortOrder < $1.sortOrder }
+        (goals as? Set<SavingsGoal> ?? []).inStableOrder(\.sortOrder)
     }
 
     /// Top-level categories of one kind (the middle level of the tree).
@@ -127,7 +127,7 @@ final class BudgetCategory: TideObject {
 
     /// All subcategories including hidden ones, in order.
     var allChildren: [BudgetCategory] {
-        (children as? Set<BudgetCategory> ?? []).sorted { $0.sortOrder < $1.sortOrder }
+        (children as? Set<BudgetCategory> ?? []).inStableOrder(\.sortOrder)
     }
 
     /// Hidden itself, or inside a hidden category.
@@ -288,7 +288,7 @@ final class Account: TideObject {
     var balanceAccount: Account { kind == .debitCard ? (parentAccount ?? self) : self }
 
     var cardList: [Account] {
-        (cards as? Set<Account> ?? []).filter { !$0.isArchived }.sorted { $0.sortOrder < $1.sortOrder }
+        (cards as? Set<Account> ?? []).filter { !$0.isArchived }.inStableOrder(\.sortOrder)
     }
 
     var rate: Decimal { interestRate?.decimalValue ?? 0 }
@@ -440,7 +440,7 @@ final class LedgerEntry: TideObject {
 
     /// Category split lines, in order. Empty when the whole amount has one category.
     var splitList: [EntrySplit] {
-        (splits as? Set<EntrySplit> ?? []).sorted { $0.sortOrder < $1.sortOrder }
+        (splits as? Set<EntrySplit> ?? []).inStableOrder(\.sortOrder)
     }
 
     var isSplit: Bool { !(splits as? Set<EntrySplit> ?? []).isEmpty }
@@ -1003,5 +1003,20 @@ final class Pocket: TideObject {
                 .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
             importNames = unique.isEmpty ? nil : unique.joined(separator: ", ")
         }
+    }
+}
+
+extension Sequence where Element: NSManagedObject {
+    /// Sorted by a stored position, with ties always in the same order (by
+    /// when the object was created, through its ID). Sorting a Core Data set
+    /// by position alone put equal positions in a different order on each
+    /// redraw, so lists such as the Mac sidebar's accounts jumped around.
+    func inStableOrder<Key: Comparable>(_ key: KeyPath<Element, Key>) -> [Element] {
+        map { ($0, $0[keyPath: key], $0.objectID.uriRepresentation().absoluteString) }
+            .sorted { lhs, rhs in
+                if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
+                return lhs.2.localizedStandardCompare(rhs.2) == .orderedAscending
+            }
+            .map(\.0)
     }
 }
