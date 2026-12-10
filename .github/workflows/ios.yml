@@ -295,8 +295,10 @@ jobs:
             PID=$!
             # CPU profile of the switches: the main thread's call tree, sampled every 1 ms.
             # Rounds 2 to 4 only: by then every tab has been built once.
-            ( sleep 14; sample "$PID" 22 1 -mayDie -file "profile/sample-$NAME.txt" >/dev/null 2>&1 ) &
-            for i in $(seq 1 40); do grep -q "TABTIMING done" "tab-timing-$NAME.log" && break; sleep 3; done
+            if [ "${PROFILE:-yes}" = yes ]; then
+              ( sleep 14; sample "$PID" 22 1 -mayDie -file "profile/sample-$NAME.txt" >/dev/null 2>&1 ) &
+            fi
+            for j in $(seq 1 40); do grep -q "TABTIMING done" "tab-timing-$NAME.log" && break; sleep 3; done
             sleep 2
             kill "$PID" || true
             sleep 2
@@ -304,10 +306,22 @@ jobs:
             grep "TABTIMING summary" "tab-timing-$NAME.log" | sed "s/^/$NAME: /" || tail -20 "tab-timing-$NAME.log"
           }
           run_timing warmup # the first sample of a run tends to come back empty
-          run_timing release
-          run_timing separate-glass -benchCards separate
-          run_timing rebuilt -keepTabs NO
           rm -f profile/sample-warmup.txt
+          # Each setup three times, interleaved: one run on a shared CI Mac
+          # varies by a third, more than the differences being measured.
+          # Only the first round is profiled (sampling slows the app down).
+          for i in 1 2 3; do
+            if [ "$i" = 1 ]; then PROFILE=yes; else PROFILE=no; fi
+            run_timing "shipped-$i"
+            run_timing "separate-glass-$i" -benchCards separate
+            run_timing "rebuilt-$i" -keepTabs NO
+            run_timing "rebuilt-separate-$i" -keepTabs NO -benchCards separate
+          done
+          echo "=== Averages over the three runs (ALL tabs)"
+          for name in shipped separate-glass rebuilt rebuilt-separate; do
+            grep -h "summary ALL" tab-timing-$name-[123].log | sed -E 's/.*freeze ([0-9]+) ms, blocked ([0-9]+) ms, CPU ([0-9]+) ms.*/\1 \2 \3/' \
+              | awk -v n="$name" '{f+=$1; b+=$2; c+=$3; k++} END {if (k) printf "%-18s longest freeze %4d ms  blocked %6d ms  CPU per switch %4d ms  (%d runs)\n", n, f/k, b/k, c/k, k}'
+          done
           cp tab-timing-*.log profile/ || true
           for f in profile/sample-*.txt; do
             [ -f "$f" ] || continue

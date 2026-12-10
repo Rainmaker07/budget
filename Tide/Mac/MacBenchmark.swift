@@ -21,7 +21,9 @@ enum MacBenchmark {
         let tabs: [AppTab] = [.activity, .plan, .wealth, .reports, .home]
         var worstByTab: [AppTab: [Double]] = [:]
         var stalledByTab: [AppTab: [Double]] = [:]
+        var cpuAtRound2 = 0.0
         for round in 1...4 {
+            if round == 2 { cpuAtRound2 = cpuMilliseconds() }
             for tab in tabs {
                 let mark = Date.now
                 model.selectedTab = tab
@@ -45,8 +47,18 @@ enum MacBenchmark {
             allStalled += stalled / Double(tabs.count)
             log("TABTIMING summary \(tab.rawValue): average longest freeze \(Int(worst)) ms, blocked \(Int(stalled)) ms")
         }
-        log("TABTIMING summary ALL: average longest freeze \(Int(allWorst)) ms, blocked \(Int(allStalled)) ms")
+        let cpuPerSwitch = (cpuMilliseconds() - cpuAtRound2) / Double(3 * tabs.count)
+        log("TABTIMING summary ALL: average longest freeze \(Int(allWorst)) ms, blocked \(Int(allStalled)) ms, CPU \(Int(cpuPerSwitch)) ms per switch")
         log("TABTIMING done")
+    }
+
+    /// CPU time the app has used so far (all threads): steadier than wall
+    /// time on a shared CI machine.
+    private static func cpuMilliseconds() -> Double {
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        func ms(_ time: timeval) -> Double { Double(time.tv_sec) * 1000 + Double(time.tv_usec) / 1000 }
+        return ms(usage.ru_utime) + ms(usage.ru_stime)
     }
 
     private static func startPinging() {
