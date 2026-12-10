@@ -7,9 +7,18 @@ lines = open(path, errors="replace").read().split("\n")
 # main thread section
 start = None
 for i, l in enumerate(lines):
-    if "com.apple.main-thread" in l and re.match(r"^\s+\d+ Thread_", l):
+    if re.match(r"^\s+\d+ Thread_", l) and ("main-thread" in l or "Main Thread" in l):
         start = i; break
-if start is None: sys.exit("no main thread")
+if start is None:
+    for i, l in enumerate(lines):
+        if re.match(r"^\s+\d+ Thread_", l):
+            start = i; break  # the first thread listed is the main thread
+if start is None:
+    print("no main thread; the file starts:")
+    for l in lines[:60]: print("  " + l[:200])
+    for l in [l for l in lines if "Thread" in l][:20]: print("  T " + l[:200])
+    sys.exit(0)
+print("thread:", lines[start].strip()[:160])
 base = len(lines[start]) - len(lines[start].lstrip())
 rx = re.compile(r"^([\s+!:|]*)(\d+) (.*)$")
 nodes = []  # (depth, count, sym)
