@@ -18,6 +18,9 @@ enum LaunchOptions {
     /// `-benchmark YES` times switching between the Mac tabs (CI).
     static var benchmark: Bool { defaults.bool(forKey: "benchmark") }
 
+    /// `-keepTabs YES` keeps opened Mac tabs built (CI timing experiment).
+    static var keepsTabs: Bool { defaults.bool(forKey: "keepTabs") }
+
     static var opensQuickAdd: Bool { defaults.bool(forKey: "quickadd") }
 
     /// `-activity places` opens Activity on the Places view.

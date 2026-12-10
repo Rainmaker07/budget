@@ -10,6 +10,9 @@ struct MacRootView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(MacSidebarSetting.key) private var hiddenSidebars = ""
 
+    /// Tabs opened so far (only with `-keepTabs YES`, a CI timing experiment).
+    @State private var visited: Set<AppTab> = []
+
     private var showsSidebar: Bool { MacSidebarSetting.isVisible(model.selectedTab, in: hiddenSidebars) }
 
     var body: some View {
@@ -18,9 +21,16 @@ struct MacRootView: View {
             if showsSidebar {
                 MacSidebar()
             }
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Group {
+                if LaunchOptions.keepsTabs {
+                    keptTabs
+                } else {
+                    content
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+            .onChange(of: model.selectedTab, initial: true) { visited.insert(model.selectedTab) }
             .dropDestination(for: URL.self) { urls, _ in
                 guard let url = urls.first(where: { ["csv", "tide", "json"].contains($0.pathExtension.lowercased()) }) else { return false }
                 model.droppedFile = url
@@ -81,6 +91,35 @@ struct MacRootView: View {
             .alert(model.notice ?? "", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
                 Button("OK", role: .cancel) {}
             }
+    }
+
+    /// Experiment: every tab opened so far stays built, hidden, so switching
+    /// back only shows it. (Its toolbar items would stay too, so this is for
+    /// timing on CI only.)
+    private var keptTabs: some View {
+        ZStack {
+            ForEach(AppTab.allCases, id: \.self) { tab in
+                if visited.contains(tab) || tab == model.selectedTab {
+                    let active = tab == model.selectedTab
+                    screen(tab)
+                        .opacity(active ? 1 : 0)
+                        .allowsHitTesting(active)
+                        .accessibilityHidden(!active)
+                        .zIndex(active ? 1 : 0)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func screen(_ tab: AppTab) -> some View {
+        switch tab {
+        case .home: HomeView()
+        case .activity: MacActivityView()
+        case .plan: PlanView()
+        case .wealth: WealthView()
+        case .reports: ReportsView()
+        }
     }
 
     @ViewBuilder

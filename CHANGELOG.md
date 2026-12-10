@@ -3,6 +3,20 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.7 — Budget bars, lighter Plan
+
+### Changed
+- **Where the budget goes** (Plan on the Mac) is one bar per expense
+  category, biggest budget first: the bar's length is the budget, the filled
+  part what's been spent, coral when over. Click a row to edit that budget.
+- Plan on the Mac places all its cards with one column layout instead of a
+  column layout inside another, which measured every card many times.
+
+### Added
+- CI times switching Mac tabs in three setups: as shipped, with Liquid Glass
+  off, and with tabs kept built after their first visit (an experiment, not
+  in the app).
+
 ## 0.7.6 — Scrolling accounts again, Liquid Glass back
 
 ### Fixed

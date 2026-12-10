@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.7.7 — Budget bars, lighter Plan
+Bar per category in Where the budget goes, one-level Plan layout, Mac tab timing in three setups.
+
 ### ✅ v0.7.6 — Scrolling accounts again
 No pointer-driven graph picks, account page figures cached, thinned graphs, Liquid Glass default, Mac tab timing on CI.
 
