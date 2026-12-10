@@ -26,8 +26,9 @@ table to the window.
   of the first card, Plan's options menu next to the month. (The iPhone keeps
   them in its toolbar.)
 - **Glass cards are drawn together.** Each page's cards share one Liquid
-  Glass container instead of drawing their glass one by one: about a tenth
-  less CPU per switch, same look.
+  Glass container instead of drawing their glass one by one: a little less
+  work per switch in most CI runs (a small effect next to the two above),
+  same look.
 - The Mac's column layout measures each card once (it measured every card
   twice, and again whenever SwiftUI asked for a second width), and cards read
   the Liquid Glass and Compact cards settings once per page instead of each.
