@@ -3,6 +3,30 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.10 — Activity in pages, quicker Activity and Plan on the Mac
+
+Measured on a real Mac with Help ▸ Measure Tab Switching in 0.7.9: Activity
+took about 166 ms to show again and Plan about 106 ms (the others about 50).
+
+### Changed
+- **Activity on the Mac shows 50 transactions a page.** A bar under the list
+  shows "1–50 of 149" with page buttons (long runs of pages are shortened
+  with "…"). Search, filters and sorting count every transaction, and
+  changing them goes back to the first page; editing or deleting a
+  transaction keeps the page. The totals at the top still count every
+  transaction that matches. The iPhone is unchanged.
+- **Activity's list is drawn by SwiftUI instead of the Mac table
+  component.** The table kept an AppKit view for every cell and put them all
+  back into the window each time the tab was shown. The list looks the same:
+  same columns, striped rows, click a column title to sort (again to reverse),
+  double-click to edit, right-click menu, ↑/↓ to move the selection (onto
+  the next page at the end of one), Delete and Space as before, and the ✓
+  column. Columns can no longer be resized or reordered by dragging.
+- **Plan's goals wrap into rows on the Mac** instead of scrolling sideways,
+  so the page has one scroll view less to put back when it's shown.
+- Home's "Owed to you" card no longer reloads each time Home is shown, only
+  when your data changes.
+
 ## 0.7.9 — Mac tabs in macOS's own tab container
 
 On the CI Mac (no graphics card, so slower than a real Mac), the longest

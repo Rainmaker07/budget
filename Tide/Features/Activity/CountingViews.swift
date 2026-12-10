@@ -166,6 +166,8 @@ struct OwedCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
     @State private var data: (owed: Decimal, count: Int, suggestions: [ReimbursementStore.Suggestion]) = (0, 0, [])
+    /// The data version last loaded: showing the tab again doesn't reload.
+    @State private var loadedVersion: Int?
 
     var body: some View {
         // A VStack (not a Group) so the loader runs even while it's empty.
@@ -219,10 +221,14 @@ struct OwedCard: View {
                 }
             }
         }
-        .task(id: model.dataVersion) { reload() }
+        .task(id: model.dataVersion) {
+            guard loadedVersion != model.dataVersion else { return }
+            reload()
+        }
     }
 
     private func reload() {
+        loadedVersion = model.dataVersion
         let open = ReimbursementStore.open(model.household, context: context)
         data = (open.reduce(Decimal(0)) { $0 + $1.base }, open.count,
                 ReimbursementStore.suggestions(model.household, context: context))

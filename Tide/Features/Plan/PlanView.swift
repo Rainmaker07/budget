@@ -225,38 +225,58 @@ struct PlanView: View {
     private var goalsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "Goals")
+            #if os(macOS)
+            // Wrapping rows instead of a sideways scroller on the Mac: a
+            // scroll view is an AppKit view that has to go back into the
+            // window every time the tab is shown.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], alignment: .leading, spacing: 12) {
+                goalLinks(fillsWidth: true)
+                newGoalButton
+                    .frame(maxWidth: .infinity, minHeight: 80)
+            }
+            #else
             ScrollView(.horizontal) {
                 GlassEffectContainer(spacing: 12) {
                     HStack(spacing: 12) {
-                        ForEach(model.household.goalList, id: \.objectID) { goal in
-                            NavigationLink {
-                                GoalDetailView(goal: goal)
-                            } label: {
-                                GoalCard(goal: goal, currency: model.currency)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        Button {
-                            goalTarget = .new
-                        } label: {
-                            VStack(spacing: 8) {
-                                Image(systemName: "plus")
-                                    .font(.title2.weight(.semibold))
-                                Text("New goal")
-                                    .font(.subheadline.weight(.semibold))
-                            }
+                        goalLinks(fillsWidth: false)
+                        newGoalButton
                             .frame(width: 120, height: 96)
-                            .contentShape(.rect(cornerRadius: 24))
-                            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
-                        }
-                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, 16)
             }
             .scrollIndicators(.hidden)
             .padding(.horizontal, -16)
+            #endif
         }
+    }
+
+    private func goalLinks(fillsWidth: Bool) -> some View {
+        ForEach(model.household.goalList, id: \.objectID) { goal in
+            NavigationLink {
+                GoalDetailView(goal: goal)
+            } label: {
+                GoalCard(goal: goal, currency: model.currency, fillsWidth: fillsWidth)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var newGoalButton: some View {
+        Button {
+            goalTarget = .new
+        } label: {
+            VStack(spacing: 8) {
+                Image(systemName: "plus")
+                    .font(.title2.weight(.semibold))
+                Text("New goal")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(.rect(cornerRadius: 24))
+            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Recurring
@@ -577,6 +597,8 @@ private struct BudgetRow: View {
 struct GoalCard: View {
     @ObservedObject var goal: SavingsGoal
     var currency: CurrencyCode
+    /// Fills its grid cell (Mac) instead of a fixed width (iPhone scroller).
+    var fillsWidth = false
 
     var body: some View {
         let progress = GoalStore.progress(for: goal)
@@ -598,7 +620,8 @@ struct GoalCard: View {
             Spacer(minLength: 0)
         }
         .padding(14)
-        .frame(width: 250, alignment: .leading)
+        .frame(width: fillsWidth ? nil : 250, alignment: .leading)
+        .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
         .contentShape(.rect(cornerRadius: 24))
         .glassEffect(.regular.tint(goal.color.opacity(0.08)).interactive(), in: .rect(cornerRadius: 24))
     }
