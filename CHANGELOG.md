@@ -3,6 +3,37 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.8 — Quicker Mac tab switching
+
+Measured with a CPU profiler on CI this time (the main thread's call tree
+during the tab switches), so each change below targets a cost the profile
+showed. Longest freeze per switch on the CI Mac, averaged over the tabs:
+437 ms before, 234 ms now; Plan 853 → 294 ms.
+
+### Changed
+- **Tabs stay built on the Mac.** A tab opened once is kept (hidden) while
+  you're elsewhere, so switching back only shows it instead of building and
+  measuring every card again. A hidden tab adds no toolbar items or search
+  field to the window, and its keyboard shortcuts (⌘P, ⌘Y, ⌥⌘I, Delete,
+  Space in Activity) are off.
+- **The window's toolbar is the same on every tab.** Each tab adding and
+  removing its own toolbar buttons made AppKit lay the whole toolbar out again
+  on every switch. Those buttons now sit at the top of their page on the Mac:
+  Home's month picker and Settings, Plan's options menu next to the month,
+  Wealth's Add account. (The iPhone keeps them in its toolbar.)
+- **Glass cards are drawn together.** Each page's cards share one Liquid
+  Glass container instead of drawing their glass one by one: about a quarter
+  less work per switch, same look.
+- The Mac's column layout measures each card once (it measured every card
+  twice, and again whenever SwiftUI asked for a second width), and cards read
+  the Liquid Glass and Compact cards settings once per page instead of each.
+
+### Added
+- CI profiles the Mac tab switches with `sample` and prints where the main
+  thread spends its time, comparing the app as shipped with tabs rebuilt on
+  every switch and with cards outside a shared glass container. A commit
+  marked `[mac-profile]` runs only the Mac job, for quick measuring rounds.
+
 ## 0.7.7 — Budget bars, lighter Plan
 
 ### Changed

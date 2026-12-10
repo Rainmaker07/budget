@@ -284,7 +284,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             | tee mac-release.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
 
-      - name: Time and profile Mac tab switches (Release build; tabs kept, as shipped, and rebuilt)
+      - name: Time and profile Mac tab switches (Release build; as shipped, cards without a shared glass container, tabs rebuilt)
         continue-on-error: true
         run: |
           APP=build-release/Build/Products/Release/Tide.app
@@ -305,10 +305,7 @@ jobs:
           }
           run_timing warmup # the first sample of a run tends to come back empty
           run_timing release
-          run_timing offset -benchHide offset
-          run_timing faint -benchHide faint
-          run_timing container -benchCards container
-          run_timing solidcards -benchCards solid
+          run_timing separate-glass -benchCards separate
           run_timing rebuilt -keepTabs NO
           rm -f profile/sample-warmup.txt
           cp tab-timing-*.log profile/ || true

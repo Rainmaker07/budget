@@ -25,7 +25,7 @@ struct MacRootView: View {
                 if LaunchOptions.keepsTabs {
                     keptTabs
                 } else {
-                    content
+                    screen(model.selectedTab)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -64,7 +64,6 @@ struct MacRootView: View {
                         .help("New transaction (⌘N)")
                 }
             }
-            .modifier(BenchTitle())
             .tint(TidePalette.accent(for: model.snapshot.summary.health))
             .sheet(isPresented: $model.showsQuickAdd) {
                 EntryEditorView(mode: .new)
@@ -103,8 +102,8 @@ struct MacRootView: View {
                 if visited.contains(tab) || tab == model.selectedTab {
                     let active = tab == model.selectedTab
                     screen(tab)
-                        .environment(\.tideTabActive, active && !LaunchOptions.minimalToolbar)
-                        .modifier(HiddenTab(hidden: !active))
+                        .environment(\.tideTabActive, active)
+                        .opacity(active ? 1 : 0)
                         .allowsHitTesting(active)
                         .accessibilityHidden(!active)
                 }
@@ -120,44 +119,6 @@ struct MacRootView: View {
         case .plan: PlanView()
         case .wealth: WealthView()
         case .reports: ReportsView()
-        }
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        switch model.selectedTab {
-        case .home: HomeView()
-        case .activity: MacActivityView()
-        case .plan: PlanView()
-        case .wealth: WealthView()
-        case .reports: ReportsView()
-        }
-    }
-}
-/// `-benchToolbar minimal` (CI timing only): no window title.
-private struct BenchTitle: ViewModifier {
-    func body(content: Content) -> some View {
-        if LaunchOptions.minimalToolbar {
-            content.toolbar(removing: .title)
-        } else {
-            content
-        }
-    }
-}
-/// Hides a kept tab. Fully transparent views are dropped from the window
-/// (their scroll views and tables detached, then attached again on return),
-/// so CI compares other ways of hiding.
-private struct HiddenTab: ViewModifier {
-    let hidden: Bool
-
-    func body(content: Content) -> some View {
-        switch LaunchOptions.hideStyle {
-        case "offset":
-            content.offset(x: hidden ? 100_000 : 0)
-        case "faint":
-            content.opacity(hidden ? 0.001 : 1)
-        default:
-            content.opacity(hidden ? 0 : 1)
         }
     }
 }

@@ -315,12 +315,15 @@ struct TideSections<Content: View>: View {
 
     var body: some View {
         #if os(macOS)
-        if LaunchOptions.glassContainer {
-            GlassEffectContainer {
+        if LaunchOptions.separateGlass {
+            AdaptiveColumns(spacing: spacing, minColumnWidth: 340) { content }
+        } else {
+            // One glass container per page: the cards' Liquid Glass is drawn
+            // together instead of card by card (about a quarter less work on
+            // each tab switch, measured on CI). Spacing 0: cards never blend.
+            GlassEffectContainer(spacing: 0) {
                 AdaptiveColumns(spacing: spacing, minColumnWidth: 340) { content }
             }
-        } else {
-            AdaptiveColumns(spacing: spacing, minColumnWidth: 340) { content }
         }
         #else
         VStack(alignment: .leading, spacing: spacing) { content }

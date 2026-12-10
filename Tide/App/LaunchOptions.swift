@@ -22,19 +22,9 @@ enum LaunchOptions {
     /// `-keepTabs NO` rebuilds the tab on every switch (CI compares both).
     static var keepsTabs: Bool { defaults.object(forKey: "keepTabs") == nil || defaults.bool(forKey: "keepTabs") }
 
-    /// `-benchToolbar minimal` (CI timing): the tabs add no toolbar items and
-    /// the window shows no title, to measure what the toolbar costs.
-    static var minimalToolbar: Bool { defaults.string(forKey: "benchToolbar") == "minimal" }
-
-    /// `-benchHide offset|faint` (CI timing): how a kept Mac tab is hidden.
-    static var hideStyle: String { defaults.string(forKey: "benchHide") ?? "" }
-
-    /// `-benchCards container` (CI timing): each page's cards share one
-    /// glass container.
-    static var glassContainer: Bool { defaults.string(forKey: "benchCards") == "container" }
-
-    /// `-benchCards solid` (CI timing): cards without blur, to measure what
-    /// the glass costs to draw.
+    /// `-benchCards separate|solid` (CI timing): cards without the page's
+    /// shared glass container, or without blur, for comparison.
+    static var separateGlass: Bool { defaults.string(forKey: "benchCards") == "separate" }
     static var solidCards: Bool { defaults.string(forKey: "benchCards") == "solid" }
 
     static var opensQuickAdd: Bool { defaults.bool(forKey: "quickadd") }

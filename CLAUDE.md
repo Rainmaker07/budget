@@ -42,6 +42,11 @@ the end: wait for the run and read its result.
   `.../actions/jobs/<jobid>/logs` to a file and grep it for
   `error:|✘|TEST SUCCEEDED|TEST FAILED`. Fix, push, wait again.
 - Use `gh api` (REST) only; `gh pr` / `gh run` porcelain is refused here.
+- Mac speed work: the Mac job times tab switches (`TABTIMING`) and prints a
+  `sample` profile summary of the main thread (`.github/scripts/profile_summary.py`).
+  A commit message containing `[mac-profile]` skips the iPhone job for quick
+  measuring rounds; a release commit must not carry it. Artifacts can't be
+  downloaded from this container, so read results from the job log.
 - Only when the run is green: add the `.github/release-tags.txt` line.
 - Common traps: test helper structs touching Core Data helpers need
   `@MainActor`; test files using SwiftUI types need `import SwiftUI`; tests
