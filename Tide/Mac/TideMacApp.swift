@@ -142,7 +142,7 @@ private struct MacWindowContent: View {
             .focusedSceneValue(\.tideModel, model)
             .onChange(of: activeState) { if activeState == .key { MacWindows.active = model } }
             .onAppear { MacWindows.active = model }
-            .task { if LaunchOptions.benchmark, model.isPrimary { await MacBenchmark.run(model) } }
+            .task { if LaunchOptions.benchmark, model.isPrimary { await MacBenchmark.runOnCI(model) } }
             .onDisappear { MacWindows.release(model) }
             .frame(minWidth: 1000, minHeight: 640)
     }
@@ -168,6 +168,14 @@ struct MacCommands: Commands {
         }
         CommandGroup(after: .appInfo) {
             Button("Check for Updates…") { NSWorkspace.shared.open(UpdateCheck.releasesURL) }
+        }
+        CommandGroup(after: .help) {
+            // Switches through the tabs for about 25 seconds, then shows how
+            // long each switch froze the window on this Mac.
+            Button("Measure Tab Switching") {
+                if let model { Task { await MacBenchmark.runInteractively(model) } }
+            }
+            .disabled(model == nil)
         }
         CommandGroup(after: .sidebar) {
             Button("Accounts Sidebar") { if let model { MacSidebarSetting.toggle(model.selectedTab) } }

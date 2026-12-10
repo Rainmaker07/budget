@@ -294,15 +294,32 @@ private struct TideHoverModifier: ViewModifier {
     @State private var hovering = false
 
     func body(content: Content) -> some View {
-        content
-            .overlay {
-                RoundedRectangle(cornerRadius: cornerRadius)
-                    .strokeBorder(TidePalette.accent(for: .calm).opacity(hovering ? 0.55 : 0), lineWidth: 1.5)
-                    .allowsHitTesting(false)
-            }
-            .scaleEffect(hovering ? 1.006 : 1)
-            .animation(.easeOut(duration: 0.12), value: hovering)
-            .onHover { hovering = $0 }
+        if LaunchOptions.heavyHover {
+            content
+                .overlay {
+                    RoundedRectangle(cornerRadius: cornerRadius)
+                        .strokeBorder(TidePalette.accent(for: .calm).opacity(hovering ? 0.55 : 0), lineWidth: 1.5)
+                        .allowsHitTesting(false)
+                }
+                .scaleEffect(hovering ? 1.006 : 1)
+                .animation(.easeOut(duration: 0.12), value: hovering)
+                .onHover { hovering = $0 }
+        } else {
+            // The outline exists only while the pointer is over the card: an
+            // invisible outline on every card was still laid out and drawn.
+            content
+                .overlay {
+                    if hovering {
+                        RoundedRectangle(cornerRadius: cornerRadius)
+                            .strokeBorder(TidePalette.accent(for: .calm).opacity(0.55), lineWidth: 1.5)
+                            .allowsHitTesting(false)
+                            .transition(.opacity)
+                    }
+                }
+                .scaleEffect(hovering ? 1.006 : 1)
+                .animation(.easeOut(duration: 0.12), value: hovering)
+                .onHover { hovering = $0 }
+        }
     }
 }
 #endif
@@ -312,23 +329,56 @@ private struct TideHoverModifier: ViewModifier {
 struct TideSections<Content: View>: View {
     var spacing: CGFloat = 24
     @ViewBuilder var content: Content
+    #if os(macOS)
+    @Environment(\.tideTabActive) private var tabActive
+    /// Staged drawing (`-staged YES`): right after the tab is shown only the
+    /// first sections are drawn; the rest follow a frame later.
+    @State private var showsAll = true
+    #endif
 
     var body: some View {
         #if os(macOS)
-        if LaunchOptions.separateGlass {
-            AdaptiveColumns(spacing: spacing, minColumnWidth: 340) { content }
-        } else {
-            // One glass container per page: the cards' Liquid Glass is drawn
-            // together instead of card by card (about a quarter less work on
-            // each tab switch, measured on CI). Spacing 0: cards never blend.
-            GlassEffectContainer(spacing: 0) {
-                AdaptiveColumns(spacing: spacing, minColumnWidth: 340) { content }
+        if LaunchOptions.stagedReveal {
+            Group(subviews: content) { sections in
+                glass {
+                    AdaptiveColumns(spacing: spacing, minColumnWidth: 340) {
+                        ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
+                            section.opacity(showsAll || index < Self.firstDrawn ? 1 : 0)
+                        }
+                    }
+                }
             }
+            .onChange(of: tabActive) {
+                guard tabActive else { return }
+                showsAll = false
+                Task {
+                    try? await Task.sleep(for: .milliseconds(24))
+                    showsAll = true
+                }
+            }
+        } else {
+            glass { AdaptiveColumns(spacing: spacing, minColumnWidth: 340) { content } }
         }
         #else
         VStack(alignment: .leading, spacing: spacing) { content }
         #endif
     }
+
+    #if os(macOS)
+    /// Sections drawn at once when a tab is shown (the top of the page).
+    private static var firstDrawn: Int { 6 }
+
+    /// One glass container per page: the cards' Liquid Glass is drawn
+    /// together instead of card by card. Spacing 0: cards never blend.
+    @ViewBuilder
+    private func glass<Inner: View>(@ViewBuilder _ inner: () -> Inner) -> some View {
+        if LaunchOptions.separateGlass {
+            inner()
+        } else {
+            GlassEffectContainer(spacing: 0) { inner() }
+        }
+    }
+    #endif
 }
 
 /// The iPhone's Edit button for reordering lists; Mac lists reorder by

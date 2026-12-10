@@ -27,6 +27,13 @@ enum LaunchOptions {
     static var separateGlass: Bool { defaults.string(forKey: "benchCards") == "separate" }
     static var solidCards: Bool { defaults.string(forKey: "benchCards") == "solid" }
 
+    /// `-staged YES` (CI timing): a shown tab draws its top sections first.
+    static var stagedReveal: Bool { defaults.bool(forKey: "staged") }
+
+    /// `-heavyHover YES` (CI timing): the 0.7.8 hover effect on every card,
+    /// for comparison with the lighter one.
+    static var heavyHover: Bool { defaults.bool(forKey: "heavyHover") }
+
     static var opensQuickAdd: Bool { defaults.bool(forKey: "quickadd") }
 
     /// `-activity places` opens Activity on the Places view.

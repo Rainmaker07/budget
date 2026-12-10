@@ -171,7 +171,8 @@ jobs:
           BRANCH_DIR="${GITHUB_REF_NAME//\//-}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin ci-screenshots:ci-screenshots 2>/dev/null || true
+          # Only the latest commit: the branch's history of screenshots is large.
+          git fetch --depth 1 origin ci-screenshots:ci-screenshots 2>/dev/null || true
           if git show-ref --quiet refs/heads/ci-screenshots; then
             git worktree add shots ci-screenshots
           else
@@ -184,11 +185,17 @@ jobs:
           cd shots
           git add -A
           git commit -m "Screenshots for $GITHUB_REF_NAME @ ${GITHUB_SHA::7}" || exit 0
-          # GitHub occasionally times out; retry, and never fail a green build over screenshots.
+          # GitHub occasionally times out, or another run pushed first: start
+          # again from the latest commit; never fail a green build over screenshots.
           for attempt in 1 2 3 4; do
             if git push origin ci-screenshots; then exit 0; fi
             sleep $((attempt * 15))
-            git pull --rebase origin ci-screenshots || true
+            git fetch --depth 1 origin ci-screenshots || continue
+            git reset -q --hard FETCH_HEAD
+            rm -rf "$BRANCH_DIR"; mkdir -p "$BRANCH_DIR"
+            cp ../screenshots/*.png "$BRANCH_DIR/"
+            git add -A
+            git commit -q -m "Screenshots for $GITHUB_REF_NAME @ ${GITHUB_SHA::7}" || exit 0
           done
           echo "::warning::Could not publish screenshots to ci-screenshots (they're still attached to this run)."
 
@@ -261,16 +268,6 @@ jobs:
             | tee mac-build.log | grep -E "error:|warning: .*Tide/|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" mac-build.log
 
-      - name: Time Mac tab switches (Debug build)
-        continue-on-error: true
-        run: |
-          APP=build/Build/Products/Debug/Tide.app
-          "$APP/Contents/MacOS/Tide" -demo YES -benchmark YES > tab-timing-debug.log 2>&1 &
-          PID=$!
-          for i in $(seq 1 40); do grep -q "TABTIMING done" tab-timing-debug.log && break; sleep 3; done
-          kill "$PID" || true
-          grep "TABTIMING" tab-timing-debug.log || tail -20 tab-timing-debug.log
-
       - name: Build the Mac app (Release)
         continue-on-error: true
         run: |
@@ -284,8 +281,11 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             | tee mac-release.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
 
-      - name: Time and profile Mac tab switches (Release build; as shipped, cards without a shared glass container, tabs rebuilt)
+      - name: Time and profile Mac tab switches (Release build)
         continue-on-error: true
+        env:
+          # "[mac-profile]" rounds compare setups; a release times the app once.
+          COMPARE: ${{ contains(github.event.head_commit.message, '[mac-profile]') }}
         run: |
           APP=build-release/Build/Products/Release/Tide.app
           mkdir -p profile
@@ -307,21 +307,35 @@ jobs:
           }
           run_timing warmup # the first sample of a run tends to come back empty
           rm -f profile/sample-warmup.txt
-          # Each setup three times, interleaved: one run on a shared CI Mac
-          # varies by a third, more than the differences being measured.
-          # Only the first round is profiled (sampling slows the app down).
+          if [ "$COMPARE" != true ]; then
+            PROFILE=no run_timing shipped
+            exit 0
+          fi
+          # The setups compared, each three times, interleaved: one run on a
+          # shared CI Mac varies by a third, more than the differences measured.
+          SETUPS="shipped|
+          hosted|-macTabs hosted
+          native|-macTabs native
+          staged|-staged YES
+          heavy-hover|-heavyHover YES"
           for i in 1 2 3; do
             if [ "$i" = 1 ]; then PROFILE=yes; else PROFILE=no; fi
-            run_timing "shipped-$i"
-            run_timing "separate-glass-$i" -benchCards separate
-            run_timing "rebuilt-$i" -keepTabs NO
-            run_timing "rebuilt-separate-$i" -keepTabs NO -benchCards separate
+            while IFS='|' read -r name args; do
+              name=$(echo "$name" | xargs)
+              # shellcheck disable=SC2086
+              run_timing "$name-$i" $args
+            done <<< "$SETUPS"
           done
-          echo "=== Averages over the three runs (ALL tabs)"
-          for name in shipped separate-glass rebuilt rebuilt-separate; do
+          echo "=== Averages over the three runs (ALL tabs, then per tab)"
+          while IFS='|' read -r name args; do
+            name=$(echo "$name" | xargs)
             grep -h "summary ALL" tab-timing-$name-[123].log | sed -E 's/.*freeze ([0-9]+) ms, blocked ([0-9]+) ms, CPU ([0-9]+) ms.*/\1 \2 \3/' \
-              | awk -v n="$name" '{f+=$1; b+=$2; c+=$3; k++} END {if (k) printf "%-18s longest freeze %4d ms  blocked %6d ms  CPU per switch %4d ms  (%d runs)\n", n, f/k, b/k, c/k, k}'
-          done
+              | awk -v n="$name" '{f+=$1; b+=$2; c+=$3; k++} END {if (k) printf "%-14s ALL      longest freeze %4d ms  blocked %6d ms  CPU per switch %4d ms  (%d runs)\n", n, f/k, b/k, c/k, k}'
+            for tab in activity plan wealth reports home; do
+              grep -h "summary $tab:" tab-timing-$name-[123].log | sed -E 's/.*freeze ([0-9]+) ms.*/\1/' \
+                | awk -v n="$name" -v t="$tab" '{f+=$1; k++} END {if (k) printf "%-14s %-8s longest freeze %4d ms\n", n, t, f/k}'
+            done
+          done <<< "$SETUPS"
           cp tab-timing-*.log profile/ || true
           for f in profile/sample-*.txt; do
             [ -f "$f" ] || continue
@@ -369,7 +383,7 @@ jobs:
           BRANCH_DIR="${GITHUB_REF_NAME//\//-}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin ci-screenshots:ci-screenshots
+          git fetch --depth 1 origin ci-screenshots:ci-screenshots
           git worktree add shots ci-screenshots
           mkdir -p "shots/$BRANCH_DIR"
           rm -f "shots/$BRANCH_DIR"/mac-*.png
@@ -380,7 +394,12 @@ jobs:
           for attempt in 1 2 3 4; do
             if git push origin ci-screenshots; then exit 0; fi
             sleep $((attempt * 15))
-            git pull --rebase origin ci-screenshots || true
+            git fetch --depth 1 origin ci-screenshots || continue
+            git reset -q --hard FETCH_HEAD
+            mkdir -p "$BRANCH_DIR"; rm -f "$BRANCH_DIR"/mac-*.png
+            cp ../mac-screenshots/*.png "$BRANCH_DIR/"
+            git add -A
+            git commit -q -m "Mac screenshots for $GITHUB_REF_NAME @ ${GITHUB_SHA::7}" || exit 0
           done
 
       - name: Upload Mac build log on failure

@@ -22,10 +22,14 @@ struct MacRootView: View {
                 MacSidebar()
             }
             Group {
-                if LaunchOptions.keepsTabs {
-                    keptTabs
+                if !LaunchOptions.keepsTabs {
+                    MacTabScreen(tab: model.selectedTab)
                 } else {
-                    screen(model.selectedTab)
+                    switch MacTabStyle.current {
+                    case .kept: keptTabs
+                    case .hosted: MacHostedTabs(selected: model.selectedTab, model: model)
+                    case .native: MacNativeTabs()
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -44,6 +48,7 @@ struct MacRootView: View {
                     Button("Accounts Sidebar", systemImage: "sidebar.left") { MacSidebarSetting.toggle(model.selectedTab) }
                         .help("Show or hide the accounts sidebar on this screen (⌃⌘S)")
                 }
+                if MacTabStyle.current != .native || !LaunchOptions.keepsTabs {
                 ToolbarItem(placement: .principal) {
                     Picker("Section", selection: $model.selectedTab) {
                         ForEach(AppTab.allCases, id: \.self) { tab in
@@ -54,6 +59,7 @@ struct MacRootView: View {
                     .labelStyle(.titleAndIcon)
                     .frame(minWidth: 480)
                     .help("Sections (⌘1 – ⌘5)")
+                }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button("Import & Export", systemImage: "arrow.up.arrow.down") { model.showsDataSheet = true }
@@ -88,9 +94,19 @@ struct MacRootView: View {
                 }
                 .frame(minWidth: 560, minHeight: 640)
             }
-            .alert(model.notice ?? "", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
+            .alert(noticeParts.title, isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
                 Button("OK", role: .cancel) {}
+            } message: {
+                if let message = noticeParts.message { Text(message) }
             }
+    }
+
+    /// A notice with a blank line splits into a title and a message (the
+    /// tab-switching measurement); a single line is the title alone.
+    private var noticeParts: (title: String, message: String?) {
+        let notice = model.notice ?? ""
+        guard let range = notice.range(of: "\n\n") else { return (notice, nil) }
+        return (String(notice[..<range.lowerBound]), String(notice[range.upperBound...]))
     }
 
     /// Every tab opened so far stays built, hidden, so switching back only
@@ -101,24 +117,13 @@ struct MacRootView: View {
             ForEach(AppTab.allCases, id: \.self) { tab in
                 if visited.contains(tab) || tab == model.selectedTab {
                     let active = tab == model.selectedTab
-                    screen(tab)
+                    MacTabScreen(tab: tab)
                         .environment(\.tideTabActive, active)
                         .opacity(active ? 1 : 0)
                         .allowsHitTesting(active)
                         .accessibilityHidden(!active)
                 }
             }
-        }
-    }
-
-    @ViewBuilder
-    private func screen(_ tab: AppTab) -> some View {
-        switch tab {
-        case .home: HomeView()
-        case .activity: MacActivityView()
-        case .plan: PlanView()
-        case .wealth: WealthView()
-        case .reports: ReportsView()
         }
     }
 }
