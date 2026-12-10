@@ -296,7 +296,7 @@ jobs:
             # CPU profile of the switches: the main thread's call tree, sampled every 1 ms.
             # Rounds 2 to 4 only: by then every tab has been built once.
             if [ "${PROFILE:-yes}" = yes ]; then
-              ( sleep 14; sample "$PID" 22 1 -mayDie -file "profile/sample-$NAME.txt" >/dev/null 2>&1 ) &
+              ( sleep "${SAMPLE_AT:-14}"; sample "$PID" "${SAMPLE_FOR:-22}" 1 -mayDie -file "profile/sample-$NAME.txt" >/dev/null 2>&1 ) &
             fi
             for j in $(seq 1 40); do grep -q "TABTIMING done" "tab-timing-$NAME.log" && break; sleep 3; done
             sleep 2
@@ -324,8 +324,9 @@ jobs:
             done <<< "$SETUPS"
           done
           # One tab at a time (switching between it and Home), for its profile.
-          PROFILE=yes run_timing only-plan -benchTabs plan,home
-          PROFILE=yes run_timing only-activity -benchTabs activity,home
+          # Two tabs: round 1 ends at 9 s, round 4 at 18 s.
+          PROFILE=yes SAMPLE_AT=9 SAMPLE_FOR=9 run_timing only-plan -benchTabs plan,home
+          PROFILE=yes SAMPLE_AT=9 SAMPLE_FOR=9 run_timing only-activity -benchTabs activity,home
           echo "=== Averages over the three runs (ALL tabs, then per tab)"
           while IFS='|' read -r name args; do
             name=$(echo "$name" | xargs)

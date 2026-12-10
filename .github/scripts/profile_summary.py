@@ -100,3 +100,19 @@ if mode.startswith("under:"):
             i += 1
     print(f"== under {key}")
     show(sub, lambda s: True, 45)
+
+if mode == "phases":
+    # Waiting inside a call (not the run loop's idle wait): the main thread
+    # blocked on another process, typically the window server drawing.
+    waits = collections.Counter()
+    path = []
+    for idx, (d, c, sym) in enumerate(nodes):
+        while path and path[-1][0] >= d: path.pop()
+        path.append((d, sym))
+        is_leaf = idx + 1 >= len(nodes) or nodes[idx + 1][0] <= d
+        if is_leaf and "mach_msg" in sym and not any("__CFRunLoopServiceMachPort" in p[1] for p in path):
+            caller = next((p[1] for p in reversed(path) if "mach_msg" not in p[1] and "libsystem_kernel" not in p[1]), "?")
+            waits[caller] += c
+    total_wait = sum(waits.values())
+    print(f"== blocked waiting on other processes: {total_wait} samples (counted as idle above)")
+    show(waits, lambda s: True, 8)

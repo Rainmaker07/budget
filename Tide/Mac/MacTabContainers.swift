@@ -34,8 +34,10 @@ struct MacTabScreen: View {
 }
 
 /// SwiftUI's TabView, which keeps its tabs and their toolbars itself. Its
-/// own tab bar replaces the segmented control. A tab that isn't shown has its
-/// keyboard shortcuts off (`tideTabActive`), like every hidden tab.
+/// own tab bar replaces the segmented control. A tab that isn't shown is
+/// taken out of the window, so its keyboard shortcuts can't fire. (Passing
+/// each tab whether it's shown made every switch rebuild all the tabs: it
+/// cost back everything TabView saves, measured on CI.)
 struct MacNativeTabs: View {
     @Environment(AppModel.self) private var model
 
@@ -45,7 +47,6 @@ struct MacNativeTabs: View {
             ForEach(AppTab.allCases, id: \.self) { tab in
                 Tab(tab.title, systemImage: tab.symbol, value: tab) {
                     MacTabScreen(tab: tab)
-                        .environment(\.tideTabActive, model.selectedTab == tab)
                 }
             }
         }
