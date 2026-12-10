@@ -60,7 +60,7 @@ struct MacTransactionSort: Equatable {
 
 /// The Mac's transaction list, shared by Activity and the account pages:
 /// columns with click-to-sort titles, striped rows, 50 to a page with a page
-/// bar, click to select, double-click to open, right-click menu, ↑/↓ to move
+/// bar (Settings → Transactions per page), click to select, double-click to open, right-click menu, ↑/↓ to move
 /// the selection (across pages), Delete and Space.
 ///
 /// Drawn by SwiftUI rather than the Mac table component (0.7.10): the table
@@ -68,7 +68,12 @@ struct MacTransactionSort: Equatable {
 /// showing a screen again slow. For the same reason it uses no AppKit-backed
 /// controls (borderless buttons, for one) in its rows.
 struct MacTransactionList<RowMenu: View>: View {
-    static var pageSize: Int { 50 }
+    /// Settings → Transactions per page (Mac): 25, 50 (default) or 100.
+    static var pageSizeKey: String { "settings.mac.pageSize" }
+    static var pageSize: Int {
+        let size = UserDefaults.standard.integer(forKey: pageSizeKey)
+        return size > 0 ? size : 50
+    }
 
     let rows: [MacTransactionRow]
     let columns: [MacTransactionSort.Column]
@@ -86,6 +91,7 @@ struct MacTransactionList<RowMenu: View>: View {
     let menu: (NSManagedObjectID) -> RowMenu
 
     @FocusState private var focused: Bool
+    @AppStorage("settings.mac.pageSize") private var pageSize = 50
 
     init(rows: [MacTransactionRow], columns: [MacTransactionSort.Column], sort: Binding<MacTransactionSort>,
          selection: Binding<NSManagedObjectID?>, page: Binding<Int>, scrolls: Bool = true,
@@ -117,7 +123,7 @@ struct MacTransactionList<RowMenu: View>: View {
     private static var rowHeight: CGFloat { 28 }
 
     var body: some View {
-        let paging = Paging(total: rows.count, pageSize: Self.pageSize)
+        let paging = Paging(total: rows.count, pageSize: pageSize)
         let current = paging.clamped(page)
         let shown = Array(rows[paging.range(of: current)])
         ScrollViewReader { proxy in
@@ -352,11 +358,11 @@ struct MacTransactionList<RowMenu: View>: View {
         if let id = selection, let index = rows.firstIndex(where: { $0.id == id }) {
             target = min(max(0, index + step), rows.count - 1)
         } else {
-            target = Paging(total: rows.count, pageSize: Self.pageSize).range(of: page).lowerBound
+            target = Paging(total: rows.count, pageSize: pageSize).range(of: page).lowerBound
         }
         let id = rows[target].id
         selection = id
-        page = target / Self.pageSize
+        page = target / max(1, pageSize)
         DispatchQueue.main.async { proxy.scrollTo(id) }
         return .handled
     }

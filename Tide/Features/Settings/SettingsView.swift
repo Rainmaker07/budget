@@ -30,6 +30,7 @@ struct SettingsView: View {
     @State private var opensIcons = LaunchOptions.opensIcons
     @State private var fillingPoints = false
     @AppStorage("settings.accountTransactions") private var accountTransactions = 15
+    @AppStorage("settings.mac.pageSize") private var transactionsPerPage = 50
 
     var body: some View {
         @Bindable var model = model
@@ -49,8 +50,15 @@ struct SettingsView: View {
                     }
                 }
 
-                #if os(iOS)
-                // The Mac lists an account's transactions 50 to a page.
+                #if os(macOS)
+                Section {
+                    Picker("Transactions per page", selection: $transactionsPerPage) {
+                        ForEach([25, 50, 100], id: \.self) { Text("\($0)").tag($0) }
+                    }
+                } footer: {
+                    Text("How many transactions Activity and account pages show on one page.")
+                }
+                #else
                 Section {
                     Picker("Transactions on account screens", selection: $accountTransactions) {
                         ForEach([5, 10, 15, 25, 50, 100], id: \.self) { Text("\($0)").tag($0) }
