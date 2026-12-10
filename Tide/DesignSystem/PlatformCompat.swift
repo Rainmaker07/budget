@@ -315,7 +315,13 @@ struct TideSections<Content: View>: View {
 
     var body: some View {
         #if os(macOS)
-        AdaptiveColumns(spacing: spacing, minColumnWidth: 340) { content }
+        if LaunchOptions.glassContainer {
+            GlassEffectContainer {
+                AdaptiveColumns(spacing: spacing, minColumnWidth: 340) { content }
+            }
+        } else {
+            AdaptiveColumns(spacing: spacing, minColumnWidth: 340) { content }
+        }
         #else
         VStack(alignment: .leading, spacing: spacing) { content }
         #endif
@@ -580,3 +586,35 @@ extension View {
         modifier(TabShortcut(shortcut: KeyboardShortcut(key, modifiers: modifiers)))
     }
 }
+
+extension View {
+    /// Toolbar items of a tab's first screen on the iPhone. On the Mac those
+    /// actions sit in the page (`MacPageActions`) so the window's toolbar is
+    /// the same on every tab: changing its items on each switch made AppKit
+    /// lay the whole toolbar out again, a large part of a tab switch's cost.
+    @ViewBuilder
+    func tidePhoneToolbar<Items: ToolbarContent>(@ToolbarContentBuilder _ items: () -> Items) -> some View {
+        #if os(iOS)
+        toolbar(content: items)
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(macOS)
+/// A tab's own actions at the top right of its page (Mac).
+struct MacPageActions<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Spacer(minLength: 0)
+            content
+        }
+        .buttonStyle(.glass)
+        .controlSize(.large)
+        .spansColumns()
+    }
+}
+#endif

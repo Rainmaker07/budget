@@ -25,8 +25,21 @@ struct PlanView: View {
         NavigationStack {
             ScrollView {
                 TideSections(spacing: 24) {
+                    #if os(macOS)
+                    HStack(spacing: 16) {
+                        MonthStepper()
+                        planMenu
+                            .menuIndicator(.hidden)
+                            .buttonStyle(.glass)
+                            .controlSize(.large)
+                            .fixedSize()
+                            .help("Plan options")
+                    }
+                    .spansColumns()
+                    #else
                     MonthStepper()
                         .spansColumns()
+                    #endif
                     NavigationLink {
                         BudgetHistoryReportView()
                     } label: {
@@ -90,7 +103,7 @@ struct PlanView: View {
             .defaultScrollAnchor(LaunchOptions.scrollsToBottom ? .bottom : .top)
             .tideBackground(snapshot.summary.health)
             .navigationTitle("Plan")
-            .tideToolbar {
+            .tidePhoneToolbar {
                 ToolbarItem(placement: .tideTrailing) { planMenu }
             }
             .navigationDestination(isPresented: $opensSubscriptions) { SubscriptionsView() }

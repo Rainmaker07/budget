@@ -29,6 +29,10 @@ enum LaunchOptions {
     /// `-benchHide offset|faint` (CI timing): how a kept Mac tab is hidden.
     static var hideStyle: String { defaults.string(forKey: "benchHide") ?? "" }
 
+    /// `-benchCards container` (CI timing): each page's cards share one
+    /// glass container.
+    static var glassContainer: Bool { defaults.string(forKey: "benchCards") == "container" }
+
     /// `-benchCards solid` (CI timing): cards without blur, to measure what
     /// the glass costs to draw.
     static var solidCards: Bool { defaults.string(forKey: "benchCards") == "solid" }

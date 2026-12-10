@@ -293,9 +293,9 @@ jobs:
             NAME=$1; shift
             "$APP/Contents/MacOS/Tide" -demo YES -benchmark YES "$@" > "tab-timing-$NAME.log" 2>&1 &
             PID=$!
-            # CPU profile of the switches: the main thread's call tree, sampled every 1 ms
-            # after the first screen has settled (the benchmark waits 6 s).
-            ( sleep 7; sample "$PID" 30 1 -mayDie -file "profile/sample-$NAME.txt" >/dev/null 2>&1 ) &
+            # CPU profile of the switches: the main thread's call tree, sampled every 1 ms.
+            # Rounds 2 to 4 only: by then every tab has been built once.
+            ( sleep 14; sample "$PID" 22 1 -mayDie -file "profile/sample-$NAME.txt" >/dev/null 2>&1 ) &
             for i in $(seq 1 40); do grep -q "TABTIMING done" "tab-timing-$NAME.log" && break; sleep 3; done
             sleep 2
             kill "$PID" || true
@@ -307,8 +307,8 @@ jobs:
           run_timing release
           run_timing offset -benchHide offset
           run_timing faint -benchHide faint
-          run_timing offset-notoolbar -benchHide offset -benchToolbar minimal
-          run_timing offset-solidcards -benchHide offset -benchCards solid
+          run_timing container -benchCards container
+          run_timing solidcards -benchCards solid
           run_timing rebuilt -keepTabs NO
           rm -f profile/sample-warmup.txt
           cp tab-timing-*.log profile/ || true

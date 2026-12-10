@@ -107,7 +107,6 @@ struct MacRootView: View {
                         .modifier(HiddenTab(hidden: !active))
                         .allowsHitTesting(active)
                         .accessibilityHidden(!active)
-                        .zIndex(active ? 1 : 0)
                 }
             }
         }

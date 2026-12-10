@@ -22,6 +22,12 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 TideSections(spacing: 28) {
+                    #if os(macOS)
+                    MacPageActions {
+                        MonthSwitcher()
+                        HouseholdButton { sheet = .settings }
+                    }
+                    #endif
                     Button {
                         model.activityRequest = .month(model.month)
                         model.selectedTab = .activity
@@ -111,7 +117,7 @@ struct HomeView: View {
             .defaultScrollAnchor(LaunchOptions.scrollsToBottom ? .bottom : .top)
             .tideBackground(snapshot.summary.health)
             .navigationTitle(monthTitle)
-            .tideToolbar {
+            .tidePhoneToolbar {
                 ToolbarItem(placement: .tideLeading) {
                     AddButton()
                 }

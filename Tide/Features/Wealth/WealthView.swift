@@ -46,6 +46,11 @@ struct WealthView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 TideSections(spacing: 24) {
+                    #if os(macOS)
+                    MacPageActions {
+                        Button("Add account", systemImage: "plus") { editing = .new }
+                    }
+                    #endif
                     NavigationLink {
                         SavingsTrendsView()
                     } label: {
@@ -167,7 +172,7 @@ struct WealthView: View {
                     Self.lastFigures = figures
                 }
             }
-            .tideToolbar {
+            .tidePhoneToolbar {
                 ToolbarItem(placement: .tideTrailing) {
                     Button("Add account", systemImage: "plus") { editing = .new }
                 }
