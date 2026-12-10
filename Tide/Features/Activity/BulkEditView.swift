@@ -126,7 +126,7 @@ struct BulkEditView: View {
             }
             .navigationTitle(entries.count == 1 ? "Edit 1 transaction" : "Edit \(entries.count) transactions")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }

@@ -95,7 +95,7 @@ struct BudgetEditorView: View {
             }
             .navigationTitle(isIncome ? "Planned income" : "Budget")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }
@@ -194,7 +194,7 @@ struct MoveMoneyView: View {
             }
             .navigationTitle("Move money")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }

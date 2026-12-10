@@ -89,7 +89,7 @@ struct MonthlyResultsView: View {
         .tideBackground(model.snapshot.summary.health)
         .navigationTitle("Month by month")
         .inlineTitle()
-        .toolbar {
+        .tideToolbar {
             ToolbarItem(placement: .tideTrailing) {
                 Picker("Show", selection: $showsPercent) {
                     Text("€").tag(false)
@@ -233,7 +233,7 @@ private struct MonthHoldingsSheet: View {
             }
             .navigationTitle(month.month.firstDay().formatted(.dateTime.month(.wide).year()))
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }

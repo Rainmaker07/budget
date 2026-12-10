@@ -223,7 +223,7 @@ struct PlaceDetailView: View {
         }
         .tideBackground(model.snapshot.summary.health)
         .inlineTitle()
-        .toolbar {
+        .tideToolbar {
             ToolbarItem(placement: .tideTrailing) {
                 PlaceOptionsMenu(state: menuState, perform: perform)
                     .equatable()
@@ -488,10 +488,10 @@ struct MergePlaceSheet: View {
                     .buttonStyle(.plain)
                 }
             }
-            .searchable(text: $search, prompt: "Search places")
+            .tideSearchable(text: $search, prompt: "Search places")
             .navigationTitle("Merge \(source.displayName) into…")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }
@@ -605,7 +605,7 @@ struct PlaceLogoEditor: View {
             }
             .navigationTitle(place.displayName)
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }
@@ -716,7 +716,7 @@ struct PlaceCategoryPicker: View {
             }
             .navigationTitle("Category for all")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }

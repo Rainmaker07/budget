@@ -143,7 +143,7 @@ struct ReceiptScanSheet: View {
                 Spacer()
             }
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }
@@ -263,7 +263,7 @@ struct ReceiptPhotoView: View {
             .background(Color.black)
             .navigationTitle("Receipt")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }

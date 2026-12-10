@@ -126,7 +126,7 @@ struct ExchangeEditorView: View {
             }
             .navigationTitle(entry == nil ? "New exchange" : "Exchange")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }

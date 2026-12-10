@@ -215,7 +215,7 @@ struct EntryEditorView: View {
             .sheet(isPresented: $showsExchange) {
                 ExchangeEditorView(entry: nil) { dismiss() }
             }
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }
@@ -277,7 +277,7 @@ struct EntryEditorView: View {
         .sheet(isPresented: $showsCategoryManager) {
             NavigationStack {
                 CategoriesView()
-                    .toolbar {
+                    .tideToolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done", systemImage: "checkmark") { showsCategoryManager = false }
                         }

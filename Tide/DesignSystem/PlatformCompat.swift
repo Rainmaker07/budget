@@ -464,3 +464,86 @@ struct ShareSheet: View {
     }
 }
 #endif
+
+// MARK: - Tabs kept alive (Mac, 0.7.8)
+
+private struct TabActiveKey: EnvironmentKey { static let defaultValue = true }
+
+extension EnvironmentValues {
+    /// False inside a Mac tab that is built but hidden (the window keeps each
+    /// visited tab alive so switching back is instant). Hidden tabs give the
+    /// window no toolbar items or search field.
+    var tideTabActive: Bool {
+        get { self[TabActiveKey.self] }
+        set { self[TabActiveKey.self] = newValue }
+    }
+}
+
+private struct TabToolbar<Items: ToolbarContent>: ViewModifier {
+    @Environment(\.tideTabActive) private var active
+    let items: Items
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            if active { items }
+        }
+    }
+}
+
+private struct TabToolbarViews<Items: View>: ViewModifier {
+    @Environment(\.tideTabActive) private var active
+    let items: Items
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            if active { items }
+        }
+    }
+}
+
+private struct TabSearchable: ViewModifier {
+    @Environment(\.tideTabActive) private var active
+    @Binding var text: String
+    let prompt: Text
+
+    func body(content: Content) -> some View {
+        if active {
+            content.searchable(text: $text, prompt: prompt)
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// `.toolbar` that steps aside while its tab is hidden (see `tideTabActive`).
+    func tideToolbar<Items: ToolbarContent>(@ToolbarContentBuilder _ items: () -> Items) -> some View {
+        modifier(TabToolbar(items: items()))
+    }
+
+    /// `.toolbar` with plain views, stepping aside while its tab is hidden.
+    func tideToolbar<Items: View>(@ViewBuilder _ items: () -> Items) -> some View {
+        modifier(TabToolbarViews(items: items()))
+    }
+
+    /// `.searchable` whose field leaves the toolbar while its tab is hidden.
+    func tideSearchable(text: Binding<String>, prompt: String) -> some View {
+        modifier(TabSearchable(text: text, prompt: Text(prompt)))
+    }
+}
+
+private struct TabShortcut: ViewModifier {
+    @Environment(\.tideTabActive) private var active
+    let shortcut: KeyboardShortcut
+
+    func body(content: Content) -> some View {
+        content.keyboardShortcut(active ? shortcut : nil)
+    }
+}
+
+extension View {
+    /// A keyboard shortcut that only works while its tab is the one shown.
+    func tideShortcut(_ key: KeyEquivalent, modifiers: EventModifiers = .command) -> some View {
+        modifier(TabShortcut(shortcut: KeyboardShortcut(key, modifiers: modifiers)))
+    }
+}

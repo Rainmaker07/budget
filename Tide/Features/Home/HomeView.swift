@@ -111,7 +111,7 @@ struct HomeView: View {
             .defaultScrollAnchor(LaunchOptions.scrollsToBottom ? .bottom : .top)
             .tideBackground(snapshot.summary.health)
             .navigationTitle(monthTitle)
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .tideLeading) {
                     AddButton()
                 }

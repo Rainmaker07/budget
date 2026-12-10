@@ -229,7 +229,7 @@ struct MetalItemEditor: View {
             }
             .navigationTitle(item == nil ? "Add item" : "Edit item")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }
@@ -321,7 +321,7 @@ struct MetalPriceSheet: View {
             }
             .navigationTitle("Set price")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }

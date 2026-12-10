@@ -525,7 +525,7 @@ struct HoldingDetailView: View {
         .tideBackground(model.snapshot.summary.health)
         .inlineTitle()
         .refreshable { await MarketData.shared.refresh(model.household, context: context) }
-        .toolbar {
+        .tideToolbar {
             ToolbarItem(placement: .tideTrailing) {
                 Button("Edit") { editing = true }
             }
@@ -611,7 +611,7 @@ struct HoldingEditorView: View {
             }
             .navigationTitle(holding == nil ? "New holding" : "Edit holding")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", systemImage: "checkmark", action: save)
@@ -688,7 +688,7 @@ struct TradeEditorView: View {
             }
             .navigationTitle(side == .buy ? "Buy \(holding.ticker)" : "Sell \(holding.ticker)")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", systemImage: "checkmark") {
@@ -746,7 +746,7 @@ struct Trading212ImportView: View {
             }
             .navigationTitle("Trading 212 import")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Import \(plan.importable)") {

@@ -273,7 +273,7 @@ struct SettingsView: View {
             .sheet(isPresented: $fillingPoints) { FillPointsView() }
             .navigationTitle("Settings")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", systemImage: "checkmark") {
                         try? context.save()

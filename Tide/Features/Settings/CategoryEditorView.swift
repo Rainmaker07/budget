@@ -81,7 +81,7 @@ struct CategoryEditorView: View {
             }
             .navigationTitle(title)
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }
@@ -207,7 +207,7 @@ struct DeleteCategorySheet: View {
             }
             .navigationTitle("Delete category")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }

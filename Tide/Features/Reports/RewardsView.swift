@@ -113,7 +113,7 @@ struct RewardsView: View {
         .tideBackground(model.snapshot.summary.health)
         .navigationTitle("Rewards")
         .inlineTitle()
-        .toolbar {
+        .tideToolbar {
             ToolbarItem(placement: .tideTrailing) {
                 Button("Add shop", systemImage: "plus") { editing = .new }
             }
@@ -276,7 +276,7 @@ struct RewardShopEditor: View {
             }
             .navigationTitle(shop == nil ? "New shop" : "Edit shop")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }

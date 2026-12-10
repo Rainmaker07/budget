@@ -88,11 +88,11 @@ struct CountryPicker: View {
                     ForEach(filtered, id: \.self) { row($0) }
                 }
             }
-            .searchable(text: $search, prompt: "Search countries")
+            .tideSearchable(text: $search, prompt: "Search countries")
             .task { recent = TripStore.recentCountries(model.household, context: context).filter { $0 != home } }
             .navigationTitle("Country")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }
@@ -156,10 +156,10 @@ struct CurrencyPicker: View {
                 .buttonStyle(.plain)
                 }
             }
-            .searchable(text: $search, prompt: "Search, e.g. rupee or INR")
+            .tideSearchable(text: $search, prompt: "Search, e.g. rupee or INR")
             .navigationTitle("Currency")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }
@@ -213,7 +213,7 @@ struct MonthHistorySheet: View {
             }
             .navigationTitle("Months")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }

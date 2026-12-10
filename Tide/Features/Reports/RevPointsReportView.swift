@@ -285,7 +285,7 @@ struct RedeemSheet: View {
             }
             .navigationTitle("Redeemed points")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }
@@ -341,7 +341,7 @@ private struct RedemptionOwnersSheet: View {
             }
             .navigationTitle("Whose points were these?")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", systemImage: "checkmark") {
                         try? context.save()

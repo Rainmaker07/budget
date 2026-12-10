@@ -18,8 +18,9 @@ enum LaunchOptions {
     /// `-benchmark YES` times switching between the Mac tabs (CI).
     static var benchmark: Bool { defaults.bool(forKey: "benchmark") }
 
-    /// `-keepTabs YES` keeps opened Mac tabs built (CI timing experiment).
-    static var keepsTabs: Bool { defaults.bool(forKey: "keepTabs") }
+    /// The Mac keeps each opened tab built, so switching back only shows it.
+    /// `-keepTabs NO` rebuilds the tab on every switch (CI compares both).
+    static var keepsTabs: Bool { defaults.object(forKey: "keepTabs") == nil || defaults.bool(forKey: "keepTabs") }
 
     static var opensQuickAdd: Bool { defaults.bool(forKey: "quickadd") }
 

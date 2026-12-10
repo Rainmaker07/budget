@@ -96,7 +96,7 @@ struct GoalDetailView: View {
         .scrollIndicators(.hidden)
         .tideBackground(model.snapshot.summary.health)
         .inlineTitle()
-        .toolbar {
+        .tideToolbar {
             ToolbarItem(placement: .tideTrailing) {
                 Button("Edit") { editing = true }
             }
@@ -156,7 +156,7 @@ struct ReinstallSheet: View {
             .font(.subheadline)
             .navigationTitle("Reinstall Tide")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }
@@ -196,7 +196,7 @@ struct UpcomingBillsSheet: View {
             }
             .navigationTitle("Bills still to come")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }

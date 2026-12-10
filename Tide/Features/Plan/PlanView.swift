@@ -90,7 +90,7 @@ struct PlanView: View {
             .defaultScrollAnchor(LaunchOptions.scrollsToBottom ? .bottom : .top)
             .tideBackground(snapshot.summary.health)
             .navigationTitle("Plan")
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .tideTrailing) { planMenu }
             }
             .navigationDestination(isPresented: $opensSubscriptions) { SubscriptionsView() }

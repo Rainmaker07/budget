@@ -70,7 +70,7 @@ struct MergeAccountSheet: View {
             }
             .navigationTitle("Merge account")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }

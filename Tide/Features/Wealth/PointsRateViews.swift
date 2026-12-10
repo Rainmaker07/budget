@@ -201,7 +201,7 @@ struct PointsRateSheet: View {
             }
             .navigationTitle(title)
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }
@@ -255,7 +255,7 @@ struct PlaceChooser: View {
                 .buttonStyle(.plain)
             }
         }
-        .searchable(text: $search, prompt: "Search places")
+        .tideSearchable(text: $search, prompt: "Search places")
         .navigationTitle("Place")
         .inlineTitle()
         .onAppear { if places.isEmpty { places = PlaceStore.ranked(in: model.household, context: context) } }

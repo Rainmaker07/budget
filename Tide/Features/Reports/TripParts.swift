@@ -115,7 +115,7 @@ struct OriginalPriceSheet: View {
             }
             .navigationTitle("Original price")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }

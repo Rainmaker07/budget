@@ -171,7 +171,7 @@ struct AccountEditorView: View {
             }
             .navigationTitle(existing == nil ? "New account" : "Edit account")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }
@@ -494,7 +494,7 @@ struct AccountDetailView: View {
         }
         .tideBackground(model.snapshot.summary.health)
         .inlineTitle()
-        .toolbar {
+        .tideToolbar {
             ToolbarItem(placement: .tideTrailing) {
                 StableMenu(key: [account.kindRaw ?? "", account.displayName], accessibilityLabel: "Account options") {
                     accountMenu
@@ -606,7 +606,7 @@ struct CheckInView: View {
             }
             .navigationTitle("Balances on \(monthEnd.formatted(.dateTime.day().month(.wide)))")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }

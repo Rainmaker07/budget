@@ -172,14 +172,14 @@ struct MacActivityView: View {
             .background(Color.primary.opacity(0.07), in: .capsule)
             Button("Print", systemImage: "printer") { printTransactions(rows) }
                 .help("Print the transactions shown (⌘P)")
-                .keyboardShortcut("p")
+                .tideShortcut("p")
             Button("Receipt", systemImage: "eye") { quickLookReceipt() }
                 .disabled(selection.flatMap(entry)?.receiptData == nil)
                 .help("Quick Look at the receipt of the selected transaction (⌘Y)")
-                .keyboardShortcut("y")
+                .tideShortcut("y")
             Button("Inspector", systemImage: "sidebar.right") { showsInspector.toggle() }
                 .help("Show or hide the inspector (⌥⌘I)")
-                .keyboardShortcut("i", modifiers: [.command, .option])
+                .tideShortcut("i", modifiers: [.command, .option])
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
@@ -308,10 +308,9 @@ struct MacActivityView: View {
         } primaryAction: { ids in
             if let id = ids.first, let entry = entry(id) { editorMode = .edit(entry) }
         }
-        .onDeleteCommand {
+        .modifier(OnlyWhileShown(delete: {
             if let selection { deleting = selection }
-        }
-        .onKeyPress(.space) {
+        }, space: {
             guard let selection else { return .ignored }
             if verifyEnabled {
                 toggleVerified(selection)
@@ -321,7 +320,7 @@ struct MacActivityView: View {
                 return .ignored
             }
             return .handled
-        }
+        }))
     }
 
     @ViewBuilder
@@ -468,6 +467,19 @@ struct MacActivityView: View {
         guard let entry = entry(id) else { return }
         entry.setVerified(!entry.verified)
         try? context.save()
+    }
+}
+/// Delete and Space for the table, switched off while Activity is a hidden
+/// tab (it can keep keyboard focus when another tab is shown).
+private struct OnlyWhileShown: ViewModifier {
+    @Environment(\.tideTabActive) private var active
+    let delete: () -> Void
+    let space: () -> KeyPress.Result
+
+    func body(content: Content) -> some View {
+        content
+            .onDeleteCommand(perform: active ? delete : nil)
+            .onKeyPress(.space) { active ? space() : .ignored }
     }
 }
 #endif

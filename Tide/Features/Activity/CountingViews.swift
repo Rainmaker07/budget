@@ -110,7 +110,7 @@ struct CountingSheet: View {
             }
             .navigationTitle("Counts in budgets")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }

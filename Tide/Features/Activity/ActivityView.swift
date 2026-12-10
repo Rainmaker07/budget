@@ -70,7 +70,7 @@ struct ActivityView: View {
         NavigationStack(path: $path) {
             list(groups)
             .navigationTitle(isSelecting ? (selection.isEmpty ? "Select" : "\(selection.count) selected") : "Activity")
-            .toolbar { toolbarContent }
+            .tideToolbar { toolbarContent }
             .onAppear(perform: applyRequest)
             .onChange(of: model.activityRequest) { applyRequest() }
             .safeAreaInset(edge: .bottom) {
@@ -268,7 +268,7 @@ struct ActivityView: View {
         .tideListSectionSpacing(14)
         .scrollContentBackground(.hidden)
         .tideBackground(model.snapshot.summary.health)
-        .searchable(text: $search, prompt: mode == .transactions ? "Search transactions" : "Search places")
+        .tideSearchable(text: $search, prompt: mode == .transactions ? "Search transactions" : "Search places")
         .overlay { emptyState(groups) }
     }
 
@@ -642,7 +642,7 @@ struct ActivityFilterSheet: View {
             }
             .navigationTitle("Filters")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", systemImage: "checkmark") { dismiss() }
                 }
@@ -682,7 +682,7 @@ struct TimeFrameSheet: View {
             }
             .navigationTitle("Time frame")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }

@@ -167,7 +167,7 @@ struct WealthView: View {
                     Self.lastFigures = figures
                 }
             }
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .tideTrailing) {
                     Button("Add account", systemImage: "plus") { editing = .new }
                 }

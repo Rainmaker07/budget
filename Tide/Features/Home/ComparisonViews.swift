@@ -387,7 +387,7 @@ struct ComparisonDetailView: View {
             .tideBackground(model.snapshot.summary.health)
             .navigationTitle("This month vs before")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }

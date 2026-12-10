@@ -307,7 +307,13 @@ jobs:
           run_timing noglass -mac.liquidGlass NO
           run_timing kepttabs -keepTabs YES
           cp tab-timing-*.log profile/ || true
-          ls -la profile
+          for f in profile/sample-*.txt; do
+            [ -f "$f" ] || continue
+            echo "=== PROFILE $f"
+            for mode in selfmod self tide all; do
+              python3 .github/scripts/profile_summary.py "$f" "$mode" || true
+            done
+          done
 
       - name: Upload the tab-switch profiles
         if: always()

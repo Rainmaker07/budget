@@ -49,7 +49,7 @@ struct EntryDetailView: View {
         }
         .tideBackground(model.snapshot.summary.health)
         .inlineTitle()
-        .toolbar {
+        .tideToolbar {
             ToolbarItem(placement: .tideTrailing) {
                 Button("Edit") {
                     if entry.isExchange { editingExchange = true } else { editorMode = .edit(entry) }
@@ -758,7 +758,7 @@ private struct QuickCategoryPicker: View {
             }
             .navigationTitle("Category")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }

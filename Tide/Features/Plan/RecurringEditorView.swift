@@ -114,7 +114,7 @@ struct RecurringEditorView: View {
             }
             .navigationTitle(existing == nil ? "New recurring item" : "Edit recurring item")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }

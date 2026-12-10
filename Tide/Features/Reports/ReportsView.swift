@@ -661,7 +661,7 @@ struct ReportPage<Content: View>: View {
         .tideBackground(model.snapshot.summary.health)
         .navigationTitle(title)
         .inlineTitle()
-        .toolbar {
+        .tideToolbar {
             if let document {
                 ToolbarItem(placement: .tideTrailing) {
                     ReportExportMenu(document: document)

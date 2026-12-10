@@ -82,7 +82,7 @@ struct SubscriptionsView: View {
         .tideBackground(model.snapshot.summary.health)
         .navigationTitle("Subscriptions")
         .inlineTitle()
-        .toolbar {
+        .tideToolbar {
             ToolbarItem(placement: .tideTrailing) {
                 Menu {
                     Button("Add subscription", systemImage: "plus") { adding = true }
@@ -415,7 +415,7 @@ struct SubscriptionDetailView: View {
         .scrollIndicators(.hidden)
         .tideBackground(model.snapshot.summary.health)
         .inlineTitle()
-        .toolbar {
+        .tideToolbar {
             ToolbarItem(placement: .tideTrailing) {
                 Button("Edit") { editing = true }
             }
@@ -554,7 +554,7 @@ private struct SubscriptionDateSheet: View {
             }
             .navigationTitle(title)
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }
@@ -588,7 +588,7 @@ private struct SubscriptionCancelSheet: View {
             }
             .navigationTitle("Cancelled")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }
@@ -669,7 +669,7 @@ struct SubscriptionEditorView: View {
             }
             .navigationTitle(subscription == nil ? "New subscription" : "Edit subscription")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }
@@ -762,7 +762,7 @@ struct SubscriptionSeparateView: View {
             }
             .navigationTitle("Separate \(place.displayName)")
             .inlineTitle()
-            .toolbar {
+            .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }

@@ -72,7 +72,7 @@ struct TripsReportView: View {
                 FlowingFlags(codes: visited.sorted { Country.name($0) < Country.name($1) })
             }
         }
-        .toolbar {
+        .tideToolbar {
             ToolbarItem(placement: .tideLeading) {
                 if selecting {
                     Button("Done") {
@@ -274,7 +274,7 @@ struct TripDetailView: View {
             }
             .buttonStyle(.glass)
         }
-        .toolbar {
+        .tideToolbar {
             ToolbarItem(placement: .tideTrailing) {
                 StableMenu(key: [trip.id, neighbors.previous?.id ?? "", neighbors.previous?.name ?? "", neighbors.next?.id ?? "",
                                  neighbors.next?.name ?? "", "\(trip.days())", "\(trip.isSaved)"],
