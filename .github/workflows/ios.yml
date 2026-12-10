@@ -309,6 +309,10 @@ jobs:
           rm -f profile/sample-warmup.txt
           if [ "$COMPARE" != true ]; then
             PROFILE=no run_timing shipped
+            # The slowest tabs alone, each against Home: steadier to compare
+            # between runs than the all-tabs round (the runner's speed varies).
+            PROFILE=no run_timing only-plan -benchTabs plan,home
+            PROFILE=no run_timing only-activity -benchTabs activity,home
             exit 0
           fi
           # The setups compared, each three times, interleaved: one run on a
