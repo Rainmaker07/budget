@@ -63,6 +63,7 @@ struct TideMacApp: App {
 
         Settings {
             SettingsView()
+                .tideLiquidGlassSetting()
                 .environment(model)
                 .environment(\.managedObjectContext, model.context)
                 .frame(minWidth: 560, minHeight: 640)
@@ -128,6 +129,7 @@ private struct MacWindowContent: View {
 
     var body: some View {
         MacRootView()
+            .tideLiquidGlassSetting()
             .environment(model)
             .environment(\.managedObjectContext, model.context)
             .overlay {

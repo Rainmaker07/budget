@@ -20,6 +20,7 @@ enum MacBenchmark {
         try? await Task.sleep(for: .seconds(6)) // let the first screen settle
         let tabs: [AppTab] = [.activity, .plan, .wealth, .reports, .home]
         var worstByTab: [AppTab: [Double]] = [:]
+        var stalledByTab: [AppTab: [Double]] = [:]
         for round in 1...4 {
             for tab in tabs {
                 let mark = Date.now
@@ -29,14 +30,22 @@ enum MacBenchmark {
                 let worst = window.map(\.latency).max() ?? 0
                 let stalled = window.map(\.latency).filter { $0 > 16 }.reduce(0, +)
                 worstByTab[tab, default: []].append(worst)
+                stalledByTab[tab, default: []].append(stalled)
                 log("TABTIMING round \(round) -> \(tab.rawValue): longest freeze \(Int(worst)) ms, total over 16 ms: \(Int(stalled)) ms")
             }
         }
-        for tab in tabs {
-            let values = (worstByTab[tab] ?? []).dropFirst() // the first round warms up
-            let average = values.isEmpty ? 0 : values.reduce(0, +) / Double(values.count)
-            log("TABTIMING summary \(tab.rawValue): average longest freeze \(Int(average)) ms")
+        func average(_ values: [Double]?) -> Double {
+            let values = (values ?? []).dropFirst() // the first round warms up
+            return values.isEmpty ? 0 : values.reduce(0, +) / Double(values.count)
         }
+        var allWorst = 0.0, allStalled = 0.0
+        for tab in tabs {
+            let worst = average(worstByTab[tab]), stalled = average(stalledByTab[tab])
+            allWorst += worst / Double(tabs.count)
+            allStalled += stalled / Double(tabs.count)
+            log("TABTIMING summary \(tab.rawValue): average longest freeze \(Int(worst)) ms, blocked \(Int(stalled)) ms")
+        }
+        log("TABTIMING summary ALL: average longest freeze \(Int(allWorst)) ms, blocked \(Int(allStalled)) ms")
         log("TABTIMING done")
     }
 

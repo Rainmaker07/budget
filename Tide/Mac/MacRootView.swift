@@ -104,7 +104,7 @@ struct MacRootView: View {
                     let active = tab == model.selectedTab
                     screen(tab)
                         .environment(\.tideTabActive, active && !LaunchOptions.minimalToolbar)
-                        .opacity(active ? 1 : 0)
+                        .modifier(HiddenTab(hidden: !active))
                         .allowsHitTesting(active)
                         .accessibilityHidden(!active)
                         .zIndex(active ? 1 : 0)
@@ -142,6 +142,23 @@ private struct BenchTitle: ViewModifier {
             content.toolbar(removing: .title)
         } else {
             content
+        }
+    }
+}
+/// Hides a kept tab. Fully transparent views are dropped from the window
+/// (their scroll views and tables detached, then attached again on return),
+/// so CI compares other ways of hiding.
+private struct HiddenTab: ViewModifier {
+    let hidden: Bool
+
+    func body(content: Content) -> some View {
+        switch LaunchOptions.hideStyle {
+        case "offset":
+            content.offset(x: hidden ? 100_000 : 0)
+        case "faint":
+            content.opacity(hidden ? 0.001 : 1)
+        default:
+            content.opacity(hidden ? 0 : 1)
         }
     }
 }

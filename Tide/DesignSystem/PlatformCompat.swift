@@ -170,20 +170,23 @@ struct AdaptiveColumns: Layout {
         return (items, bottoms.max() ?? 0)
     }
 
-    /// The last arrangement, reused while the width stays the same (SwiftUI
-    /// asks for the size and then places the children at the same width).
+    /// The arrangements worked out so far, by width. SwiftUI asks for the
+    /// size at more than one width (the scroll view's width, and an open
+    /// width for the ideal size) before it places the children, so one
+    /// remembered width kept being thrown away and every card was measured
+    /// again. Cleared whenever the children change.
     struct Cache {
-        var width: CGFloat = -1
         var count = -1
-        var result: (items: [Item], height: CGFloat) = ([], 0)
+        var results: [CGFloat: (items: [Item], height: CGFloat)] = [:]
     }
 
     func makeCache(subviews: Subviews) -> Cache { Cache() }
 
     private func arranged(width: CGFloat, subviews: Subviews, cache: inout Cache) -> (items: [Item], height: CGFloat) {
-        if cache.width == width, cache.count == subviews.count { return cache.result }
+        if cache.count == subviews.count, let result = cache.results[width] { return result }
+        if cache.count != subviews.count || cache.results.count >= 4 { cache = Cache(count: subviews.count) }
         let result = arrange(width: width, subviews: subviews)
-        cache = Cache(width: width, count: subviews.count, result: result)
+        cache.results[width] = result
         return result
     }
 
@@ -195,8 +198,10 @@ struct AdaptiveColumns: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         let layout = arranged(width: bounds.width, subviews: subviews, cache: &cache)
         for (subview, item) in zip(subviews, layout.items) {
+            // The same proposal as when it was measured (width, open height),
+            // so SwiftUI reuses that measurement instead of sizing it again.
             subview.place(at: CGPoint(x: bounds.minX + item.origin.x, y: bounds.minY + item.origin.y),
-                          anchor: .topLeading, proposal: ProposedViewSize(item.size))
+                          anchor: .topLeading, proposal: ProposedViewSize(width: item.size.width, height: nil))
         }
     }
 }
@@ -217,15 +222,43 @@ extension View {
 /// cards) instead of the lighter frosted material.
 let tideLiquidGlassKey = "mac.liquidGlass"
 
+private struct LiquidGlassKey: EnvironmentKey { static let defaultValue = true }
+
+extension EnvironmentValues {
+    /// The Mac's "Liquid Glass cards" setting, read once per window
+    /// (`tideLiquidGlassSetting()`) instead of by every card.
+    var tideLiquidGlass: Bool {
+        get { self[LiquidGlassKey.self] }
+        set { self[LiquidGlassKey.self] = newValue }
+    }
+}
+
+private struct LiquidGlassSetting: ViewModifier {
+    @AppStorage(tideLiquidGlassKey) private var liquidGlass = true
+
+    func body(content: Content) -> some View {
+        content.environment(\.tideLiquidGlass, liquidGlass)
+    }
+}
+
+extension View {
+    /// Hands the Liquid Glass setting to every card below (a window's root).
+    func tideLiquidGlassSetting() -> some View {
+        modifier(LiquidGlassSetting())
+    }
+}
+
 private struct TideCardModifier: ViewModifier {
     var cornerRadius: CGFloat
     var tint: Color?
     var interactive: Bool
-    @AppStorage(tideLiquidGlassKey) private var liquidGlass = true
+    @Environment(\.tideLiquidGlass) private var liquidGlass
 
     func body(content: Content) -> some View {
         #if os(macOS)
-        if liquidGlass {
+        if LaunchOptions.solidCards {
+            content.background(Color.gray.opacity(0.25), in: .rect(cornerRadius: cornerRadius))
+        } else if liquidGlass {
             content.glassEffect(glass, in: .rect(cornerRadius: cornerRadius))
         } else {
             // A frosted material is far cheaper to draw than Liquid Glass,

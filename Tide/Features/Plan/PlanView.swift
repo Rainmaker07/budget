@@ -63,7 +63,7 @@ struct PlanView: View {
                             VStack(alignment: .leading, spacing: 12) {
                                 SectionHeader(title: kind.title, detail: sectionDetail(tops))
                                 ForEach(tops, id: \.objectID) { top in
-                                    CategoryBudgetCard(top: top, snapshot: snapshot, currency: model.currency) { category in
+                                    CategoryBudgetCard(top: top, snapshot: snapshot, currency: model.currency, compact: compactCards) { category in
                                         editingBudget = ObjectRef(object: category)
                                     }
                                 }
@@ -126,7 +126,7 @@ struct PlanView: View {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeader(title: CategoryKind.income.title, detail: incomeDetail(tops))
                 ForEach(tops, id: \.objectID) { top in
-                    CategoryBudgetCard(top: top, snapshot: snapshot, currency: model.currency) { category in
+                    CategoryBudgetCard(top: top, snapshot: snapshot, currency: model.currency, compact: compactCards) { category in
                         editingBudget = ObjectRef(object: category)
                     }
                 }
@@ -316,7 +316,7 @@ extension PlanView {
             SectionHeader(title: CategoryKind.expense.title, detail: sectionDetail(expenses))
                 .spansColumns()
             ForEach(expenses, id: \.objectID) { top in
-                CategoryBudgetCard(top: top, snapshot: snapshot, currency: model.currency) { category in
+                CategoryBudgetCard(top: top, snapshot: snapshot, currency: model.currency, compact: compactCards) { category in
                     editingBudget = ObjectRef(object: category)
                 }
             }
@@ -329,7 +329,7 @@ extension PlanView {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeader(title: title, detail: detail)
                 ForEach(tops, id: \.objectID) { top in
-                    CategoryBudgetCard(top: top, snapshot: snapshot, currency: model.currency) { category in
+                    CategoryBudgetCard(top: top, snapshot: snapshot, currency: model.currency, compact: compactCards) { category in
                         editingBudget = ObjectRef(object: category)
                     }
                 }
@@ -447,8 +447,9 @@ private struct CategoryBudgetCard: View {
     let top: BudgetCategory
     let snapshot: MonthSnapshot
     let currency: CurrencyCode
+    /// Plan ▸ Compact cards (read once by the page, not by every card).
+    var compact = false
     var onSelect: (BudgetCategory) -> Void
-    @AppStorage("plan.compact") private var compact = false
 
     var body: some View {
         let children = top.childList

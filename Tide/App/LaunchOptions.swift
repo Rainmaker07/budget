@@ -26,6 +26,13 @@ enum LaunchOptions {
     /// the window shows no title, to measure what the toolbar costs.
     static var minimalToolbar: Bool { defaults.string(forKey: "benchToolbar") == "minimal" }
 
+    /// `-benchHide offset|faint` (CI timing): how a kept Mac tab is hidden.
+    static var hideStyle: String { defaults.string(forKey: "benchHide") ?? "" }
+
+    /// `-benchCards solid` (CI timing): cards without blur, to measure what
+    /// the glass costs to draw.
+    static var solidCards: Bool { defaults.string(forKey: "benchCards") == "solid" }
+
     static var opensQuickAdd: Bool { defaults.bool(forKey: "quickadd") }
 
     /// `-activity places` opens Activity on the Places view.
