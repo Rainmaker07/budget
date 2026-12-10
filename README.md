@@ -1,6 +1,6 @@
 # Tide
 
-**Version 0.7.10** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
+**Version 0.7.11** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
 
 A calm, Liquid Glass budget app for couples, for iOS 27 and macOS 27.
 

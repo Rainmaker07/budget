@@ -3,6 +3,29 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.11 — Account pages list transactions like Activity (Mac)
+
+### Changed
+- **An account's transactions on the Mac use the same list as Activity.**
+  Columns Date, Payee, Category, Amount and Balance after (for accounts with
+  their own balance), 50 to a page with the page bar, click a column title to
+  sort. Click a transaction to select it and mark it on the graph,
+  double-click to open it, right-click for Open, Edit, Duplicate, Mark as
+  Verified, Show on graph and Delete; ↑/↓, Delete and Space work as in
+  Activity. Transfers show where the money went ("→ Savings") or came from
+  ("From Joint account"). Picking a point on the graph turns to the page
+  that holds it. The list replaces the first 15 transactions and "Show all
+  transactions".
+- **Settings → Transactions per page (Mac):** 25, 50 or 100 transactions to a
+  page in Activity and on account pages (50 by default). The iPhone keeps its
+  "Transactions on account screens" setting.
+- Activity and the account pages share one list, so a change to one shows in
+  the other.
+- Activity's ✓ buttons and the filter bar's buttons are drawn by SwiftUI
+  instead of the Mac's button controls, which were put back into the window
+  each time the tab was shown. On CI Activity now shows again in about
+  127 ms (153 ms in 0.7.10, about 230 ms in 0.7.9).
+
 ## 0.7.10 — Activity in pages, quicker Activity and Plan on the Mac
 
 Measured on a real Mac with Help ▸ Measure Tab Switching in 0.7.9: Activity

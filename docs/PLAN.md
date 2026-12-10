@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.7.11 — Account pages list like Activity
+Mac account pages use Activity's list (pages, sorting, menu, keys), Transactions per page setting, SwiftUI-drawn Activity buttons.
+
 ### ✅ v0.7.10 — Activity in pages, quicker Activity and Plan
 Mac Activity 50 a page in a SwiftUI list (no table component), Plan goals wrap, Owed card loads once.
 
