@@ -193,7 +193,7 @@ struct MacActivityView: View {
                     advanced = AdvancedFilter()
                     search = ""
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(MacIconButtonStyle())
                 .labelStyle(.titleOnly)
                 .help("Show every transaction again")
             }
@@ -219,7 +219,7 @@ struct MacActivityView: View {
                 .tideShortcut("i", modifiers: [.command, .option])
         }
         .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
+        .buttonStyle(MacIconButtonStyle())
     }
 
     /// Whether anything narrows the list (account scope aside).
@@ -437,8 +437,12 @@ struct MacActivityView: View {
             } label: {
                 Image(systemName: row.verified ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(selected ? Color.white : (row.verified ? TidePalette.income : TidePalette.secondaryText))
+                    .contentShape(.rect)
             }
-            .buttonStyle(.borderless)
+            // Plain, not borderless: a borderless button is an AppKit button
+            // on the Mac, and fifty of them going back into the window made
+            // showing Activity slow.
+            .buttonStyle(.plain)
             .frame(width: Self.checkWidth)
             .help(row.verified ? "Verified" : "Not verified")
         }
@@ -709,6 +713,21 @@ private struct OnlyWhileShown: ViewModifier {
             .onKeyPress(.space) { active ? space() : .ignored }
             .onKeyPress(.upArrow) { active ? move(-1) : .ignored }
             .onKeyPress(.downArrow) { active ? move(1) : .ignored }
+    }
+}
+
+/// Like a borderless button, drawn by SwiftUI (a borderless button is an
+/// AppKit view that has to go back into the window when the tab is shown).
+private struct MacIconButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(isEnabled ? Color.primary : Color.secondary.opacity(0.5))
+            .padding(.horizontal, 4)
+            .frame(minHeight: 24)
+            .contentShape(.rect)
+            .opacity(configuration.isPressed ? 0.5 : 1)
     }
 }
 
