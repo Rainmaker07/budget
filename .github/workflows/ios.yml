@@ -284,7 +284,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             | tee mac-release.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
 
-      - name: Time Mac tab switches (Release build; as shipped, Liquid Glass off, tabs kept)
+      - name: Time and profile Mac tab switches (Release build; tabs kept, as shipped, and rebuilt)
         continue-on-error: true
         run: |
           APP=build-release/Build/Products/Release/Tide.app
@@ -304,8 +304,7 @@ jobs:
             grep "TABTIMING summary" "tab-timing-$NAME.log" || tail -20 "tab-timing-$NAME.log"
           }
           run_timing release
-          run_timing noglass -mac.liquidGlass NO
-          run_timing kepttabs -keepTabs YES
+          run_timing rebuilt -keepTabs NO
           cp tab-timing-*.log profile/ || true
           for f in profile/sample-*.txt; do
             [ -f "$f" ] || continue
