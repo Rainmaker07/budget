@@ -592,7 +592,7 @@ extension View {
 
 extension View {
     /// Toolbar items of a tab's first screen on the iPhone. On the Mac those
-    /// actions sit in the page (`MacPageActions`) so the window's toolbar is
+    /// actions sit in the page (`macPageActions`) so the window's toolbar is
     /// the same on every tab: changing its items on each switch made AppKit
     /// lay the whole toolbar out again, a large part of a tab switch's cost.
     @ViewBuilder
@@ -605,19 +605,19 @@ extension View {
     }
 }
 
-#if os(macOS)
-/// A tab's own actions at the top right of its page (Mac).
-struct MacPageActions<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Spacer(minLength: 0)
-            content
+extension View {
+    /// A tab's own actions in the top-right corner of its first section, on
+    /// the Mac (where they'd otherwise sit in the toolbar; see `tidePhoneToolbar`).
+    @ViewBuilder
+    func macPageActions<Actions: View>(@ViewBuilder _ actions: () -> Actions) -> some View {
+        #if os(macOS)
+        overlay(alignment: .topTrailing) {
+            HStack(spacing: 10) { actions() }
+                .buttonStyle(.glass)
+                .controlSize(.large)
         }
-        .buttonStyle(.glass)
-        .controlSize(.large)
-        .spansColumns()
+        #else
+        self
+        #endif
     }
 }
-#endif

@@ -46,11 +46,6 @@ struct WealthView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 TideSections(spacing: 24) {
-                    #if os(macOS)
-                    MacPageActions {
-                        Button("Add account", systemImage: "plus") { editing = .new }
-                    }
-                    #endif
                     NavigationLink {
                         SavingsTrendsView()
                     } label: {
@@ -58,6 +53,9 @@ struct WealthView: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .macPageActions {
+                        Button("Add account", systemImage: "plus") { editing = .new }
+                    }
                     .spansColumns()
 
                     if !pending.isEmpty, let month = AccountStore.checkInMonth() {

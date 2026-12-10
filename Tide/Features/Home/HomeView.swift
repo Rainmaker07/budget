@@ -22,12 +22,6 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 TideSections(spacing: 28) {
-                    #if os(macOS)
-                    MacPageActions {
-                        MonthSwitcher()
-                        HouseholdButton { sheet = .settings }
-                    }
-                    #endif
                     Button {
                         model.activityRequest = .month(model.month)
                         model.selectedTab = .activity
@@ -37,6 +31,12 @@ struct HomeView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Shows this month's transactions")
+                    .macPageActions {
+                        MonthSwitcher()
+                            .help("Choose month")
+                        HouseholdButton { sheet = .settings }
+                            .help("Settings")
+                    }
                     .spansColumns()
 
                     if !snapshot.pendingEntries.isEmpty {
