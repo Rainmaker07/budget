@@ -580,8 +580,9 @@ struct EntryEditorView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
+            // Wrapping lines, not a sideways scroller: every chip (To pocket
+            // too) stays in view, also in the Mac's narrower editor window.
+            ChipFlow(spacing: 8) {
                     Menu {
                         ForEach(household.memberList, id: \.objectID) { member in
                             Button(member.displayName) {
@@ -686,10 +687,9 @@ struct EntryEditorView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("RevPoints")
                     }
-                }
-                .padding(.vertical, 2)
             }
-            .scrollIndicators(.hidden)
+            .padding(.vertical, 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(spacing: 10) {
                 Image(systemName: "text.alignleft")

@@ -34,6 +34,11 @@ Measured on a real Mac with 0.7.11: Activity 101 ms, Plan 67 ms, Wealth
   receipt.
 
 ### Fixed
+- **Every option in the transaction editor is in view.** The row with Who
+  paid, Account, To account, To pocket, Country and so on scrolled sideways,
+  so the last ones (often "To pocket", for a transfer into a pocket of
+  another account such as a joint account) could be hidden off the edge,
+  above all in the Mac's editor window. It now wraps onto a second line.
 - **The page buttons under a list are clickable across the whole tile,**
   not only on the number. The same for the ‹ › buttons and for the column
   titles in Activity and on account pages (click anywhere in the title's
