@@ -51,6 +51,9 @@ struct BudgetEditorView: View {
                     #if os(macOS)
                     // No number pad on the Mac: type the amount.
                     .amountKeys($input, active: true)
+                    #endif
+
+                    #if os(macOS)
                     Text("Type the amount")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(TidePalette.secondaryText)
