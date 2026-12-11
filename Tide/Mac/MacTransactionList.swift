@@ -186,7 +186,6 @@ struct MacTransactionList<RowMenu: View>: View {
         HStack(spacing: Self.spacing) {
             ForEach(columns, id: \.self) { column in
                 headerButton(column)
-                    .columnFrame(column)
             }
             Image(systemName: "checkmark")
                 .frame(width: Self.checkWidth)
@@ -213,6 +212,8 @@ struct MacTransactionList<RowMenu: View>: View {
                 }
             }
             .lineLimit(1)
+            // The whole column title is clickable, not just its words.
+            .columnFrame(column)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -300,13 +301,18 @@ struct MacTransactionList<RowMenu: View>: View {
             ForEach(Array(paging.buttons(current: current).enumerated()), id: \.offset) { _, item in
                 if let item {
                     let isOn = item == current
-                    Button("\(item + 1)") { go(to: item, proxy: proxy) }
-                        .buttonStyle(.plain)
-                        .monospacedDigit()
-                        .fontWeight(isOn ? .semibold : .regular)
-                        .foregroundStyle(isOn ? Color.white : Color.primary)
-                        .frame(minWidth: 28, minHeight: 26)
-                        .background(isOn ? tint : Color.primary.opacity(0.06), in: .rect(cornerRadius: 7))
+                    // The whole tile is the button, not just the digits.
+                    Button { go(to: item, proxy: proxy) } label: {
+                        Text("\(item + 1)")
+                            .monospacedDigit()
+                            .fontWeight(isOn ? .semibold : .regular)
+                            .foregroundStyle(isOn ? Color.white : Color.primary)
+                            .padding(.horizontal, 6)
+                            .frame(minWidth: 28, minHeight: 26)
+                            .background(isOn ? tint : Color.primary.opacity(0.06), in: .rect(cornerRadius: 7))
+                            .contentShape(.rect(cornerRadius: 7))
+                    }
+                    .buttonStyle(.plain)
                         .accessibilityLabel("Page \(item + 1)")
                         .accessibilityAddTraits(isOn ? .isSelected : [])
                 } else {
@@ -329,6 +335,7 @@ struct MacTransactionList<RowMenu: View>: View {
                 .font(.callout.weight(.semibold))
                 .frame(width: 28, height: 26)
                 .background(Color.primary.opacity(enabled ? 0.06 : 0.03), in: .rect(cornerRadius: 7))
+                .contentShape(.rect(cornerRadius: 7))
         }
         .buttonStyle(.plain)
         .disabled(!enabled)

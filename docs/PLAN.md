@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.7.12 — Easier clicks, New goal stays beside goals
+Whole page tiles and column titles clickable; add tiles stay beside their tiles when there is room (TileWrap).
+
 ### ✅ v0.7.11 — Account pages list like Activity
 Mac account pages use Activity's list (pages, sorting, menu, keys), Transactions per page setting, SwiftUI-drawn Activity buttons.
 

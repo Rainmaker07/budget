@@ -3,7 +3,23 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
-## 0.7.11 — Account pages list transactions like Activity (Mac)
+## 0.7.12 — Easier clicks, New goal stays beside goals (Mac)
+
+Measured on a real Mac with 0.7.11: Activity 101 ms, Plan 67 ms, Wealth
+53 ms, Reports 54 ms, Home 55 ms (average 66 ms, down from 85 ms in 0.7.9).
+
+### Fixed
+- **The page buttons under a list are clickable across the whole tile,**
+  not only on the number. The same for the ‹ › buttons and for the column
+  titles in Activity and on account pages (click anywhere in the title's
+  column to sort).
+- **"New goal" stays beside your goals whenever there is room.** Making the
+  window wider puts Plan's goals into a narrower column; before, New goal
+  then dropped below the goals. Now the goals narrow a little to make room
+  for it, and it only goes onto its own line when it really doesn't fit.
+  Every row of tiles with an add tile at the end follows this rule.
+
+ Account pages list transactions like Activity (Mac)
 
 ### Changed
 - **An account's transactions on the Mac use the same list as Activity.**

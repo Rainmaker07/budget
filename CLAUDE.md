@@ -81,6 +81,11 @@ green releases to `main`. Never push unfinished or red work to `main`.
   `.tideLeading` / `.tideTrailing` toolbar placements, `.tideFullScreenCover`)
   instead of iPhone-only modifiers, and put anything else iPhone-only in
   `#if os(iOS)`. CI's "Mac app build" job must be green too.
+- **Add tiles stay beside their tiles.** A row of tiles ending in an "add"
+  tile (New goal, …) uses `TileWrap` (`Tide/DesignSystem/TileWrap.swift`):
+  the add tile wraps onto its own line only when there's truly no room.
+  Make whole tiles and buttons clickable, not just their text
+  (`.contentShape` on the label).
 - Pure logic lives in `Packages/TideKit` (no Core Data/SwiftUI) with Swift
   Testing tests; app-level tests live in `TideTests/`.
 - Core Data schema is built in code (`Tide/Persistence/TideModel.swift`).

@@ -229,10 +229,10 @@ struct PlanView: View {
             // Wrapping rows instead of a sideways scroller on the Mac: a
             // scroll view is an AppKit view that has to go back into the
             // window every time the tab is shown.
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], alignment: .leading, spacing: 12) {
+            // New goal stays beside the goals whenever there's room (TileWrap).
+            TileWrap(minTileWidth: 230, trailingWidth: 140) {
                 goalLinks(fillsWidth: true)
                 newGoalButton
-                    .frame(maxWidth: .infinity, minHeight: 80)
             }
             #else
             ScrollView(.horizontal) {
