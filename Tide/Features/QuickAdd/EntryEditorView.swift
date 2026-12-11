@@ -322,11 +322,8 @@ struct EntryEditorView: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.4)
                     }
-                    #if os(macOS)
-                    Text("Type the amount")
-                    #else
-                    Text(showsPad ? "Tap Done when finished" : (input.isEmpty ? "Tap to enter amount" : "Tap to change"))
-                    #endif
+                    Text(macOSOnly ? "Type the amount"
+                         : showsPad ? "Tap Done when finished" : (input.isEmpty ? "Tap to enter amount" : "Tap to change"))
                         .font(.caption.weight(.medium))
                         .foregroundStyle(TidePalette.secondaryText)
                 }
