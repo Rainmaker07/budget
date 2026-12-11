@@ -8,17 +8,22 @@ import UniformTypeIdentifiers
 struct AccountEditorView: View {
     enum Target: Identifiable {
         case new
+        /// A cash account, set up with its name and type filled in (0.7.13).
+        case newCash
         case edit(Account)
 
         var id: String {
             switch self {
             case .new: "new"
+            case .newCash: "newCash"
             case .edit(let account): account.objectID.uriRepresentation().absoluteString
             }
         }
     }
 
     let target: Target
+    /// Called with the saved account (the transaction editor picks it).
+    var onSave: ((Account) -> Void)? = nil
 
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
@@ -39,6 +44,8 @@ struct AccountEditorView: View {
     @State private var owner: Member?
     @State private var importNames = ""
     @State private var collectsPoints = false
+    /// Cash: whether transactions change the balance.
+    @State private var cashFollowsTransactions = true
     @State private var pointsRate: Decimal = 0
     @State private var pointsRules: [PointsRuleDraft] = []
     /// The rate being edited. Presented from the whole screen, not from the
@@ -51,6 +58,11 @@ struct AccountEditorView: View {
     private var existing: Account? {
         if case .edit(let account) = target { return account }
         return nil
+    }
+
+    private var isNewCash: Bool {
+        if case .newCash = target { return true }
+        return false
     }
 
     var body: some View {
@@ -107,7 +119,19 @@ struct AccountEditorView: View {
                                             value: $opening, currency: currency)
                         }
                     } footer: {
-                        Text("Tide adds and subtracts transactions from this. Correct it any time with a month-end check-in.")
+                        Text(kind == .cash && !cashFollowsTransactions
+                             ? "The cash you have. It stays at this until you change it with Set balance… or a month-end check-in."
+                             : "Tide adds and subtracts transactions from this. Correct it any time with a month-end check-in.")
+                    }
+                }
+
+                if kind == .cash {
+                    Section {
+                        Toggle("Transactions change the balance", isOn: $cashFollowsTransactions)
+                    } footer: {
+                        Text(cashFollowsTransactions
+                             ? "Paying with cash lowers this balance, and money you put in raises it."
+                             : "Cash transactions still count in your budgets and reports, but the balance stays what you set. Handy if you don't count your cash to the cent.")
                     }
                 }
 
@@ -169,7 +193,7 @@ struct AccountEditorView: View {
                     }
                 }
             }
-            .navigationTitle(existing == nil ? "New account" : "Edit account")
+            .navigationTitle(existing == nil ? (isNewCash ? "Add cash" : "New account") : "Edit account")
             .inlineTitle()
             .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -200,6 +224,11 @@ struct AccountEditorView: View {
         loaded = true
         currency = model.currency
         pointsRate = PointsStore.defaultRate
+        if isNewCash {
+            name = "Cash"
+            kind = .cash
+            colorName = "green"
+        }
         guard let account = existing else { return }
         name = account.displayName
         kind = account.kind
@@ -215,6 +244,7 @@ struct AccountEditorView: View {
         owner = account.owner
         importNames = account.importNames ?? ""
         collectsPoints = account.collectsPoints
+        cashFollowsTransactions = !account.balanceIgnoresTransactions
         pointsRate = PointsStore.accountRate(account)
         pointsRules = account.pointsRateList.map { PointsRuleDraft(member: $0.member, place: $0.place, rate: $0.rate) }
     }
@@ -238,6 +268,7 @@ struct AccountEditorView: View {
         account.colorName = colorName
         account.owner = owner
         account.collectsPoints = collectsPoints
+        account.balanceIgnoresTransactions = kind == .cash && !cashFollowsTransactions
         account.pointsPerEuro = NSDecimalNumber(decimal: pointsRate)
         for old in account.pointsRateList where !pointsRules.contains(where: { $0.member == old.member && $0.place == old.place }) {
             context.delete(old)
@@ -254,6 +285,8 @@ struct AccountEditorView: View {
             }
         }
         try? context.save()
+        AccountStore.invalidateCache()
+        onSave?(account)
         dismiss()
     }
 }
@@ -360,7 +393,8 @@ struct AccountDetailView: View {
     /// page, inside this page's scroll view.
     private func macTransactions(_ data: DetailData) -> some View {
         let rows = listRows(data)
-        let columns: [MacTransactionSort.Column] = data.balances.isEmpty
+        // Cash whose balance doesn't follow transactions: no "Balance after".
+        let columns: [MacTransactionSort.Column] = data.balances.isEmpty || !account.transactionsChangeBalance
             ? [.date, .payee, .category, .amount]
             : [.date, .payee, .category, .amount, .balance]
         return MacTransactionList(rows: rows, columns: columns, sort: $listSort, selection: $selectedEntry, page: $listPage,

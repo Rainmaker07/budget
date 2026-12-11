@@ -10,7 +10,8 @@ import TideKit
 enum AccountStore {
     /// Signed change to `account`'s balance from one transaction.
     static func flow(of entry: LedgerEntry, for account: Account) -> Decimal {
-        guard !entry.isPending else { return 0 }
+        // A cash account set not to follow its transactions (0.7.13).
+        guard !entry.isPending, account.transactionsChangeBalance else { return 0 }
         var change: Decimal = 0
         // Paid by someone else: nothing left your account, only what it paid into counts.
         if !entry.paidByOther, entry.account?.balanceAccount == account {

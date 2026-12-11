@@ -208,7 +208,7 @@ struct WealthView: View {
     private var groups: [Group] {
         _ = model.dataVersion
         let visible = model.household.accountList
-        let order = ["Everyday", "Credit cards", "Savings", "Investments", "Loans"]
+        let order = ["Everyday", "Cash", "Credit cards", "Savings", "Investments", "Loans"]
         return order.compactMap { title in
             let members = visible.filter { $0.kind.group == title }
             return members.isEmpty ? nil : Group(title: title, accounts: members)

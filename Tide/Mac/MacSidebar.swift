@@ -35,6 +35,7 @@ enum MacSidebarSetting {
 /// Activity; the net worth line opens Wealth.
 struct MacSidebar: View {
     @Environment(AppModel.self) private var model
+    @State private var addingCash = false
 
     var body: some View {
         let _ = model.dataVersion
@@ -103,8 +104,29 @@ struct MacSidebar: View {
                         }
                     }
                 }
+
+                // Cash has its own group; until there's a cash account, the
+                // group offers to add one (0.7.13).
+                if !accounts.contains(where: { $0.kind == .cash }) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Cash")
+                            .font(.caption.weight(.bold))
+                            .tracking(0.6)
+                            .textCase(.uppercase)
+                            .foregroundStyle(TidePalette.secondaryText)
+                            .padding(.horizontal, 10)
+                            .padding(.bottom, 2)
+                        row(title: "Add cash…", symbol: "plus", color: TidePalette.income, value: nil, selected: false) {
+                            addingCash = true
+                        }
+                    }
+                }
             }
             .padding(12)
+        }
+        .sheet(isPresented: $addingCash) {
+            AccountEditorView(target: .newCash)
+                .frame(minWidth: 460, minHeight: 520)
         }
         .scrollIndicators(.never)
         .frame(width: 270)

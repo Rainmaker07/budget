@@ -185,7 +185,8 @@ enum AccountKind: String, CaseIterable, Identifiable {
 
     var group: String {
         switch self {
-        case .current, .debitCard, .cash: "Everyday"
+        case .current, .debitCard: "Everyday"
+        case .cash: "Cash"
         case .creditCard: "Credit cards"
         case .savings: "Savings"
         case .investment, .metals: "Investments"
@@ -237,6 +238,17 @@ final class Account: TideObject {
 
     /// Transactions on this account can collect RevPoints.
     @NSManaged var collectsPoints: Bool
+    /// Cash accounts (0.7.13): when true, transactions on it still count in
+    /// budgets and reports but don't change its balance, which stays what
+    /// was set (Set balance…, check-ins). Stored inverted so existing
+    /// accounts keep false = transactions change the balance.
+    @NSManaged var balanceIgnoresTransactions: Bool
+
+    /// Whether this account's transactions move its balance (always, except
+    /// a cash account with that switched off).
+    var transactionsChangeBalance: Bool {
+        !(kind == .cash && balanceIgnoresTransactions)
+    }
     /// RevPoints per 1 of the home currency (0.1 = one point per 10 €).
     @NSManaged var pointsPerEuro: NSDecimalNumber?
     /// Special rates for a person or a place.

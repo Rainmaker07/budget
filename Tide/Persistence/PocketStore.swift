@@ -14,7 +14,7 @@ import TideKit
 enum PocketStore {
     /// Accounts that can have pockets: not cards, loans or investments.
     static func canHavePockets(_ account: Account) -> Bool {
-        [.current, .savings, .cash].contains(account.kind)
+        [.current, .savings, .cash].contains(account.kind) && account.transactionsChangeBalance
     }
 
     // MARK: Balances

@@ -63,6 +63,10 @@ struct EntryEditorView: View {
     /// Paid by someone outside the household (nil: by you).
     @State private var otherPayer: String?
     @State private var addingOtherPayer = false
+    /// "Add cash…" in the account menus, when there's no cash account yet:
+    /// which side the new one goes on.
+    @State private var addingCash: CashSide?
+    private enum CashSide: Identifiable { case from, to; var id: Self { self } }
     @State private var country = "DE"
     @State private var countryChosenByUser = false
     @State private var splits: [SplitDraft] = []
@@ -245,6 +249,17 @@ struct EntryEditorView: View {
         .onChange(of: currency) {
             input.setMaxFractionDigits(currency.fractionDigits)
             if !countryChosenByUser { suggestCountry() }
+        }
+        .sheet(item: $addingCash) { side in
+            AccountEditorView(target: .newCash) { cash in
+                switch side {
+                case .from:
+                    account = cash
+                    accountChosenByUser = true
+                case .to:
+                    toAccount = cash
+                }
+            }
         }
         .addOtherPayer(isPresented: $addingOtherPayer, household: household) { name in
             otherPayer = name
@@ -638,6 +653,10 @@ struct EntryEditorView: View {
                                 accountChosenByUser = true
                             }
                         }
+                        if !hasCash {
+                            Divider()
+                            Button("Add cash…", systemImage: "banknote") { addingCash = .from }
+                        }
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: account?.symbol ?? "building.columns")
@@ -658,6 +677,10 @@ struct EntryEditorView: View {
                         Menu {
                             ForEach(RecentAccounts.sorted(household.accountList.filter { $0 != account && $0.kind.hasOwnBalance }), id: \.objectID) { option in
                                 Button(option.shortLabel, systemImage: option.symbol) { toAccount = option }
+                            }
+                            if !hasCash {
+                                Divider()
+                                Button("Add cash…", systemImage: "banknote") { addingCash = .to }
                             }
                         } label: {
                             HStack(spacing: 6) {
@@ -892,6 +915,9 @@ struct EntryEditorView: View {
     }
 
     private var spendingAccounts: [Account] { household.spendingAccounts }
+
+    /// Whether there's a cash account to pick (else the menus offer "Add cash…").
+    private var hasCash: Bool { household.accountList.contains { $0.kind == .cash && !$0.isArchived } }
 
     private func linkedAccount(for category: BudgetCategory) -> Account? {
         ((category.accounts as? Set<Account>) ?? []).first { !$0.isArchived }

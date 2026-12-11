@@ -38,8 +38,9 @@ import CoreData
 /// - v15 (0.5.8): transactions checked against the real one (verified, and when)
 /// - v16 (0.5.10): pockets (sub-accounts inside an account) and the pocket
 ///   a transaction, or each side of a transfer, belongs to
+/// - v17 (0.7.13): cash accounts whose balance transactions don't change
 enum TideModel {
-    static let currentVersion = 16
+    static let currentVersion = 17
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -432,6 +433,10 @@ enum TideModel {
             relate(pocket, "entries", .toMany, .nullifyDeleteRule, entry, "pocket", .toOne, .nullifyDeleteRule)
             relate(pocket, "incomingTransfers", .toMany, .nullifyDeleteRule, entry, "toPocket", .toOne, .nullifyDeleteRule)
             entities.append(pocket)
+        }
+
+        if version >= 17 {
+            account.properties += [AttributeSpec.bool("balanceIgnoresTransactions")].map(makeAttribute)
         }
 
         let model = NSManagedObjectModel()
