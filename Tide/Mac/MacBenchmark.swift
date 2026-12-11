@@ -17,6 +17,8 @@ enum MacBenchmark {
     struct Result {
         var tabs: [(tab: AppTab, freeze: Double, blocked: Double)]
         var cpuPerSwitch: Double
+        /// Seconds left alone before each switch (0: one after another).
+        var pause: Double = 0
 
         var averageFreeze: Double {
             tabs.isEmpty ? 0 : tabs.map(\.freeze).reduce(0, +) / Double(tabs.count)
@@ -27,7 +29,11 @@ enum MacBenchmark {
             var lines = tabs.map { "\($0.tab.title): \(Int($0.freeze.rounded())) ms" }
             lines.append("Average: \(Int(averageFreeze.rounded())) ms")
             lines.append("")
-            lines.append("The longest pause after switching to each tab, averaged over three rounds (the first round, which opens each tab, isn't counted).")
+            if pause > 0 {
+                lines.append("The longest pause after switching to each tab when Tide had been left alone for \(Int(pause)) seconds before, averaged over two rounds (the first round isn't counted).")
+            } else {
+                lines.append("The longest pause after switching to each tab, averaged over three rounds (the first round, which opens each tab, isn't counted).")
+            }
             return lines.joined(separator: "\n")
         }
     }
@@ -38,7 +44,9 @@ enum MacBenchmark {
 
     /// CI: waits for the first screen, measures, logs.
     static func runOnCI(_ model: AppModel) async {
-        guard let result = await measure(model, settle: .seconds(6), perSwitch: 1.5, logs: true) else { return }
+        // `-benchPause 20`: left alone that long before each switch.
+        let pause = UserDefaults.standard.double(forKey: "benchPause")
+        guard let result = await measure(model, settle: .seconds(6), perSwitch: 1.5, pause: pause, logs: true) else { return }
         for row in result.tabs {
             log("TABTIMING summary \(row.tab.rawValue): average longest freeze \(Int(row.freeze)) ms, blocked \(Int(row.blocked)) ms")
         }
@@ -48,14 +56,15 @@ enum MacBenchmark {
     }
 
     /// Help ▸ Measure Tab Switching: about 25 seconds, then an alert with the result.
-    static func runInteractively(_ model: AppModel) async {
+    static func runInteractively(_ model: AppModel, pause: Double = 0) async {
         let start = model.selectedTab
-        guard let result = await measure(model, settle: .seconds(1), perSwitch: 1.2, logs: false) else { return }
+        guard let result = await measure(model, settle: .seconds(1), perSwitch: 1.2, pause: pause, logs: false) else { return }
         model.selectedTab = start
-        model.notice = "Tab switching on this Mac\n\n" + result.summary
+        model.notice = (pause > 0 ? "Tab switching on this Mac after pauses\n\n" : "Tab switching on this Mac\n\n") + result.summary
     }
 
-    private static func measure(_ model: AppModel, settle: Duration, perSwitch: Double, logs: Bool) async -> Result? {
+    private static func measure(_ model: AppModel, settle: Duration, perSwitch: Double, pause: Double = 0,
+                                logs: Bool) async -> Result? {
         guard !isRunning else { return nil }
         isRunning = true
         defer {
@@ -73,9 +82,21 @@ enum MacBenchmark {
         var worstByTab: [AppTab: [Double]] = [:]
         var stalledByTab: [AppTab: [Double]] = [:]
         var cpuAtRound2 = 0.0
-        for round in 1...4 {
+        // With pauses: three rounds (the first opens each tab), and the
+        // pinging stops while Tide is left alone so it really is idle.
+        let rounds = pause > 0 ? 3 : 4
+        for round in 1...rounds {
             if round == 2 { cpuAtRound2 = cpuMilliseconds() }
             for tab in tabs {
+                if pause > 0, round > 1 {
+                    timer?.cancel()
+                    timer = nil
+                    try? await Task.sleep(for: .seconds(pause))
+                    startPinging(keeping: true)
+                    try? await Task.sleep(for: .milliseconds(200))
+                }
+                // As a click on the tab would.
+                MacStayResponsive.shared.used()
                 let mark = Date.now
                 model.selectedTab = tab
                 try? await Task.sleep(for: .seconds(perSwitch))
@@ -94,8 +115,8 @@ enum MacBenchmark {
             return values.isEmpty ? 0 : values.reduce(0, +) / Double(values.count)
         }
         let rows = tabs.map { (tab: $0, freeze: average(worstByTab[$0]), blocked: average(stalledByTab[$0])) }
-        let cpuPerSwitch = (cpuMilliseconds() - cpuAtRound2) / Double(3 * tabs.count)
-        return Result(tabs: rows, cpuPerSwitch: cpuPerSwitch)
+        let cpuPerSwitch = (cpuMilliseconds() - cpuAtRound2) / Double((rounds - 1) * tabs.count)
+        return Result(tabs: rows, cpuPerSwitch: cpuPerSwitch, pause: pause)
     }
 
     /// CPU time the app has used so far (all threads): steadier than wall
@@ -107,8 +128,8 @@ enum MacBenchmark {
         return ms(usage.ru_utime) + ms(usage.ru_stime)
     }
 
-    private static func startPinging() {
-        pings = []
+    private static func startPinging(keeping: Bool = false) {
+        if !keeping { pings = [] }
         let source = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .userInteractive))
         source.schedule(deadline: .now(), repeating: .milliseconds(5))
         source.setEventHandler {

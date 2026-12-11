@@ -3,10 +3,29 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
-## 0.7.12 — Easier clicks, New goal stays beside goals (Mac)
+## 0.7.12 — A clearer Plan header, easier clicks, quicker after pauses
 
 Measured on a real Mac with 0.7.11: Activity 101 ms, Plan 67 ms, Wealth
 53 ms, Reports 54 ms, Home 55 ms (average 66 ms, down from 85 ms in 0.7.9).
+
+### Changed
+- **Plan's top tile leads with what's left to spend** (Limits mode, iPhone
+  and Mac). The big figure is what's left of the budget, with "of €3,160
+  budgeted · €1,935 spent" under it and a tag saying On track, Ahead of pace
+  or Over budget. A bar shows what's spent, striped for bills still to come,
+  with a "today" tick where you'd be spending evenly through the month, and
+  how much you can spend a day for the days left. The bills line is now part
+  of the tile (tap it for the list) instead of a card of its own, so Plan
+  draws one card less. Tap the tile for the budget history, as before.
+- **Tide stays quick for a few minutes after you use it (Mac).** When an app
+  sits idle, macOS slows it down (App Nap), so the first tab switch after a
+  pause was slower than the ones after it. Tide now asks macOS not to for
+  3 minutes after your last click, key or scroll in it. This uses no CPU of
+  its own and ends when you switch to another app, so the Mac's speed and
+  battery are unaffected.
+- **Help ▸ Measure Tab Switching After Pauses** (Mac) times each tab after
+  leaving Tide alone for 20 seconds (about 4 minutes; leave the Mac alone
+  while it runs). CI times this too, with and without the change above.
 
 ### Fixed
 - **The page buttons under a list are clickable across the whole tile,**

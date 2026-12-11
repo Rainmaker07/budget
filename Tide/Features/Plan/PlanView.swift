@@ -40,26 +40,10 @@ struct PlanView: View {
                     MonthStepper()
                         .spansColumns()
                     #endif
-                    NavigationLink {
-                        BudgetHistoryReportView()
-                    } label: {
-                        PlanHeader(summary: snapshot.summary, currency: model.currency)
-                            .contentShape(.rect(cornerRadius: 28))
+                    PlanHeader(summary: snapshot.summary, currency: model.currency, month: model.month) {
+                        showsBills = true
                     }
-                    .buttonStyle(.plain)
                     .spansColumns()
-                    if snapshot.summary.mode == .limits, snapshot.summary.upcomingBills > 0 {
-                        Button { showsBills = true } label: {
-                            Label("\(model.money(snapshot.summary.upcomingBills).formatted(cents: false)) in bills still to come this month",
-                                  systemImage: "calendar.badge.clock")
-                                .font(.subheadline)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(14)
-                                .contentShape(.rect(cornerRadius: 24))
-                                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
-                        }
-                        .buttonStyle(.plain)
-                    }
 
                     if !hasBudgets {
                         quickStartCard
@@ -422,56 +406,218 @@ struct MonthStepper: View {
     }
 }
 
-/// Limits: budgeted / spent / left. Every Euro: ready to assign.
+/// Limits: what's left to spend, with a bar of spent (and bills still to
+/// come) against the budget and a tick for today. Every Euro: ready to assign.
+/// The figures come from the month's summary; the bar is one Canvas.
 private struct PlanHeader: View {
     var summary: MonthSummary
     var currency: CurrencyCode
+    var month: MonthKey
+    var onBills: () -> Void
 
     var body: some View {
         GlassCard(tint: TidePalette.accent(for: summary.health)) {
             switch summary.mode {
-            case .limits:
-                HStack(alignment: .top) {
-                    stat("Budgeted", summary.expenseBudgeted)
-                    stat("Spent", summary.expenseSpent)
-                    stat("Left", summary.expenseBudgeted - summary.expenseSpent)
-                }
-            case .everyDollar:
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(summary.headlineTitle)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(TidePalette.secondaryText)
-                        .textCase(.uppercase)
-                    AmountText(money: Money(summary.headline, currency), cents: false)
-                        .font(.tideNumber(44, weight: .bold))
-                        .foregroundStyle(summary.headline < 0 ? TidePalette.accent(for: .over) : .primary)
-                    Text(summary.headline > 0 ? "Give it a job: tap a category below."
-                         : summary.headline < 0 ? "More is assigned than you've received. Lower a budget."
-                         : "Every euro has a job.")
-                        .font(.subheadline)
-                        .foregroundStyle(TidePalette.secondaryText)
-                    if summary.incomeExpected > 0 {
-                        Text("Includes \(Money(summary.incomeExpected, currency).formatted(cents: false)) planned income still to come.")
-                            .font(.caption)
+            case .limits where summary.hasExpenseBudget:
+                VStack(alignment: .leading, spacing: 0) {
+                    NavigationLink { BudgetHistoryReportView() } label: {
+                        limits.contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    if summary.upcomingBills > 0 {
+                        Button(action: onBills) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "calendar.badge.clock")
+                                Text("\(money(summary.upcomingBills)) in bills still to come")
+                                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                            }
+                            .font(.footnote)
                             .foregroundStyle(TidePalette.secondaryText)
+                            .padding(.top, 10)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
+            case .limits:
+                NavigationLink { BudgetHistoryReportView() } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SPENT THIS MONTH")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(TidePalette.secondaryText)
+                        AmountText(money: Money(summary.expenseSpent, currency), cents: false)
+                            .font(.tideNumber(40, weight: .bold))
+                        Text("Set budgets below to see what's left to spend.")
+                            .font(.subheadline)
+                            .foregroundStyle(TidePalette.secondaryText)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            case .everyDollar:
+                NavigationLink { BudgetHistoryReportView() } label: {
+                    everyDollar.contentShape(.rect)
+                }
+                .buttonStyle(.plain)
             }
         }
     }
 
-    private func stat(_ title: String, _ value: Decimal) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.caption.weight(.semibold))
+    private func money(_ value: Decimal) -> String {
+        Money(value, currency).formatted(cents: false)
+    }
+
+    private var pace: BudgetPace {
+        BudgetPace(summary: summary, monthProgress: month.progress(at: .now))
+    }
+
+    private var statusText: String {
+        switch summary.health {
+        case .over: "Over budget"
+        case .watch: "Ahead of pace"
+        case .calm: "On track"
+        }
+    }
+
+    private var dailyText: String? {
+        let days = month.daysRemaining(from: .now)
+        guard pace.today != nil, days > 0 else { return nil }
+        guard let daily = summary.dailyAllowance else {
+            return summary.headline <= 0 ? "Nothing left for the \(days) days to go" : nil
+        }
+        return "\(Money(daily, currency).formatted(cents: false)) a day for the \(days) \(days == 1 ? "day" : "days") left"
+    }
+
+    @ViewBuilder private var limits: some View {
+        let pace = pace
+        let over = pace.left < 0
+        let accent = TidePalette.accent(for: summary.health)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(over ? "OVER BUDGET BY" : "LEFT TO SPEND")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(TidePalette.secondaryText)
+                    AmountText(money: Money(abs(pace.left), currency), cents: false)
+                        .font(.tideNumber(40, weight: .bold))
+                        .foregroundStyle(over ? accent : .primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    Text("of \(money(summary.expenseBudgeted)) budgeted · \(money(summary.expenseSpent)) spent")
+                        .font(.subheadline)
+                        .foregroundStyle(TidePalette.secondaryText)
+                        .monospacedDigit()
+                }
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 6) {
+                    Text(statusText)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(accent)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(accent.opacity(0.14), in: .capsule)
+                    #if os(macOS)
+                    if let dailyText {
+                        Text(dailyText)
+                            .font(.subheadline)
+                            .foregroundStyle(TidePalette.secondaryText)
+                    }
+                    #endif
+                }
+            }
+            #if os(iOS)
+            if let dailyText {
+                Text(dailyText)
+                    .font(.subheadline)
+                    .foregroundStyle(TidePalette.secondaryText)
+                    .padding(.top, 2)
+            }
+            #endif
+            PaceBar(pace: pace, color: over ? accent : TidePalette.accent(for: .calm))
+                .frame(height: 30)
+                .padding(.top, 10)
+            HStack {
+                Text("\(pace.spentPercent)% spent")
+                Spacer()
+                if let today = pace.today {
+                    Text("\(Int((today * 100).rounded()))% of the month gone")
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(TidePalette.secondaryText)
+            .monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var everyDollar: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(summary.headlineTitle)
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(TidePalette.secondaryText)
-            AmountText(money: Money(value, currency), cents: false)
-                .font(.tideNumber(22, weight: .bold))
-                .foregroundStyle(value < 0 ? TidePalette.accent(for: .over) : .primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .textCase(.uppercase)
+            AmountText(money: Money(summary.headline, currency), cents: false)
+                .font(.tideNumber(44, weight: .bold))
+                .foregroundStyle(summary.headline < 0 ? TidePalette.accent(for: .over) : .primary)
+            Text(summary.headline > 0 ? "Give it a job: tap a category below."
+                 : summary.headline < 0 ? "More is assigned than you've received. Lower a budget."
+                 : "Every euro has a job.")
+                .font(.subheadline)
+                .foregroundStyle(TidePalette.secondaryText)
+            if summary.incomeExpected > 0 {
+                Text("Includes \(Money(summary.incomeExpected, currency).formatted(cents: false)) planned income still to come.")
+                    .font(.caption)
+                    .foregroundStyle(TidePalette.secondaryText)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Spent (solid) and bills still to come (striped) against the budget, with
+/// a tick and "today" over where an even month would be. One Canvas, so it
+/// costs a single drawing however it changes.
+private struct PaceBar: View {
+    var pace: BudgetPace
+    var color: Color
+
+    var body: some View {
+        Canvas { context, size in
+            let barHeight: CGFloat = 10
+            let top = size.height - barHeight - 4
+            let track = CGRect(x: 0, y: top, width: size.width, height: barHeight)
+            context.fill(Path(roundedRect: track, cornerRadius: barHeight / 2), with: .color(.primary.opacity(0.09)))
+            if pace.spent > 0 {
+                let fill = CGRect(x: 0, y: top, width: max(barHeight, size.width * pace.spent), height: barHeight)
+                context.fill(Path(roundedRect: fill, cornerRadius: barHeight / 2), with: .color(color))
+            }
+            if pace.bills > 0 {
+                let rect = CGRect(x: size.width * pace.spent, y: top, width: size.width * pace.bills, height: barHeight)
+                var bills = context
+                bills.clip(to: Path(roundedRect: track, cornerRadius: barHeight / 2))
+                bills.fill(Path(rect), with: .color(color.opacity(0.18)))
+                var stripes = Path()
+                var x = rect.minX - barHeight
+                while x < rect.maxX {
+                    stripes.move(to: CGPoint(x: x, y: rect.maxY))
+                    stripes.addLine(to: CGPoint(x: x + barHeight, y: rect.minY))
+                    x += 5
+                }
+                bills.clip(to: Path(rect))
+                bills.stroke(stripes, with: .color(color.opacity(0.45)), lineWidth: 1.5)
+            }
+            if let today = pace.today {
+                let x = min(size.width - 1, max(1, size.width * today))
+                let tick = CGRect(x: x - 1, y: top - 5, width: 2, height: barHeight + 10)
+                context.fill(Path(roundedRect: tick, cornerRadius: 1), with: .color(.primary))
+                let label = context.resolve(Text("today").font(.caption2).foregroundStyle(.secondary))
+                let labelSize = label.measure(in: size)
+                let labelX = min(size.width - labelSize.width / 2, max(labelSize.width / 2, x))
+                context.draw(label, at: CGPoint(x: labelX, y: top - 7 - labelSize.height / 2))
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

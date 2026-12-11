@@ -20,6 +20,7 @@ struct TideMacApp: App {
             DemoData.populate(persistence.viewContext, mode: LaunchOptions.budgetMode ?? .limits)
         }
         _model = State(initialValue: AppModel(context: persistence.viewContext))
+        DispatchQueue.main.async { MacStayResponsive.shared.start() }
     }
 
     var body: some Scene {
@@ -174,6 +175,12 @@ struct MacCommands: Commands {
             // long each switch froze the window on this Mac.
             Button("Measure Tab Switching") {
                 if let model { Task { await MacBenchmark.runInteractively(model) } }
+            }
+            .disabled(model == nil)
+            // The same after a 20-second pause before each switch (about
+            // 4 minutes): leave the Mac alone while it runs.
+            Button("Measure Tab Switching After Pauses") {
+                if let model { Task { await MacBenchmark.runInteractively(model, pause: 20) } }
             }
             .disabled(model == nil)
         }

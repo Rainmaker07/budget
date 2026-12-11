@@ -298,7 +298,7 @@ jobs:
             if [ "${PROFILE:-yes}" = yes ]; then
               ( sleep "${SAMPLE_AT:-14}"; sample "$PID" "${SAMPLE_FOR:-22}" 1 -mayDie -file "profile/sample-$NAME.txt" >/dev/null 2>&1 ) &
             fi
-            for j in $(seq 1 40); do grep -q "TABTIMING done" "tab-timing-$NAME.log" && break; sleep 3; done
+            for j in $(seq 1 100); do grep -q "TABTIMING done" "tab-timing-$NAME.log" && break; sleep 3; done
             sleep 2
             kill "$PID" || true
             sleep 2
@@ -313,6 +313,11 @@ jobs:
             # between runs than the all-tabs round (the runner's speed varies).
             PROFILE=no run_timing only-plan -benchTabs plan,home
             PROFILE=no run_timing only-activity -benchTabs activity,home
+            # Left alone 20 s before each switch, with and without holding
+            # off App Nap (MacStayResponsive): is the first switch after a
+            # pause slower, and does keeping Tide awake help?
+            PROFILE=no run_timing paused-awake -benchTabs activity,plan -benchPause 20
+            PROFILE=no run_timing paused-napping -benchTabs activity,plan -benchPause 20 -keepWarm NO
             exit 0
           fi
           # The setups compared, each three times, interleaved: one run on a
