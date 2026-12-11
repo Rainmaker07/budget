@@ -27,6 +27,12 @@ Measured on a real Mac with 0.7.11: Activity 101 ms, Plan 67 ms, Wealth
   leaving Tide alone for 20 seconds (about 4 minutes; leave the Mac alone
   while it runs). CI times this too, with and without the change above.
 
+- **Press V to verify the selected transaction** (Mac), in Activity and on
+  account pages; press it again to undo. Use ↑/↓ to move between
+  transactions, so you can check a whole list without the mouse. Space still
+  verifies when the verify option is on in Settings, and otherwise opens the
+  receipt.
+
 ### Fixed
 - **The page buttons under a list are clickable across the whole tile,**
   not only on the number. The same for the ‹ › buttons and for the column

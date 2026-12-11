@@ -155,6 +155,10 @@ struct MacTransactionList<RowMenu: View>: View {
             }, space: {
                 guard let selection else { return .ignored }
                 return onSpace(selection)
+            }, verify: {
+                guard let selection else { return .ignored }
+                onToggleVerified(selection)
+                return .handled
             }, move: { step in
                 move(step, proxy: proxy)
             }))
@@ -241,7 +245,7 @@ struct MacTransactionList<RowMenu: View>: View {
             // Plain, not borderless: a borderless button is an AppKit view.
             .buttonStyle(.plain)
             .frame(width: Self.checkWidth)
-            .help(row.verified ? "Verified" : "Not verified")
+            .help(row.verified ? "Verified (press V to undo)" : "Not verified (select and press V)")
         }
         .lineLimit(1)
         .padding(.horizontal, 12)
@@ -381,18 +385,21 @@ struct MacTransactionList<RowMenu: View>: View {
     }
 }
 
-/// Delete, Space and ↑/↓ for the list, switched off while its screen is a
+/// Delete, Space, V (verify) and ↑/↓ for the list, switched off while its screen is a
 /// hidden tab (it can keep keyboard focus when another tab is shown).
 private struct ListKeys: ViewModifier {
     @Environment(\.tideTabActive) private var active
     let delete: () -> Void
     let space: () -> KeyPress.Result
+    let verify: () -> KeyPress.Result
     let move: (Int) -> KeyPress.Result
 
     func body(content: Content) -> some View {
         content
             .onDeleteCommand(perform: active ? delete : nil)
             .onKeyPress(.space) { active ? space() : .ignored }
+            // V marks the selected transaction verified (again: not verified).
+            .onKeyPress(KeyEquivalent("v")) { active ? verify() : .ignored }
             .onKeyPress(.upArrow) { active ? move(-1) : .ignored }
             .onKeyPress(.downArrow) { active ? move(1) : .ignored }
     }
