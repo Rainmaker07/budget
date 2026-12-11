@@ -316,6 +316,8 @@ jobs:
             # Left alone 20 s before each switch: the first switch after a
             # pause (0.7.12 measured it about twice as slow as quick switches).
             PROFILE=no run_timing paused -benchTabs activity,plan -benchPause 20
+            # The same with the old one-minute balance cache (0.7.13).
+            PROFILE=no run_timing paused-oldcache -benchTabs activity,plan -benchPause 20 -cacheExpiry 60
             exit 0
           fi
           # The setups compared, each three times, interleaved: one run on a
