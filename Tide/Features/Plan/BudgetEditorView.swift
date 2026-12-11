@@ -48,6 +48,13 @@ struct BudgetEditorView: View {
                             .foregroundStyle(input.isEmpty ? HierarchicalShapeStyle.tertiary : HierarchicalShapeStyle.primary)
                     }
                     .frame(maxWidth: .infinity)
+                    #if os(macOS)
+                    // No number pad on the Mac: type the amount.
+                    .amountKeys($input, active: true)
+                    Text("Type the amount")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(TidePalette.secondaryText)
+                    #endif
 
                     suggestions
 
@@ -79,8 +86,10 @@ struct BudgetEditorView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 10) {
+                    #if os(iOS)
                     NumberPad(showsSeparator: input.showsSeparatorKey) { input.press($0) }
                         .amountKeys($input, active: true)
+                    #endif
                     Button(action: save) {
                         Text(input.isEmpty && hadBudget ? "Remove budget" : "Set \(model.money(input.value).formatted(cents: false)) for \(monthName)")
                             .font(.headline)

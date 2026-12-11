@@ -74,14 +74,18 @@ extension View {
     /// Lets a keyboard type into `input` while `active` (the number pad is
     /// showing): digits, the decimal separator (. or ,), Delete (⌫ and ⌦),
     /// and Return, which calls `onReturn`.
-    func amountKeys(_ input: Binding<AmountInput>, active: Bool, onReturn: (() -> Void)? = nil) -> some View {
-        modifier(AmountKeys(input: input, active: active, onReturn: onReturn))
+    /// Changing `focusRequest` puts the keyboard focus back on the amount
+    /// (the Mac, where the amount is typed and there's no number pad).
+    func amountKeys(_ input: Binding<AmountInput>, active: Bool, focusRequest: Int = 0,
+                    onReturn: (() -> Void)? = nil) -> some View {
+        modifier(AmountKeys(input: input, active: active, focusRequest: focusRequest, onReturn: onReturn))
     }
 }
 
 private struct AmountKeys: ViewModifier {
     @Binding var input: AmountInput
     var active: Bool
+    var focusRequest: Int
     var onReturn: (() -> Void)?
     @FocusState private var focused: Bool
 
@@ -93,6 +97,7 @@ private struct AmountKeys: ViewModifier {
             .onKeyPress(phases: .down) { press in typed(press) }
             .onAppear { if active { DispatchQueue.main.async { focused = true } } }
             .onChange(of: active) { DispatchQueue.main.async { focused = active } }
+            .onChange(of: focusRequest) { if active { DispatchQueue.main.async { focused = true } } }
     }
 
     private func typed(_ press: KeyPress) -> KeyPress.Result {

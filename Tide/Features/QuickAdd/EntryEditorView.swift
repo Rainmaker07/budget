@@ -78,6 +78,8 @@ struct EntryEditorView: View {
     @State private var editingPoints = false
     @State private var pointsText = ""
     @State private var showsPad = false
+    /// The Mac: a click on the amount gives it the keyboard again.
+    @State private var amountFocusRequest = 0
     @State private var scanning = false
     /// A scanned receipt photo to keep with the transaction.
     @State private var receiptData: Data?
@@ -300,7 +302,11 @@ struct EntryEditorView: View {
         VStack(spacing: 8) {
             Button {
                 focusedField = nil
+                #if os(macOS)
+                amountFocusRequest += 1
+                #else
                 withAnimation(.snappy) { showsPad.toggle() }
+                #endif
             } label: {
                 VStack(spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -316,7 +322,11 @@ struct EntryEditorView: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.4)
                     }
+                    #if os(macOS)
+                    Text("Type the amount")
+                    #else
                     Text(showsPad ? "Tap Done when finished" : (input.isEmpty ? "Tap to enter amount" : "Tap to change"))
+                    #endif
                         .font(.caption.weight(.medium))
                         .foregroundStyle(TidePalette.secondaryText)
                 }
@@ -326,9 +336,12 @@ struct EntryEditorView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Amount \(Money(input.value, currency).formatted())")
-            .accessibilityHint("Opens the number pad")
-            // Typed digits, Delete (⌫) and Return reach the amount.
-            .amountKeys($input, active: showsPad) { hidePad() }
+            .accessibilityHint(macOSOnly ? "Type the amount" : "Opens the number pad")
+            // Typed digits, Delete (⌫) and Return reach the amount. On the
+            // Mac there's no number pad: the amount always takes the keys
+            // (when it has the focus: from the start, or after a click on it).
+            .amountKeys($input, active: macOSOnly || showsPad, focusRequest: amountFocusRequest,
+                        onReturn: macOSOnly ? nil : { hidePad() })
 
             Menu {
                 let recents = AppSettings.recentCurrencies.map { CurrencyCode($0) }.filter { $0 != baseCurrency }
@@ -857,6 +870,14 @@ struct EntryEditorView: View {
         if isForeign, chargedAmount == nil { return "Enter the \(baseCurrency.rawValue) amount" }
         let amount = Money(input.value, currency).formatted()
         return mode.isEditing ? "Save \(amount)" : "Add \(amount)"
+    }
+
+    private var macOSOnly: Bool {
+        #if os(macOS)
+        true
+        #else
+        false
+        #endif
     }
 
     private func hidePad() {

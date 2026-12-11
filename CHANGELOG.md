@@ -34,11 +34,12 @@ Measured on a real Mac with 0.7.11: Activity 101 ms, Plan 67 ms, Wealth
   receipt.
 
 ### Fixed
-- **Amounts take the keyboard.** In the transaction editor with the number
-  pad open (click or tap the amount), and in the budget editor, type digits
-  and . or , on a keyboard; Delete (⌫) removes the last digit, and Return is
-  Done in the transaction editor. Before, only the on-screen keys worked. On
-  the Mac, and on an iPhone or iPad with a keyboard attached.
+- **Amounts take the keyboard.** Type digits and . or , ; Delete (⌫)
+  removes the last digit. On the Mac the on-screen number pad is gone from
+  the transaction and budget editors: the amount takes the keys as soon as
+  the editor opens (click the amount to give it the keys back after typing a
+  place or note). On an iPhone or iPad with a keyboard attached, the keys
+  work while the number pad is open, and Return is Done.
 - **Every option in the transaction editor is in view.** The row with Who
   paid, Account, To account, To pocket, Country and so on scrolled sideways,
   so the last ones (often "To pocket", for a transfer into a pocket of
