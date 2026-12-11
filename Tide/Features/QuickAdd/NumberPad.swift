@@ -69,3 +69,57 @@ struct NumberPad: View {
         }
     }
 }
+
+extension View {
+    /// Lets a keyboard type into `input` while `active` (the number pad is
+    /// showing): digits, the decimal separator (. or ,), Delete (⌫ and ⌦),
+    /// and Return, which calls `onReturn`.
+    func amountKeys(_ input: Binding<AmountInput>, active: Bool, onReturn: (() -> Void)? = nil) -> some View {
+        modifier(AmountKeys(input: input, active: active, onReturn: onReturn))
+    }
+}
+
+private struct AmountKeys: ViewModifier {
+    @Binding var input: AmountInput
+    var active: Bool
+    var onReturn: (() -> Void)?
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focusable(active)
+            .focused($focused)
+            .focusEffectDisabled()
+            .onKeyPress(phases: .down) { press in typed(press) }
+            .onAppear { if active { DispatchQueue.main.async { focused = true } } }
+            .onChange(of: active) { DispatchQueue.main.async { focused = active } }
+    }
+
+    private func typed(_ press: KeyPress) -> KeyPress.Result {
+        guard active else { return .ignored }
+        switch press.key {
+        case .delete, .deleteForward:
+            input.press(.delete)
+            return .handled
+        case .return:
+            guard let onReturn else { return .ignored }
+            onReturn()
+            return .handled
+        default:
+            break
+        }
+        guard press.modifiers.subtracting(.shift).isEmpty, !press.characters.isEmpty else { return .ignored }
+        var keys: [AmountInput.Key] = []
+        for character in press.characters {
+            if character.isASCII, let digit = character.wholeNumberValue {
+                keys.append(.digit(digit))
+            } else if character == "." || character == "," {
+                if input.showsSeparatorKey { keys.append(.separator) }
+            } else {
+                return .ignored
+            }
+        }
+        for key in keys { input.press(key) }
+        return .handled
+    }
+}

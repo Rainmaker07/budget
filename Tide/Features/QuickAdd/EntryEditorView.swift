@@ -327,6 +327,8 @@ struct EntryEditorView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Amount \(Money(input.value, currency).formatted())")
             .accessibilityHint("Opens the number pad")
+            // Typed digits, Delete (⌫) and Return reach the amount.
+            .amountKeys($input, active: showsPad) { hidePad() }
 
             Menu {
                 let recents = AppSettings.recentCurrencies.map { CurrencyCode($0) }.filter { $0 != baseCurrency }

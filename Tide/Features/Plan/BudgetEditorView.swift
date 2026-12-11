@@ -80,6 +80,7 @@ struct BudgetEditorView: View {
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 10) {
                     NumberPad(showsSeparator: input.showsSeparatorKey) { input.press($0) }
+                        .amountKeys($input, active: true)
                     Button(action: save) {
                         Text(input.isEmpty && hadBudget ? "Remove budget" : "Set \(model.money(input.value).formatted(cents: false)) for \(monthName)")
                             .font(.headline)
