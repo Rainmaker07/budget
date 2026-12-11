@@ -95,8 +95,6 @@ enum MacBenchmark {
                     startPinging(keeping: true)
                     try? await Task.sleep(for: .milliseconds(200))
                 }
-                // As a click on the tab would.
-                MacStayResponsive.shared.used()
                 let mark = Date.now
                 model.selectedTab = tab
                 try? await Task.sleep(for: .seconds(perSwitch))

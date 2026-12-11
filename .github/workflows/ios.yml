@@ -313,11 +313,9 @@ jobs:
             # between runs than the all-tabs round (the runner's speed varies).
             PROFILE=no run_timing only-plan -benchTabs plan,home
             PROFILE=no run_timing only-activity -benchTabs activity,home
-            # Left alone 20 s before each switch, with and without holding
-            # off App Nap (MacStayResponsive): is the first switch after a
-            # pause slower, and does keeping Tide awake help?
-            PROFILE=no run_timing paused-awake -benchTabs activity,plan -benchPause 20
-            PROFILE=no run_timing paused-napping -benchTabs activity,plan -benchPause 20 -keepWarm NO
+            # Left alone 20 s before each switch: the first switch after a
+            # pause (0.7.12 measured it about twice as slow as quick switches).
+            PROFILE=no run_timing paused -benchTabs activity,plan -benchPause 20
             exit 0
           fi
           # The setups compared, each three times, interleaved: one run on a

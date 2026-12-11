@@ -20,7 +20,6 @@ struct TideMacApp: App {
             DemoData.populate(persistence.viewContext, mode: LaunchOptions.budgetMode ?? .limits)
         }
         _model = State(initialValue: AppModel(context: persistence.viewContext))
-        DispatchQueue.main.async { MacStayResponsive.shared.start() }
     }
 
     var body: some Scene {

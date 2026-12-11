@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.7.13 — Cash
+Cash group in the sidebar and Wealth, Add cash… in the sidebar and the transaction editor, per-account "Transactions change the balance" (schema v17).
+
 ### ✅ v0.7.12 — Clearer Plan header, easier clicks, quicker after pauses
 Plan header leads with what's left (pace bar, per-day figure, bills inside), App Nap held off 3 min after use on the Mac, whole page tiles and column titles clickable; add tiles stay beside their tiles when there is room (TileWrap).
 

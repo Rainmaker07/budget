@@ -3,6 +3,31 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.13 — Cash
+
+### Added
+- **Add cash from the sidebar and the transaction editor.** Cash accounts
+  have their own Cash group in the Mac sidebar and in Wealth. Until you have
+  one, the sidebar's Cash group shows Add cash…, and the transaction
+  editor's Account and To account menus end with it (for a cash machine
+  withdrawal, pick it as To account). It opens the account form ready for
+  cash, and the new account is picked for the transaction.
+- **Transactions change the balance (cash accounts).** A switch on each cash
+  account, on by default. Off, cash transactions still count in your budgets
+  and reports, but the cash balance stays what you set (Set balance… or a
+  month-end check-in), for when you don't count your cash to the cent. The
+  other account of a transfer still changes: taking €50 out at a cash
+  machine still lowers your current account. Such an account shows no
+  "Balance after" column and has no pockets.
+- The database gets a new version (v17) with this setting; older versions
+  are kept, so your data upgrades as before.
+
+### Removed
+- Holding off App Nap after you use Tide (0.7.12). CI measured the first
+  switch after a pause the same with and without it (about 205–215 ms, twice
+  a quick switch), so it didn't help and is gone. Help ▸ Measure Tab
+  Switching After Pauses stays.
+
 ## 0.7.12 — A clearer Plan header, easier clicks, quicker after pauses
 
 Measured on a real Mac with 0.7.11: Activity 101 ms, Plan 67 ms, Wealth
