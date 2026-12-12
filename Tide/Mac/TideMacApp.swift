@@ -129,6 +129,7 @@ private struct MacWindowContent: View {
 
     var body: some View {
         MacRootView()
+            .undoToast()
             .tideLiquidGlassSetting()
             .environment(model)
             .environment(\.managedObjectContext, model.context)

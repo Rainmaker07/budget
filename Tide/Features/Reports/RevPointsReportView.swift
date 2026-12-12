@@ -245,8 +245,7 @@ private struct RedemptionRow: View {
                 }
             }
             Button("Delete", systemImage: "trash", role: .destructive) {
-                context.delete(redemption)
-                try? context.save()
+                UndoCenter.shared.delete([redemption], named: "Delete Redemption", context: context)
             }
         }
     }

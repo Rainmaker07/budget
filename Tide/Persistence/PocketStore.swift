@@ -86,12 +86,12 @@ enum PocketStore {
     static func delete(_ pocket: Pocket, context: NSManagedObjectContext) {
         let account = pocket.account
         let tagged = entries(for: pocket)
-        for entry in tagged where entry.kind == .transfer && entry.account == entry.toAccount {
+        let doomed = tagged.filter { entry in
+            guard entry.kind == .transfer && entry.account == entry.toAccount else { return false }
             let other = entry.pocket == pocket ? entry.toPocket : entry.pocket
-            if other == nil || other == pocket { context.delete(entry) }
+            return other == nil || other == pocket
         }
-        context.delete(pocket)
-        try? context.save()
+        UndoCenter.shared.delete(doomed + [pocket], named: "Delete Pocket", context: context)
         if let account {
             for (index, remaining) in account.pocketList.enumerated() { remaining.sortOrder = Int16(index) }
             try? context.save()

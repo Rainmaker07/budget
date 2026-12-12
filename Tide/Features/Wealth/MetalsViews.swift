@@ -240,8 +240,7 @@ struct MetalItemEditor: View {
             }
             .confirmationDialog("Delete this item?", isPresented: $confirmingDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
-                    if let item { context.delete(item) }
-                    try? context.save()
+                    if let item { UndoCenter.shared.delete([item], named: "Delete Item", context: context) }
                     dismiss()
                 }
             }

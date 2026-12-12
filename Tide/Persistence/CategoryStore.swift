@@ -69,6 +69,12 @@ enum CategoryStore {
     /// Deletes a category and its subcategories. Their transactions move to
     /// `target` first; their budgets are deleted with them.
     static func delete(_ category: BudgetCategory, movingTransactionsTo target: BudgetCategory?, context: NSManagedObjectContext) {
+        UndoCenter.shared.delete([category], named: "Delete Category", context: context) {
+            removeCategory(category, movingTransactionsTo: target, context: context)
+        }
+    }
+
+    private static func removeCategory(_ category: BudgetCategory, movingTransactionsTo target: BudgetCategory?, context: NSManagedObjectContext) {
         let tree = category.subtree
         if let target {
             for node in tree {
@@ -85,7 +91,6 @@ enum CategoryStore {
         if let siblingsParent {
             applyOrder(siblingsParent.allChildren.filter { $0 != category }, context: context)
         }
-        try? context.save()
     }
 
     /// A curated set of SF Symbols for category and place icons.

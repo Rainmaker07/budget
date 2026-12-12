@@ -220,8 +220,7 @@ enum PlaceStore {
     @discardableResult
     static func removeUnused(in household: Household, context: NSManagedObjectContext) -> Int {
         let places = unused(in: household, context: context)
-        for place in places { context.delete(place) }
-        try? context.save()
+        UndoCenter.shared.delete(places, named: places.count == 1 ? "Remove Place" : "Remove \(places.count) Places", context: context)
         return places.count
     }
 }

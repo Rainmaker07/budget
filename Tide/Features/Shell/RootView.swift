@@ -37,6 +37,7 @@ struct RootView: View {
         .sheet(isPresented: $model.showsQuickAdd) {
             EntryEditorView(mode: .new)
         }
+        .undoToast()
         .task {
             if LaunchOptions.opensQuickAdd { model.showsQuickAdd = true }
         }

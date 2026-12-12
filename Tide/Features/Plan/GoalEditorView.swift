@@ -132,8 +132,7 @@ struct GoalEditorView: View {
             }
             .confirmationDialog("Delete this goal?", isPresented: $confirmingDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
-                    if let existing { context.delete(existing) }
-                    try? context.save()
+                    if let existing { UndoCenter.shared.delete([existing], named: "Delete Goal", context: context) }
                     dismiss()
                 }
             } message: {

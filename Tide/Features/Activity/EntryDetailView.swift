@@ -153,8 +153,7 @@ struct EntryDetailView: View {
         .confirmationDialog("Delete this transaction?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 dismiss()
-                context.delete(entry)
-                try? context.save()
+                UndoCenter.shared.delete([entry], named: "Delete Transaction", context: context)
             }
         }
     }

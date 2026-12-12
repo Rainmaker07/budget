@@ -641,8 +641,7 @@ struct AccountDetailView: View {
             Button("Delete", role: .destructive) {
                 if let id = deletingEntry, let entry = ledgerEntry(id) {
                     if selectedEntry == id { selectedEntry = nil }
-                    context.delete(entry)
-                    try? context.save()
+                    UndoCenter.shared.delete([entry], named: "Delete Transaction", context: context)
                 }
                 deletingEntry = nil
             }

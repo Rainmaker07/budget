@@ -118,8 +118,7 @@ struct ActivityView: View {
             .confirmationDialog("Delete this transaction?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                 titleVisibility: .visible, presenting: deleting) { ref in
                 Button("Delete", role: .destructive) {
-                    context.delete(ref.object)
-                    try? context.save()
+                    UndoCenter.shared.delete([ref.object], named: "Delete Transaction", context: context)
                 }
             }
             .task {
@@ -214,8 +213,8 @@ struct ActivityView: View {
     private func deleteSelection() {
         let chosen = selectedEntries
         if chosen.count >= 10 { _ = try? AutoBackup.save(context: context) }
-        for entry in chosen { context.delete(entry) }
-        try? context.save()
+        UndoCenter.shared.delete(chosen, named: chosen.count == 1 ? "Delete Transaction" : "Delete \(chosen.count) Transactions",
+                                 context: context)
         model.refresh()
         selection.removeAll()
         withAnimation { editMode = .inactive }

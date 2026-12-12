@@ -327,8 +327,7 @@ struct SettingsView: View {
     private func deleteMembers(at offsets: IndexSet) {
         // Always keep at least one person.
         guard members.count - offsets.count >= 1 else { return }
-        for index in offsets { context.delete(members[index]) }
-        try? context.save()
+        UndoCenter.shared.delete(offsets.map { members[$0] }, named: "Delete Person", context: context)
     }
 }
 

@@ -126,12 +126,10 @@ struct RecurringEditorView: View {
             .confirmationDialog("Delete this recurring item?", isPresented: $confirmingDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
                     if let existing {
-                        RecurringStore.pending(in: model.household, context: context)
+                        let pending = RecurringStore.pending(in: model.household, context: context)
                             .filter { $0.recurringRule == existing }
-                            .forEach(context.delete)
-                        context.delete(existing)
+                        UndoCenter.shared.delete(pending + [existing], named: "Delete Recurring Item", context: context)
                     }
-                    try? context.save()
                     dismiss()
                 }
             }

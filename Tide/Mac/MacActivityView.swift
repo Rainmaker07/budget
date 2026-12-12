@@ -104,8 +104,7 @@ struct MacActivityView: View {
             Button("Delete", role: .destructive) {
                 if let id = deleting, let entry = entry(id) {
                     if selection == id { selection = nil }
-                    context.delete(entry)
-                    try? context.save()
+                    UndoCenter.shared.delete([entry], named: "Delete Transaction", context: context)
                 }
                 deleting = nil
             }

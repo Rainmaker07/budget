@@ -511,8 +511,7 @@ struct HoldingDetailView: View {
                             .padding(12)
                             .contextMenu {
                                 Button("Delete trade", systemImage: "trash", role: .destructive) {
-                                    context.delete(trade)
-                                    try? context.save()
+                                    UndoCenter.shared.delete([trade], named: "Delete Trade", context: context)
                                 }
                             }
                         }
@@ -621,8 +620,7 @@ struct HoldingEditorView: View {
             .sheet(isPresented: $showsCurrency) { CurrencyPicker(selection: $currency) }
             .confirmationDialog("Delete this holding?", isPresented: $confirmingDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
-                    if let holding { context.delete(holding) }
-                    try? context.save()
+                    if let holding { UndoCenter.shared.delete([holding], named: "Delete Holding", context: context) }
                     dismiss()
                 }
             }

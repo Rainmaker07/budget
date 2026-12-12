@@ -434,9 +434,10 @@ struct SubscriptionDetailView: View {
         }
         .confirmationDialog("Delete \(subscription.displayName)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete subscription", role: .destructive) {
-                for entry in subscription.charges { entry.subscriptionChecked = true }
-                context.delete(subscription)
-                try? context.save()
+                UndoCenter.shared.delete([subscription], named: "Delete Subscription", context: context) {
+                    for entry in subscription.charges { entry.subscriptionChecked = true }
+                    context.delete(subscription)
+                }
                 dismiss()
             }
         } message: {

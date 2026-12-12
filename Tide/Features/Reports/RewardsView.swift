@@ -95,8 +95,7 @@ struct RewardsView: View {
                     .contextMenu {
                         Button("Edit", systemImage: "pencil") { editing = .shop(shop) }
                         Button("Remove", systemImage: "trash", role: .destructive) {
-                            context.delete(shop)
-                            try? context.save()
+                            UndoCenter.shared.delete([shop], named: "Remove Shop", context: context)
                             reload()
                         }
                     }
