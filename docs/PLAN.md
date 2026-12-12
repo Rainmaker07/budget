@@ -279,6 +279,76 @@ One backdrop per window, Activity toolbar moved into the screen.
 ### ✅ v0.7.0 — A fuller Mac app
 Several windows, Quick Look, hover and right-click menus, Mac forms, linked account graph, tile charts, Recent table, compact Plan cards, update check, two price updates a day only.
 
+### Planned next (each its own release, in this order; the order can change)
+Each release is small and gets its own plan and "run" first. Anything that
+touches data, schema or totals says so. Everything here runs on the device.
+
+**v0.7.14 — Safer editing**
+- Undo after deleting: a transaction, a place, a category and the like come
+  back with "Undo" (and ⌘Z on the Mac) for a while after you delete them.
+- Duplicate checks on import: rows that look like transactions you already
+  have (same date, amount and place) are marked and left out unless you
+  choose to keep them.
+- Hide amounts: a switch in Settings (and a quick one on the Mac and in the
+  iPhone's top bar) that blurs figures, for when someone is looking or you
+  share your screen.
+
+**v0.7.15 — Organise**
+- Rules: "place contains REWE → category Groceries", also renaming a place.
+  Rules never change anything by themselves: new and imported transactions
+  that match one are listed as suggestions ("5 suggested changes") and you
+  Apply or Skip each one, or all at once.
+- Tags: labels that cut across categories ("Holiday 2026", "tax
+  deductible"), several per transaction, filters, totals per tag and an export
+  of one tag. (Schema change.)
+
+**v0.7.16 — Subscriptions and notifications**
+- Price-rise warnings: compare each subscription's charges over time and
+  flag when the latest is higher, with the old and new price and the yearly
+  difference.
+- "Still using this?" check-in: Tide can't tell whether you use a
+  subscription (it only sees charges), so every few months it asks, per
+  subscription: Yes, Not sure or Cancel. Not sure ones are listed with their
+  yearly cost. The interval can be changed or switched off.
+- Notifications (local, each one switchable in Settings): a budget category
+  nearing or past its limit, an unusually large charge, bills due soon, a
+  subscription's price going up, a goal falling behind pace.
+
+**v0.7.17 — Salary-day months (a switch)**
+- Settings → "Budget month starts on day …": 1 (today's calendar months, the
+  default, switch off) up to 28, for example the 25th when your pay arrives.
+  Plan, Reports, Home, goals and recurring items follow it. The largest
+  change of these, since every month total is touched; it gets the most
+  careful plan and tests. (Touches totals.)
+
+**v0.7.18 — Wealth and planning**
+- Other assets: a house, car or anything else whose value you update
+  yourself, counted in net worth with its own history.
+- Savings suggestions: from your past income and spending, how much you
+  could set aside each month and for which goal, shown as a suggestion you
+  accept or ignore; Tide never moves money.
+- Retirement and what-if planner: when you could stop working or reach a
+  goal given what you save, with sliders for saving more, spending less and
+  returns, building on "net worth ahead".
+
+**v0.7.19 — Find things**
+- Spotlight: find transactions, places and accounts from the system search
+  (iPhone and Mac).
+- Search by asking: type "groceries bought in march" or "restaurants over 50
+  euros last year" into Activity's search and Tide shows what matches, with the
+  way it read your words as chips (category Groceries, March) you can change.
+  This needs no Apple Intelligence: month names, years, "last week", amounts,
+  and your category, place and tag names are read by plain rules, so it works
+  on every device, offline. Freer wording ("what did I spend on food while we
+  were away?") needs the on-device AI under Later.
+
+**v0.7.20 — Loyalty cards**
+- Keep your shop and membership cards in Tide (name, number, barcode or QR
+  code, shown full screen and brighter at the till). Adding them to Apple
+  Wallet needs a pass signed with a Pass Type ID certificate, which needs a
+  paid Apple Developer account; the in-app cards need nothing extra, so
+  they come first.
+
 ### v0.8 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your iPhone and Mac with end-to-end encrypted sensitive fields
 (amounts, places, notes, account names, balances), partner invite (CloudKit
@@ -292,26 +362,13 @@ who-owes-whom, notifications.
 - Receipt line items suggesting a split by category
 - On-device AI (Apple's Foundation Models; iPhone 15 Pro or newer with Apple
   Intelligence, hidden elsewhere; private and offline): smarter categories and
-  place names for imports, asking questions about your money (Tide does the
-  sums, the model writes the answer), receipt items split by category, a short
+  place names for imports, asking questions about your money in your own
+  words (Tide does the sums, the model writes the answer; the rule-based
+  "search by asking" in v0.7.19 comes first), receipt items split by category, a short
   monthly recap in plain words. Planned, not scheduled; check what iOS 27
   changes in the framework first.
 - Nearby place suggestions from your location (Apple Maps)
 - Apple Wallet import if FinanceKit comes to the EU
-- Savings suggestions (on-device): from your past income and spending, how
-  much you could set aside each month and for which goal, shown as a
-  suggestion you accept or ignore; Tide never moves money
-- Subscription price-rise warnings (on-device): compare each subscription's
-  charges over time and flag when the latest is higher, with the old and new
-  price and what it adds up to a year
-- Notifications (local, on the device, each one switchable in Settings): a
-  budget category nearing or past its limit, an unusually large charge, bills
-  due soon, a subscription's price going up, a goal falling behind pace
-- Loyalty cards with Apple Wallet: keep your shop and membership cards in
-  Tide (name, number, barcode or QR code, shown full screen and brighter at
-  the till), and add them to Apple Wallet. The in-app cards need nothing
-  extra; a Wallet pass has to be signed with a Pass Type ID certificate, which
-  needs a paid Apple Developer account, so check that before starting
 - iPad layout
 - Current holdings as a performance bar chart with 1m / 1y / all periods
 - v1.0: polish, onboarding, TestFlight / App Store
