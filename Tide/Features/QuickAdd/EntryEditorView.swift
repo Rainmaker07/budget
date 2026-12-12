@@ -1217,7 +1217,7 @@ private struct PocketChip: View {
     }
 }
 
-private extension View {
+extension View {
     func detailChip() -> some View {
         font(.subheadline.weight(.medium))
             .foregroundStyle(.primary)
