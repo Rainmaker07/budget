@@ -86,16 +86,10 @@ enum AccountStore {
     // MARK: - Cache of current balances
 
     /// Current balances and month-end histories, worked out once and reused
-    /// until any data changes (saves and prices clear them), exchange rates
-    /// arrive, the day changes, or `maxAge` passes. Every screen asks for the
-    /// same balances many times while it draws; going through all of an
-    /// account's transactions each time made switching screens slow.
-    ///
-    /// 0.7.14: this used to be dropped every minute, so the first screen
-    /// opened after a short pause worked out every balance again.
-    static var maxAge: TimeInterval {
-        UserDefaults.standard.object(forKey: "cacheExpiry") as? Double ?? 30 * 60
-    }
+    /// until any data changes (or a minute passes, for prices and exchange
+    /// rates). Every screen asks for the same balances many times while it
+    /// draws; going through all of an account's transactions each time made
+    /// switching screens slow.
     private static var cache: [String: Any] = [:]
     private static var cacheStarted = Date.distantPast
     private static var observers: [NSObjectProtocol] = []
@@ -128,7 +122,7 @@ enum AccountStore {
         guard let context = account.managedObjectContext, !context.hasChanges, !account.objectID.isTemporaryID else {
             return compute()
         }
-        if Date.now.timeIntervalSince(cacheStarted) > maxAge || !Calendar.current.isDate(cacheStarted, inSameDayAs: .now) {
+        if Date.now.timeIntervalSince(cacheStarted) > 60 {
             cache.removeAll()
             cacheStarted = .now
         }

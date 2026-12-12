@@ -40,7 +40,6 @@ final class ExchangeRateService {
             let (data, response) = try await URLSession.shared.data(from: ECBRates.ninetyDayURL)
             guard (response as? HTTPURLResponse)?.statusCode == 200, let parsed = ECBRates.parse(data) else { return }
             rates = parsed
-            AccountStore.invalidateCache() // balances in other currencies use these rates
             lastFetch = .now
             try? data.write(to: cacheURL, options: .atomic)
         } catch {
