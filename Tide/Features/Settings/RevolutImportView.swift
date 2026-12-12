@@ -50,6 +50,8 @@ struct RevolutImportView: View {
     @State private var productChoice: [String: Choice] = [:]
     @State private var nameChoice: [String: Choice] = [:]
     @State private var overrides: [String: Override] = [:]
+    /// Rows that look like ones already in Tide, imported anyway by choice.
+    @State private var keptDuplicates = Set<String>()
     @State private var loaded = false
     @State private var result: String?
 
@@ -64,8 +66,8 @@ struct RevolutImportView: View {
         let items = planned()
         let imported = RevolutImport.importedRowIDs(household, context: context)
         let isDuplicate: (Revolut.Item) -> Bool = { item in
-            item.rowIDs.contains(where: imported.contains) || RevolutImport.hasMatchingTransfer(item, household: household, context: context)
-                || RevolutImport.matchesManualEntry(item, household: household, context: context)
+            !keptDuplicates.contains(item.id) && (item.rowIDs.contains(where: imported.contains) || RevolutImport.hasMatchingTransfer(item, household: household, context: context)
+                || RevolutImport.matchesManualEntry(item, household: household, context: context))
         }
         let toImport = items.filter {
             $0.kind != .skip && ($0.account != nil || ($0.paidBy != nil && $0.toAccount != nil))
@@ -419,6 +421,11 @@ struct RevolutImportView: View {
                 }
             }
             Button("Skip", systemImage: "nosign") { overrides[item.id] = .kind(.skip) }
+            if duplicate {
+                Button("Import anyway", systemImage: "plus.circle") { keptDuplicates.insert(item.id) }
+            } else if keptDuplicates.contains(item.id) {
+                Button("Leave out again", systemImage: "minus.circle") { keptDuplicates.remove(item.id) }
+            }
             if overrides[item.id] != nil {
                 Button("Undo change", systemImage: "arrow.uturn.backward") { overrides[item.id] = nil }
             }

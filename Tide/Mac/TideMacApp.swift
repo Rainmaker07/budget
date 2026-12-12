@@ -184,6 +184,8 @@ struct MacCommands: Commands {
             .disabled(model == nil)
         }
         CommandGroup(after: .sidebar) {
+            Button(PrivacyMode.shared.isOn ? "Show Amounts" : "Hide Amounts") { PrivacyMode.shared.toggle() }
+                .keyboardShortcut("h", modifiers: [.command, .control])
             Button("Accounts Sidebar") { if let model { MacSidebarSetting.toggle(model.selectedTab) } }
                 .keyboardShortcut("s", modifiers: [.command, .control])
                 .disabled(model == nil)

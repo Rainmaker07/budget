@@ -352,7 +352,7 @@ struct AccountDetailView: View {
     private static var lastRows: (key: String, rows: [MacTransactionRow])?
 
     private func listRows(_ data: DetailData) -> [MacTransactionRow] {
-        let key = "\(data.key)|\(listSort.column.rawValue)|\(listSort.ascending)"
+        let key = "\(data.key)|\(PrivacyMode.shared.isOn)|\(listSort.column.rawValue)|\(listSort.ascending)"
         if let cached = Self.lastRows, cached.key == key { return cached.rows }
         let base = account.balanceAccount
         let currency = account.currency

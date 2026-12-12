@@ -8,7 +8,13 @@ import AppKit
 
 enum ReportExportError: LocalizedError {
     case pdfNotOnMac
-    var errorDescription: String? { "PDF export comes to the Mac later. Export CSV instead." }
+    case amountsHidden
+    var errorDescription: String? {
+        switch self {
+        case .pdfNotOnMac: "PDF export comes to the Mac later. Export CSV instead."
+        case .amountsHidden: "Amounts are hidden. Turn off Hide amounts to export."
+        }
+    }
 }
 
 /// A report as plain tables, for PDF and CSV export.
@@ -23,8 +29,15 @@ struct ReportDocument {
     var subtitle: String
     var tables: [Table]
 
+    /// Exports are built from the text on screen, so they'd hold ••• while
+    /// amounts are hidden.
+    private static func requireVisibleAmounts() throws {
+        if PrivacyMode.shared.isOn { throw ReportExportError.amountsHidden }
+    }
+
     /// A CSV file with every table one after another.
     func csvFile() throws -> URL {
+        try Self.requireVisibleAmounts()
         var parts: [String] = []
         for table in tables {
             parts.append(CSVTable.write(header: [table.title], rows: []))
@@ -38,6 +51,7 @@ struct ReportDocument {
     /// An A4 PDF with the title and every table.
     @MainActor
     func pdfFile() throws -> URL {
+        try Self.requireVisibleAmounts()
         #if os(iOS)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(fileName).pdf")
         let page = CGRect(x: 0, y: 0, width: 595, height: 842)

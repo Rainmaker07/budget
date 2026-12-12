@@ -346,7 +346,7 @@ struct MacActivityView: View {
 
     /// Everything the rows depend on, as one value to watch.
     private var rowsKey: String {
-        ["\(model.dataVersion)", "\(revision)", "\(entries.count)", filterKey].joined(separator: "|")
+        ["\(model.dataVersion)", "\(PrivacyMode.shared.isOn)", "\(revision)", "\(entries.count)", filterKey].joined(separator: "|")
     }
 
     /// What narrows the list: a change goes back to the first page (an edit

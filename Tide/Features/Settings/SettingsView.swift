@@ -98,6 +98,14 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle(isOn: Binding(get: { PrivacyMode.shared.isOn }, set: { PrivacyMode.shared.set($0) })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Hide amounts")
+                            Text("Shows ••• instead of every figure, for showing the screen to others. Charts keep their axis labels, and exports are paused while this is on.")
+                                .font(.caption)
+                                .foregroundStyle(TidePalette.secondaryText)
+                        }
+                    }
                     Toggle(isOn: $centsFirst) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Enter amounts in cents")

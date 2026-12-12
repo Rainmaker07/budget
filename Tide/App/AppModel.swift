@@ -57,6 +57,7 @@ final class AppModel {
     init(context: NSManagedObjectContext, isPrimary: Bool = true) {
         self.context = context
         self.isPrimary = isPrimary
+        PrivacyMode.install()
         // Start watching changes before anything is changed at launch.
         _ = MonthTotalsCache.shared
         let household = HouseholdBootstrap.ensureHousehold(in: context)

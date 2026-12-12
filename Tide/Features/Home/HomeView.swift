@@ -126,6 +126,10 @@ struct HomeView: View {
                 }
                 ToolbarSpacer(.fixed, placement: .tideTrailing)
                 ToolbarItem(placement: .tideTrailing) {
+                    Button(PrivacyMode.shared.isOn ? "Show amounts" : "Hide amounts",
+                           systemImage: PrivacyMode.shared.isOn ? "eye.slash" : "eye") { PrivacyMode.shared.toggle() }
+                }
+                ToolbarItem(placement: .tideTrailing) {
                     HouseholdButton { sheet = .settings }
                 }
             }
