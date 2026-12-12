@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.7.21 — Net worth in detail
+Tap the net worth chart for the total by account and month, gap detection, and month-end balances you enter yourself (no schema change).
+
 ### ✅ v0.7.20 — Loyalty cards
 Loyalty cards with a full-screen, full-brightness code (schema v21); Apple Wallet pass signing built but untested until a paid developer account exists.
 

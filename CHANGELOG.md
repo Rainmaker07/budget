@@ -3,6 +3,28 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.21 — Net worth in detail
+
+### Added
+- **Net worth overview.** Wealth ▸ tap the net worth chart: your total
+  (every account plus other assets, the same sum as the card) with a
+  1 year / 3 years / all chart you can scrub, a stacked chart by account,
+  the accounts of any month you pick, and a month-by-month list with the
+  change.
+- **Month-end balances you enter.** Months where an account has no
+  transactions and no balance you gave are flagged ("No data: carried over").
+  "Fill in missing values" walks through them (with "Same as before"), and you
+  can tap any account in a month to enter or correct its balance, for example
+  a closed account whose expenses you don't know but whose balances you do.
+  An entered balance is used as it is at that month end (also in the
+  net-worth card and account charts); later months start from it plus the
+  transactions after it. Removing one can be undone. A closed account has no
+  gaps after its last value.
+
+### Changed
+- The net worth card on Wealth now opens this overview. Savings & investing
+  is still under Reports.
+
 ## 0.7.20 — Loyalty cards
 
 ### Added

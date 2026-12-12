@@ -244,7 +244,8 @@ enum AccountStore {
             let date = offset == 0 ? now : month.next.firstDay().addingTimeInterval(-1)
             var worth = NetWorth(assets: 0, debts: 0)
             for account in accounts {
-                let value = inBase(computeBalance(of: account, at: date, preloaded: lists[account.objectID]), account: account, on: date)
+                let balance = monthEndBalance(account, month: month, current: current, now: now, preloaded: lists[account.objectID]).balance
+                let value = inBase(balance, account: account, on: date)
                 if value >= 0 { worth.assets += value } else { worth.debts += -value }
             }
             worth.assets += AssetStore.total(household, at: date)
@@ -265,8 +266,110 @@ enum AccountStore {
         let list = flows(for: account.balanceAccount)
         return (0..<months).reversed().map { offset in
             let month = current.adding(months: -offset)
-            let date = offset == 0 ? now : month.next.firstDay().addingTimeInterval(-1)
-            return (month, computeBalance(of: account, at: date, preloaded: list))
+            return (month, monthEndBalance(account, month: month, current: current, now: now, preloaded: list).balance)
+        }
+    }
+
+    /// The balance at the end of `month` (now, for the current month). A
+    /// balance you entered for a finished month is used as it is; otherwise
+    /// it is worked out from the latest earlier one plus the transactions.
+    static func monthEndBalance(_ account: Account, month: MonthKey, current: MonthKey, now: Date,
+                                preloaded: [Flow]?) -> (balance: Decimal, entered: Bool) {
+        if month < current, usesEnteredBalances(account),
+           let value = snapshot(for: account, month: month)?.balance?.decimalValue {
+            return (value, true)
+        }
+        let date = month == current ? now : month.next.firstDay().addingTimeInterval(-1)
+        return (computeBalance(of: account, at: date, preloaded: preloaded), false)
+    }
+
+    /// Metals and investments with holdings are valued by the market, not by entered balances.
+    static func usesEnteredBalances(_ account: Account) -> Bool {
+        let base = account.balanceAccount
+        return base.kind != .metals && base.holdingList.isEmpty
+    }
+
+    // MARK: - Net worth in detail
+
+    /// One account's month-end balances (in the household currency).
+    struct AccountSeries: Identifiable {
+        let account: Account
+        /// Oldest first, matching `NetWorthBreakdown.months`.
+        let values: [Decimal]
+        /// Which months hold a balance you entered.
+        let entered: [Bool]
+        /// Which months are only carried over (no transactions, nothing entered).
+        let gaps: Set<MonthKey>
+        var id: NSManagedObjectID { account.objectID }
+    }
+
+    struct NetWorthBreakdown {
+        let months: [MonthKey]
+        let series: [AccountSeries]
+        /// Other assets per month.
+        let assets: [Decimal]
+        /// Net worth per month: all accounts plus other assets.
+        let totals: [Decimal]
+    }
+
+    /// The first month with a transaction or an entered balance, across all accounts.
+    static func firstDataMonth(_ household: Household) -> MonthKey? {
+        var first: MonthKey?
+        for account in ownBalanceAccounts(household) {
+            let base = account.balanceAccount
+            var dates = flows(for: base).map(\.date)
+            dates += snapshots(for: base).compactMap { $0.monthID.flatMap(MonthKey.init(id:))?.firstDay() }
+            if let earliest = dates.min() {
+                let month = MonthKey(date: earliest)
+                first = first.map { min($0, month) } ?? month
+            }
+        }
+        return first
+    }
+
+    /// Month-end net worth for `months` months, split by account, with the
+    /// months an account has no data for marked.
+    static func netWorthBreakdown(_ household: Household, months: Int, now: Date = .now) -> NetWorthBreakdown {
+        let current = MonthKey(date: now)
+        let keys = (0..<months).reversed().map { current.adding(months: -$0) }
+        var series: [AccountSeries] = []
+        for account in ownBalanceAccounts(household) {
+            let list = flows(for: account.balanceAccount)
+            var values: [Decimal] = []
+            var entered: [Bool] = []
+            for month in keys {
+                let result = monthEndBalance(account, month: month, current: current, now: now, preloaded: list)
+                let date = month == current ? now : month.next.firstDay().addingTimeInterval(-1)
+                values.append(inBase(result.balance, account: account, on: date))
+                entered.append(result.entered)
+            }
+            series.append(AccountSeries(account: account, values: values, entered: entered,
+                                        gaps: Set(gaps(for: account, through: current.previous, flows: list))))
+        }
+        let assets = keys.map { month in
+            AssetStore.total(household, at: month == current ? now : month.next.firstDay().addingTimeInterval(-1))
+        }
+        let totals = keys.indices.map { i in series.reduce(assets[i]) { $0 + $1.values[i] } }
+        return NetWorthBreakdown(months: keys, series: series, assets: assets, totals: totals)
+    }
+
+    /// Months of the account that have no transactions and no entered
+    /// balance, from its first data to the month before `through`'s end (a
+    /// closed account stops at its last data).
+    static func gaps(for account: Account, through: MonthKey, flows list: [Flow]? = nil) -> [MonthKey] {
+        guard usesEnteredBalances(account) else { return [] }
+        let base = account.balanceAccount
+        let active = Set((list ?? flows(for: base)).map { MonthKey(date: $0.date) })
+        let entered = Set(snapshots(for: base).compactMap { $0.monthID.flatMap(MonthKey.init(id:)) })
+        return BalanceGaps.missing(activeMonths: active, enteredMonths: entered, through: through,
+                                   closed: account.isArchived)
+    }
+
+    /// Every account month that still needs a balance.
+    static func allGaps(_ household: Household, now: Date = .now) -> [(account: Account, month: MonthKey)] {
+        let through = MonthKey(date: now).previous
+        return ownBalanceAccounts(household).flatMap { account in
+            gaps(for: account, through: through).map { (account, $0) }
         }
     }
 

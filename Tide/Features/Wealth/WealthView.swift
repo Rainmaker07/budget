@@ -47,7 +47,7 @@ struct WealthView: View {
             ScrollView {
                 TideSections(spacing: 24) {
                     NavigationLink {
-                        SavingsTrendsView()
+                        NetWorthDetailView()
                     } label: {
                         NetWorthCard(worth: worth, history: history, currency: model.currency)
                             .contentShape(.rect)
