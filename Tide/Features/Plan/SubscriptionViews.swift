@@ -12,6 +12,7 @@ struct SubscriptionsView: View {
     @State private var choosingPlace = false
     @State private var suggestions: [SubscriptionStore.Suggestion] = []
     @State private var loadedVersion = -1
+    @State private var cancelling: Subscription?
 
     var body: some View {
         let _ = model.dataVersion
@@ -25,6 +26,15 @@ struct SubscriptionsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 SubscriptionTotalsCard(totals: totals, next: active.first)
+
+                let rises = SubscriptionStore.rises(all, now: now)
+                if !rises.isEmpty { priceRises(rises) }
+
+                let due = SubscriptionStore.dueCheckIns(all, now: now)
+                if !due.isEmpty { checkIn(due) }
+
+                let unsure = SubscriptionStore.notSure(all, now: now)
+                if !unsure.isEmpty { notSureList(unsure) }
 
                 if !suggestions.isEmpty {
                     SectionHeader(title: "Found \(suggestions.count) possible \(suggestions.count == 1 ? "subscription" : "subscriptions")", detail: nil)
@@ -94,6 +104,9 @@ struct SubscriptionsView: View {
             }
         }
         .sheet(isPresented: $adding) { SubscriptionEditorView(subscription: nil) }
+        .sheet(item: Binding(get: { cancelling.map { ObjectRef(object: $0) } }, set: { cancelling = $0?.object })) { ref in
+            SubscriptionCancelSheet(subscription: ref.object)
+        }
         .sheet(item: Binding(get: { separating.map { ObjectRef(object: $0) } }, set: { separating = $0?.object })) { ref in
             SubscriptionSeparateView(place: ref.object) { reloadSuggestions() }
         }
@@ -110,6 +123,90 @@ struct SubscriptionsView: View {
         .task(id: model.dataVersion) {
             SubscriptionStore.assignNew(model.household, context: context)
             reloadSuggestions()
+        }
+    }
+
+    /// "Netflix went from 12,99 € to 15,99 €": what it costs more a year.
+    private func priceRises(_ rises: [SubscriptionStore.Rise]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(title: "Price \(rises.count == 1 ? "rise" : "rises")", detail: "\(rises.count)")
+            GlassCard(padding: 4) {
+                VStack(spacing: 0) {
+                    ForEach(rises) { item in
+                        NavigationLink {
+                            SubscriptionDetailView(subscription: item.subscription)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "arrow.up.right.circle.fill")
+                                    .foregroundStyle(TidePalette.accent(for: .over))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.subscription.displayName).font(.subheadline.weight(.semibold))
+                                    Text("\(model.money(item.rise.old).formatted()) → \(model.money(item.rise.new).formatted()) since \(item.rise.date.formatted(.dateTime.month(.abbreviated).year()))")
+                                        .font(.caption)
+                                        .foregroundStyle(TidePalette.secondaryText)
+                                        .monospacedDigit()
+                                }
+                                Spacer()
+                                Text("+\(model.money(item.yearly).formatted()) a year")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(TidePalette.accent(for: .over))
+                                    .monospacedDigit()
+                            }
+                            .padding(12)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    /// "Still using this?": Yes, Not sure or Cancel, every few months.
+    private func checkIn(_ due: [Subscription]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(title: "Still using these?", detail: "\(due.count)")
+            GlassCard(padding: 4) {
+                VStack(spacing: 0) {
+                    ForEach(due, id: \.objectID) { subscription in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text(subscription.displayName).font(.subheadline.weight(.semibold))
+                                Spacer()
+                                Text("\(model.money(subscription.monthly * 12).formatted()) a year")
+                                    .font(.subheadline).monospacedDigit()
+                                    .foregroundStyle(TidePalette.secondaryText)
+                            }
+                            HStack(spacing: 10) {
+                                Button("Yes") { SubscriptionStore.answer(subscription, .yes, context: context) }
+                                Button("Not sure") { SubscriptionStore.answer(subscription, .notSure, context: context) }
+                                Button("Cancel it…") {
+                                    SubscriptionStore.answer(subscription, .cancel, context: context)
+                                    cancelling = subscription
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                        .padding(12)
+                    }
+                }
+            }
+            Text("Tide only sees the charges, not whether you use it. Change how often it asks, or turn it off, in Settings.")
+                .font(.caption)
+                .foregroundStyle(TidePalette.secondaryText)
+                .padding(.horizontal, 4)
+        }
+    }
+
+    /// The ones you weren't sure about, with what they cost a year.
+    private func notSureList(_ unsure: [Subscription]) -> some View {
+        let total = unsure.reduce(Decimal(0)) { $0 + $1.monthly * 12 }
+        return VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(title: "Not sure about", detail: "\(model.money(total).formatted()) a year")
+            GlassCard(padding: 4) {
+                VStack(spacing: 0) { ForEach(unsure, id: \.objectID) { link($0) } }
+            }
         }
     }
 

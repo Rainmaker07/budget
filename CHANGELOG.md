@@ -3,6 +3,23 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.16 — Subscriptions and notifications
+
+### Added
+- **Price-rise warnings.** Plan ▸ Subscriptions lists every active
+  subscription whose latest charge is higher than the one before, with the
+  old and new price, since when, and what it costs more a year.
+- **"Still using this?"** Every few months (3 by default; every month, 6
+  months, year or off in Settings) each active subscription is asked about:
+  Yes, Not sure or Cancel it…. Tide only sees charges, so it asks. "Not
+  sure" ones are listed with their cost a year. (Schema v19.)
+- **Notifications**, each switchable in Settings ▸ Notifications and worked
+  out on the device: a category at 85 % of its limit and over it, an unusually
+  large charge (3× the usual in its category), a bill due tomorrow, a
+  subscription's price going up, and a goal behind a steady pace (once a
+  month). Each one is announced once; the first check after updating only
+  records what is already true.
+
 ## 0.7.15 — Organise
 
 ### Added

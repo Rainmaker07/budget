@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.7.16 — Subscriptions and notifications
+Price-rise warnings with the yearly difference, "Still using this?" check-in (Yes / Not sure / Cancel, interval or off), five local notifications each switchable (schema v19).
+
 ### ✅ v0.7.15 — Organise
 Rules (suggest only; Apply or Skip) and tags with filters, totals and export (schema v18); Plan tile line on one row.
 
@@ -288,18 +291,6 @@ Several windows, Quick Look, hover and right-click menus, Mac forms, linked acco
 ### Planned next (each its own release, in this order; the order can change)
 Each release is small and gets its own plan and "run" first. Anything that
 touches data, schema or totals says so. Everything here runs on the device.
-
-**v0.7.16 — Subscriptions and notifications**
-- Price-rise warnings: compare each subscription's charges over time and
-  flag when the latest is higher, with the old and new price and the yearly
-  difference.
-- "Still using this?" check-in: Tide can't tell whether you use a
-  subscription (it only sees charges), so every few months it asks, per
-  subscription: Yes, Not sure or Cancel. Not sure ones are listed with their
-  yearly cost. The interval can be changed or switched off.
-- Notifications (local, each one switchable in Settings): a budget category
-  nearing or past its limit, an unusually large charge, bills due soon, a
-  subscription's price going up, a goal falling behind pace.
 
 **v0.7.17 — Salary-day months (a switch)**
 - Settings → "Budget month starts on day …": 1 (today's calendar months, the

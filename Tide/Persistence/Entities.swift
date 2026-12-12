@@ -967,6 +967,9 @@ final class Subscription: TideObject {
     @NSManaged var account: Account?
     @NSManaged var payer: Member?
     @NSManaged var entries: NSSet?
+    /// The last "Still using this?" answer (yes, notSure, cancel) and when.
+    @NSManaged var checkInAnswerRaw: String?
+    @NSManaged var checkedInAt: Date?
 
     var displayName: String {
         if let name, !name.isEmpty { return name }

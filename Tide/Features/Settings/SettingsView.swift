@@ -24,6 +24,7 @@ struct SettingsView: View {
     @AppStorage("settings.points.suggest") private var suggestsPoints = false
     @AppStorage("settings.points.eurosPerPoint") private var eurosPerPointText = "10"
     @AppStorage("settings.subscriptions.remind") private var remindsSubscriptions = true
+    @AppStorage(SubscriptionStore.checkInMonthsKey) private var checkInMonths = 3
     @AppStorage("settings.lock.enabled") private var lockEnabled = false
     @AppStorage("settings.lock.after") private var lockAfter = 60
     @State private var recalculation: PointsStore.Recalculation?
@@ -203,6 +204,30 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    ForEach(NotificationService.Kind.allCases, id: \.self) { kind in
+                        NotificationToggle(kind: kind)
+                    }
+                } header: {
+                    Text("Notifications")
+                } footer: {
+                    Text("All worked out on this device from your own data. Each is announced once.")
+                }
+
+                Section {
+                    Picker("Still using this?", selection: $checkInMonths) {
+                        Text("Off").tag(0)
+                        Text("Every month").tag(1)
+                        Text("Every 3 months").tag(3)
+                        Text("Every 6 months").tag(6)
+                        Text("Every year").tag(12)
+                    }
+                } header: {
+                    Text("Subscription check-in")
+                } footer: {
+                    Text("Tide can't tell whether you use a subscription, so now and then it asks in Plan → Subscriptions: Yes, Not sure or Cancel.")
+                }
+
+                Section {
                     NavigationLink {
                         DataView()
                     } label: {
@@ -375,6 +400,28 @@ private struct MemberRow: View {
             ))
             .submitLabel(.done)
             .onSubmit { try? context.save() }
+        }
+    }
+}
+
+/// One notification switch in Settings.
+private struct NotificationToggle: View {
+    let kind: NotificationService.Kind
+    @AppStorage private var isOn: Bool
+
+    init(kind: NotificationService.Kind) {
+        self.kind = kind
+        _isOn = AppStorage(wrappedValue: true, kind.key)
+    }
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(kind.title)
+                Text(kind.detail)
+                    .font(.caption)
+                    .foregroundStyle(TidePalette.secondaryText)
+            }
         }
     }
 }

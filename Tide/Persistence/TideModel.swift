@@ -42,8 +42,10 @@ import CoreData
 /// - v18 (0.7.15): tags (several per transaction) and organise rules
 ///   (place contains … → category, new place name, tag), with the rules
 ///   whose suggestion was skipped for a transaction
+/// - v19 (0.7.16): the "Still using this?" answer on a subscription and when
+///   it was given
 enum TideModel {
-    static let currentVersion = 18
+    static let currentVersion = 19
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -463,6 +465,13 @@ enum TideModel {
             relate(category, "organiseRules", .toMany, .nullifyDeleteRule, organise, "category", .toOne, .nullifyDeleteRule)
             relate(tag, "organiseRules", .toMany, .nullifyDeleteRule, organise, "tag", .toOne, .nullifyDeleteRule)
             entities.append(contentsOf: [tag, organise])
+        }
+
+        if version >= 19 {
+            entities.first { $0.name == "Subscription" }?.properties += [
+                AttributeSpec.string("checkInAnswerRaw"),
+                AttributeSpec.date("checkedInAt"),
+            ].map(makeAttribute)
         }
 
         let model = NSManagedObjectModel()

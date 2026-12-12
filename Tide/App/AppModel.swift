@@ -145,6 +145,7 @@ final class AppModel {
         if month < current, month == current.previous { month = current }
         refresh()
         AutoBackup.runIfDue(context: context)
+        NotificationService.scheduleCheck(self)
         syncWithFolder()
         let household = household
         let context = context
@@ -202,6 +203,7 @@ final class AppModel {
                 history.invalidate(from: earliest)
             }
             dataVersion += 1
+            NotificationService.scheduleCheck(self)
         }
         snapshot = MonthSnapshot.build(for: month, household: household, context: context, history: history)
     }

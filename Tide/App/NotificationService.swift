@@ -1,0 +1,206 @@
+import CoreData
+import Foundation
+import TideKit
+import UserNotifications
+
+/// Local notifications (0.7.16), each switchable in Settings. Everything is
+/// worked out on the device from your own data; nothing is sent anywhere.
+/// A condition is announced once (a category over its limit, a charge, a
+/// price rise …), and the very first check only records what is already true
+/// so an update doesn't start with a pile of old news.
+@MainActor
+enum NotificationService {
+    enum Kind: String, CaseIterable {
+        case budget, large, bills, price, goals
+
+        var key: String { "settings.notify.\(rawValue)" }
+        var title: String {
+            switch self {
+            case .budget: "Budget limits"
+            case .large: "Unusually large charges"
+            case .bills: "Bills due soon"
+            case .price: "Subscription price rises"
+            case .goals: "Goals falling behind"
+            }
+        }
+        var detail: String {
+            switch self {
+            case .budget: "When a category reaches 85 % of its limit, and when it goes over."
+            case .large: "A charge at least 3 times what you usually spend in that category."
+            case .bills: "The day before a recurring bill is due."
+            case .price: "When a subscription's latest charge is higher than the one before."
+            case .goals: "Once a month, if a goal with a date is behind a steady pace."
+            }
+        }
+    }
+
+    static func isOn(_ kind: Kind) -> Bool {
+        UserDefaults.standard.object(forKey: kind.key) as? Bool ?? true
+    }
+
+    private static let sentKey = "notify.sent"
+    private static let seededKey = "notify.seeded"
+    private static var checkTask: Task<Void, Never>?
+
+    /// Checks soon after the data stops changing.
+    static func scheduleCheck(_ model: AppModel) {
+        guard !LaunchOptions.isDemo else { return }
+        checkTask?.cancel()
+        checkTask = Task { [weak model] in
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled, let model else { return }
+            await check(model)
+        }
+    }
+
+    struct Item {
+        var id: String
+        var title: String
+        var body: String
+    }
+
+    static func check(_ model: AppModel) async {
+        guard Kind.allCases.contains(where: isOn) else { return }
+        let items = pending(model)
+        var sent = Set(UserDefaults.standard.stringArray(forKey: sentKey) ?? [])
+        let fresh = items.filter { !sent.contains($0.id) }
+        for item in fresh { sent.insert(item.id) }
+        // Keep the list of announced things from growing forever.
+        if sent.count > 600 { sent = Set(sent.sorted().suffix(400)) }
+        UserDefaults.standard.set(Array(sent), forKey: sentKey)
+
+        guard UserDefaults.standard.bool(forKey: seededKey) else {
+            UserDefaults.standard.set(true, forKey: seededKey)
+            await scheduleBills(model)
+            return
+        }
+        let visible = fresh.filter { !$0.title.isEmpty }
+        if !visible.isEmpty { await deliver(Array(visible.prefix(3))) }
+        await scheduleBills(model)
+    }
+
+    // MARK: What is worth a notification
+
+    private static func pending(_ model: AppModel) -> [Item] {
+        var items: [Item] = []
+        let context = model.context
+        let household = model.household
+        let now = Date.now
+
+        if isOn(.budget), model.month == MonthKey(date: now) {
+            for (id, line) in model.snapshot.lines where line.kind == .expense && line.budgeted > 0 {
+                guard let category = try? context.existingObject(with: id) as? BudgetCategory else { continue }
+                let level = BudgetAlert.level(budgeted: line.budgeted, spent: line.actual)
+                let base = "budget.\(model.month.id).\(id.uriRepresentation().absoluteString)"
+                switch level {
+                case .over:
+                    items.append(Item(id: base + ".over", title: "\(category.displayName) is over budget",
+                                      body: "\(model.money(line.actual).formatted()) spent of \(model.money(line.budgeted).formatted()) this month."))
+                    // Going over also settles "nearing" so it isn't announced later.
+                    items.append(Item(id: base + ".nearing", title: "", body: ""))
+                case .nearing:
+                    items.append(Item(id: base + ".nearing", title: "\(category.displayName) is almost used up",
+                                      body: "\(model.money(line.actual).formatted()) of \(model.money(line.budgeted).formatted()) spent."))
+                case .fine:
+                    break
+                }
+            }
+        }
+
+        if isOn(.large) {
+            let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+            request.predicate = NSPredicate(format: "household == %@ AND isPending == NO AND date >= %@ AND date <= %@",
+                                            household, now.addingTimeInterval(-2 * 86_400) as NSDate, now as NSDate)
+            for entry in (try? context.fetch(request)) ?? [] where entry.kind == .expense {
+                guard let category = entry.category, let date = entry.date, let id = entry.id else { continue }
+                let history = ((category.entries as? Set<LedgerEntry>) ?? [])
+                    .filter { $0.kind == .expense && !$0.isPending && ($0.date ?? .distantFuture) < date && $0 != entry }
+                    .sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+                    .prefix(50).map(\.base)
+                if UnusualCharge.isUnusual(entry.base, history: Array(history)) {
+                    items.append(Item(id: "large.\(id.uuidString)", title: "A large charge at \(entry.placeName ?? category.displayName)",
+                                      body: "\(model.money(entry.base).formatted()) in \(category.displayName), well above what you usually spend there."))
+                }
+            }
+        }
+
+        if isOn(.price) {
+            for item in SubscriptionStore.rises(SubscriptionStore.all(household, context: context), now: now)
+            where now.timeIntervalSince(item.rise.date) < 45 * 86_400 {
+                items.append(Item(id: "price.\(item.subscription.id?.uuidString ?? "").\(item.rise.new)",
+                                  title: "\(item.subscription.displayName) got more expensive",
+                                  body: "\(model.money(item.rise.old).formatted()) → \(model.money(item.rise.new).formatted()), about \(model.money(item.yearly).formatted()) more a year."))
+            }
+        }
+
+        if isOn(.goals) {
+            for goal in household.goalList {
+                let progress = GoalStore.progress(for: goal, now: now)
+                if GoalPaceCheck.isBehind(target: progress.target, saved: progress.saved, start: progress.start,
+                                          deadline: progress.deadline, now: now) {
+                    items.append(Item(id: "goal.\(goal.id?.uuidString ?? "").\(MonthKey(date: now).id)",
+                                      title: "\(goal.displayName) is behind",
+                                      body: "\(model.money(progress.saved).formatted()) of \(model.money(progress.target).formatted()) saved; it needs a little more each month to finish on time."))
+                }
+            }
+        }
+        return items
+    }
+
+    private static func deliver(_ items: [Item]) async {
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        if settings.authorizationStatus == .notDetermined {
+            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+        } else if settings.authorizationStatus == .denied {
+            return
+        }
+        for item in items {
+            let content = UNMutableNotificationContent()
+            content.title = item.title
+            content.body = item.body
+            content.sound = .default
+            let request = UNNotificationRequest(identifier: "tide.n.\(item.id)", content: content,
+                                                trigger: UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false))
+            try? await center.add(request)
+        }
+    }
+
+    // MARK: Bills due soon
+
+    /// A notification at 9:00 the day before each recurring bill that comes
+    /// up in the next two weeks. Replaced on every check.
+    private static func scheduleBills(_ model: AppModel) async {
+        let center = UNUserNotificationCenter.current()
+        let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("tide.bill.") }
+        center.removePendingNotificationRequests(withIdentifiers: old)
+        guard isOn(.bills) else { return }
+        let now = Date.now
+        let calendar = Calendar.current
+        var wanted: [(id: String, date: Date, title: String, body: String)] = []
+        for rule in RecurringStore.all(in: model.household, context: model.context)
+        where !rule.isPaused && rule.kind == .expense {
+            guard let due = rule.nextDate, due > now, due < now.addingTimeInterval(14 * 86_400),
+                  let day = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: due)),
+                  let fire = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day), fire > now else { continue }
+            wanted.append(("tide.bill.\(rule.id?.uuidString ?? "")", fire, "\(rule.displayName) is due tomorrow",
+                           "\(model.money((rule.amount?.decimalValue ?? 0)).formatted()) on \(due.formatted(date: .abbreviated, time: .omitted))."))
+        }
+        guard !wanted.isEmpty else { return }
+        let settings = await center.notificationSettings()
+        if settings.authorizationStatus == .notDetermined {
+            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+        } else if settings.authorizationStatus == .denied {
+            return
+        }
+        for item in wanted.prefix(30) {
+            let content = UNMutableNotificationContent()
+            content.title = item.title
+            content.body = item.body
+            content.sound = .default
+            let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: item.date)
+            try? await center.add(UNNotificationRequest(identifier: item.id, content: content,
+                                                        trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)))
+        }
+    }
+}
