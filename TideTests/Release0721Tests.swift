@@ -53,7 +53,7 @@ struct Release0721Tests {
         let history = AccountStore.netWorthHistory(s.household, months: 6)
         #expect(breakdown.months == history.map(\.month))
         #expect(breakdown.totals == history.map(\.worth.total))
-        #expect(breakdown.series.count == 2)
+        #expect(breakdown.series.count == AccountStore.ownBalanceAccounts(s.household).count)
     }
 
     @Test func monthsWithoutDataAreGapsAndEnteringFillsThem() {
