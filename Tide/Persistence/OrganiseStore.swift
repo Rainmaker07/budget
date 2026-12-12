@@ -4,6 +4,7 @@ import TideKit
 
 /// Tags and organise rules. Rules only ever *suggest*: nothing changes until
 /// you Apply a suggestion, and Skip is remembered per transaction.
+@MainActor
 enum OrganiseStore {
     // MARK: Tags
 
