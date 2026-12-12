@@ -220,6 +220,7 @@ enum AccountStore {
             let value = inBase(balance(of: account, at: date), account: account, on: date)
             if value >= 0 { worth.assets += value } else { worth.debts += -value }
         }
+        worth.assets += AssetStore.total(household, at: date)
         return worth
     }
 
@@ -246,6 +247,7 @@ enum AccountStore {
                 let value = inBase(computeBalance(of: account, at: date, preloaded: lists[account.objectID]), account: account, on: date)
                 if value >= 0 { worth.assets += value } else { worth.debts += -value }
             }
+            worth.assets += AssetStore.total(household, at: date)
             return (month, worth)
         }
     }

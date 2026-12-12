@@ -99,6 +99,9 @@ struct WealthView: View {
                         .spansColumnsOnMac()
                     }
 
+                    AssetsSection()
+                        .spansColumnsOnMac()
+
                     Button {
                         editing = .new
                     } label: {
