@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.7.14 — Safer editing
+Undo after deleting (bar + ⌘Z), duplicate checks on import with an "import anyway" switch, Hide amounts (Settings, Mac menu ⌃⌘H, iPhone top bar).
+
 ### ✅ v0.7.13 — Cash
 Cash group in the sidebar and Wealth, Add cash… in the sidebar and the transaction editor, per-account "Transactions change the balance" (schema v17).
 
@@ -282,16 +285,6 @@ Several windows, Quick Look, hover and right-click menus, Mac forms, linked acco
 ### Planned next (each its own release, in this order; the order can change)
 Each release is small and gets its own plan and "run" first. Anything that
 touches data, schema or totals says so. Everything here runs on the device.
-
-**v0.7.14 — Safer editing**
-- Undo after deleting: a transaction, a place, a category and the like come
-  back with "Undo" (and ⌘Z on the Mac) for a while after you delete them.
-- Duplicate checks on import: rows that look like transactions you already
-  have (same date, amount and place) are marked and left out unless you
-  choose to keep them.
-- Hide amounts: a switch in Settings (and a quick one on the Mac and in the
-  iPhone's top bar) that blurs figures, for when someone is looking or you
-  share your screen.
 
 **v0.7.15 — Organise**
 - Rules: "place contains REWE → category Groceries", also renaming a place.

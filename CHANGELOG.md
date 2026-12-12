@@ -3,6 +3,26 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.14 — Safer editing
+
+### Added
+- **Undo after deleting.** Deleting a transaction (or several at once), a
+  category, a pocket, a place, a goal, a recurring item, a subscription, a
+  person, a holding, a trade, a metal item, a reward shop or a redemption
+  shows a short "Deleted … Undo" bar. On the Mac ⌘Z (Edit ▸ Undo) and redo
+  work too; on iPhone, shake to undo. Everything that went with it
+  (splits, a pocket's transfers, a category's budgets) comes back.
+- **Duplicate checks on import.** CSV rows with no ID of their own are
+  matched on day, amount and place against what you already have, one to
+  one (two coffees on a day aren't both taken for the one you entered). A
+  row that looks like one you typed in a day earlier or later under the
+  bank's name is marked too. Every marked row has an "Import anyway"
+  switch, in the CSV preview and in the Revolut/bank preview (row menu).
+- **Hide amounts.** Settings ▸ Hide amounts, View ▸ Hide Amounts (⌃⌘H) on
+  the Mac and an eye button in the iPhone top bar show ••• for every figure.
+  Chart axis labels and the amount you are typing stay visible; report
+  exports are paused while amounts are hidden.
+
 ## 0.7.13 — Cash
 
 ### Added
