@@ -18,8 +18,8 @@ struct IncomeReportView: View {
         let average = complete.isEmpty ? Decimal(0) : complete.reduce(Decimal(0)) { $0 + $1.received } / Decimal(complete.count)
         let year = Calendar.current.component(.year, from: .now)
         let yearToDate = IncomeReport.months(household, context: context, last: current,
-                                             count: Calendar.current.component(.month, from: .now))
-            .filter { Calendar.current.component(.year, from: $0.month.firstDay()) == year }
+                                             count: current.month)
+            .filter { Calendar.current.component(.year, from: $0.month.labelDate()) == year }
             .reduce(Decimal(0)) { $0 + $1.received }
 
         ReportPage(title: "Income", document: nil) {
@@ -85,7 +85,7 @@ struct IncomeReportView: View {
     private func monthRow(_ row: IncomeReport.Month, isCurrent: Bool) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.month.firstDay().formatted(.dateTime.month(.wide).year()))
+                Text(row.month.labelDate().formatted(.dateTime.month(.wide).year()))
                     .font(.subheadline.weight(.semibold))
                 if row.planned > 0 {
                     Text("\(model.money(row.planned).formatted(cents: false)) planned")
@@ -124,12 +124,12 @@ struct IncomeBars: View {
     var body: some View {
         Chart {
             ForEach(rows, id: \.month) { row in
-                BarMark(x: .value("Month", row.month.firstDay(), unit: .month),
+                BarMark(x: .value("Month", row.month.labelDate(), unit: .month),
                         y: .value("Received", row.received.doubleValue))
                     .foregroundStyle(TidePalette.income.opacity(highlighted == nil || row.month == highlighted ? 1 : 0.55))
                     .cornerRadius(4)
                 if row.planned > 0 {
-                    PointMark(x: .value("Month", row.month.firstDay(), unit: .month),
+                    PointMark(x: .value("Month", row.month.labelDate(), unit: .month),
                               y: .value("Planned", row.planned.doubleValue))
                         .foregroundStyle(TidePalette.secondaryText)
                         .symbolSize(30)
@@ -159,7 +159,7 @@ struct IncomeMonthView: View {
         let isCurrent = month == MonthKey(date: .now)
         let stillToCome = isCurrent ? RecurringStore.upcomingIncome(in: month, household: household, context: context) : 0
 
-        ReportPage(title: month.firstDay().formatted(.dateTime.month(.wide).year()), document: nil) {
+        ReportPage(title: month.labelDate().formatted(.dateTime.month(.wide).year()), document: nil) {
             GlassCard {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Received")
@@ -178,7 +178,7 @@ struct IncomeMonthView: View {
                             .foregroundStyle(TidePalette.secondaryText)
                     }
                     if previous > 0 {
-                        Text("\(model.money(detail.received - previous).formatted(cents: false, signed: true)) vs. \(month.previous.firstDay().formatted(.dateTime.month(.wide)))")
+                        Text("\(model.money(detail.received - previous).formatted(cents: false, signed: true)) vs. \(month.previous.labelDate().formatted(.dateTime.month(.wide)))")
                             .font(.footnote)
                             .foregroundStyle(TidePalette.secondaryText)
                     }

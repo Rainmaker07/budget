@@ -42,7 +42,7 @@ struct CashFlowReportView: View {
                         amount("Left over", income - spending, color: .primary, signed: true)
                     }
                     CashFlowBars(months: all, height: 220) { month in
-                        drill = ReportDrill(title: month.firstDay().formatted(.dateTime.month(.wide).year()),
+                        drill = ReportDrill(title: month.labelDate().formatted(.dateTime.month(.wide).year()),
                                             entries: ReportsStore.entries(household, context: context, in: month.interval(),
                                                                           kinds: [.income, .expense]))
                     }
@@ -70,7 +70,7 @@ struct CashFlowReportView: View {
                 VStack(spacing: 0) {
                     ForEach(history.reversed()) { month in
                         Button {
-                            drill = ReportDrill(title: month.month.firstDay().formatted(.dateTime.month(.wide).year()),
+                            drill = ReportDrill(title: month.month.labelDate().formatted(.dateTime.month(.wide).year()),
                                                 entries: ReportsStore.entries(household, context: context, in: month.month.interval(),
                                                                               kinds: [.income, .expense]))
                         } label: {
@@ -102,7 +102,7 @@ struct CashFlowReportView: View {
 
     private func monthRow(_ month: ReportMath.FlowMonth) -> some View {
         HStack {
-            Text(month.month.firstDay().formatted(.dateTime.month(.wide).year()))
+            Text(month.month.labelDate().formatted(.dateTime.month(.wide).year()))
                 .font(.subheadline.weight(.semibold))
             Spacer()
             VStack(alignment: .trailing, spacing: 1) {
@@ -119,7 +119,7 @@ struct CashFlowReportView: View {
 
     private func document(_ months: [ReportMath.FlowMonth]) -> ReportDocument {
         let rows = months.map { month in
-            [month.month.firstDay().formatted(.dateTime.month(.wide).year()) + (month.isForecast ? " (forecast)" : ""),
+            [month.month.labelDate().formatted(.dateTime.month(.wide).year()) + (month.isForecast ? " (forecast)" : ""),
              model.money(month.income).formatted(), model.money(month.spending).formatted(),
              model.money(month.net).formatted(signed: true)]
         }
@@ -272,19 +272,19 @@ struct TrendsReportView: View {
         let now = ReportsStore.categoryTotals(household, context: context, in: last.interval())
         let before = ReportsStore.categoryTotals(household, context: context, in: compareMonth.interval())
         let movers = ReportMath.movers(current: now, previous: before, minimumChange: 5, limit: 5)
-        let lastName = last.firstDay().formatted(.dateTime.month(.wide))
-        let beforeName = compareMonth.firstDay().formatted(.dateTime.month(.wide).year())
+        let lastName = last.labelDate().formatted(.dateTime.month(.wide))
+        let beforeName = compareMonth.labelDate().formatted(.dateTime.month(.wide).year())
 
         ReportPage(title: "Trends", document: { document(history: history, movers: movers, lastName: lastName, beforeName: beforeName) }) {
             GlassCard {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Spending per month").font(.headline)
                     Chart(history) { month in
-                        LineMark(x: .value("Month", month.month.firstDay(), unit: .month), y: .value("Spent", month.spending.doubleValue))
+                        LineMark(x: .value("Month", month.month.labelDate(), unit: .month), y: .value("Spent", month.spending.doubleValue))
                             .foregroundStyle(TidePalette.accent(for: .calm))
                             .interpolationMethod(.catmullRom)
                             .symbol(.circle)
-                        AreaMark(x: .value("Month", month.month.firstDay(), unit: .month), y: .value("Spent", month.spending.doubleValue))
+                        AreaMark(x: .value("Month", month.month.labelDate(), unit: .month), y: .value("Spent", month.spending.doubleValue))
                             .foregroundStyle(LinearGradient(colors: [TidePalette.accent(for: .calm).opacity(0.3), .clear],
                                                             startPoint: .top, endPoint: .bottom))
                             .interpolationMethod(.catmullRom)
@@ -323,7 +323,7 @@ struct TrendsReportView: View {
             found += ReportsStore.entries(forSlice: slice.key, household, context: context, in: interval, by: .category)
         }
         drill = ReportDrill(title: mover.key,
-                            subtitle: "\(before.firstDay().formatted(.dateTime.month(.wide).year())) and \(month.firstDay().formatted(.dateTime.month(.wide).year()))",
+                            subtitle: "\(before.labelDate().formatted(.dateTime.month(.wide).year())) and \(month.labelDate().formatted(.dateTime.month(.wide).year()))",
                             entries: found)
     }
 
@@ -375,7 +375,7 @@ struct TrendsReportView: View {
         }
         return ReportDocument(title: "Trends", subtitle: "\(lastName) vs. \(beforeName)", tables: [
             .init(title: "Spending per month", header: ["Month", "Spent"],
-                  rows: history.map { [$0.month.firstDay().formatted(.dateTime.month(.wide).year()), model.money($0.spending).formatted()] }),
+                  rows: history.map { [$0.month.labelDate().formatted(.dateTime.month(.wide).year()), model.money($0.spending).formatted()] }),
             .init(title: "Biggest movers", header: ["Category", beforeName, lastName, "Change"], rows: moverRows),
         ])
     }
@@ -461,7 +461,7 @@ struct BudgetHistoryReportView: View {
     }
 
     private func document(_ rows: [ReportsStore.BudgetHistoryRow], months: [MonthKey]) -> ReportDocument {
-        let header = ["Category"] + months.map { $0.firstDay().formatted(.dateTime.month(.abbreviated).year(.twoDigits)) }
+        let header = ["Category"] + months.map { $0.labelDate().formatted(.dateTime.month(.abbreviated).year(.twoDigits)) }
         let table = rows.map { row in
             [row.category.displayName] + row.months.map { item in
                 item.record.budgeted > 0
@@ -509,13 +509,13 @@ private struct BudgetHistoryCard: View {
                 .buttonStyle(.plain)
                 Chart {
                     ForEach(row.months, id: \.month) { item in
-                        BarMark(x: .value("Month", item.month.firstDay(), unit: .month),
+                        BarMark(x: .value("Month", item.month.labelDate(), unit: .month),
                                 y: .value("Spent", item.record.actual.doubleValue))
                             .foregroundStyle(item.record.isOver ? TidePalette.accent(for: .over) : row.category.color)
                             .cornerRadius(3)
                         if item.record.budgeted > 0 {
-                            RuleMark(xStart: .value("Start", item.month.firstDay(), unit: .month),
-                                     xEnd: .value("End", item.month.next.firstDay(), unit: .month),
+                            RuleMark(xStart: .value("Start", item.month.labelDate(), unit: .month),
+                                     xEnd: .value("End", item.month.next.labelDate(), unit: .month),
                                      y: .value("Budget", item.record.budgeted.doubleValue))
                                 .foregroundStyle(Color.primary.opacity(0.6))
                                 .lineStyle(StrokeStyle(lineWidth: 2, dash: [3, 2]))
@@ -544,7 +544,7 @@ private struct BudgetHistoryCard: View {
 
     private func openMonth(_ month: MonthKey) {
         guard row.months.contains(where: { $0.month == month }) else { return }
-        open(ReportDrill(title: row.category.displayName, subtitle: month.firstDay().formatted(.dateTime.month(.wide).year()),
+        open(ReportDrill(title: row.category.displayName, subtitle: month.labelDate().formatted(.dateTime.month(.wide).year()),
                          entries: ReportsStore.entries(in: row.category, model.household, context: context, in: month.interval())))
     }
 }
@@ -608,14 +608,14 @@ struct YearOverviewView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Month by month").font(.headline)
                     CashFlowBars(months: months, height: 170) { month in
-                        drill = ReportDrill(title: month.firstDay().formatted(.dateTime.month(.wide).year()),
+                        drill = ReportDrill(title: month.labelDate().formatted(.dateTime.month(.wide).year()),
                                             entries: ReportsStore.entries(household, context: context, in: month.interval(),
                                                                           kinds: [.income, .expense]))
                     }
                     if let best = summary.bestMonth, let worst = summary.worstMonth {
-                        Label("Best: \(best.firstDay().formatted(.dateTime.month(.wide)))", systemImage: "hand.thumbsup.fill")
+                        Label("Best: \(best.labelDate().formatted(.dateTime.month(.wide)))", systemImage: "hand.thumbsup.fill")
                             .font(.caption).foregroundStyle(TidePalette.income)
-                        Label("Toughest: \(worst.firstDay().formatted(.dateTime.month(.wide)))", systemImage: "exclamationmark.circle.fill")
+                        Label("Toughest: \(worst.labelDate().formatted(.dateTime.month(.wide)))", systemImage: "exclamationmark.circle.fill")
                             .font(.caption).foregroundStyle(TidePalette.accent(for: .over))
                     }
                     Text("Average spending \(model.money(summary.averageSpending).formatted(cents: false)) a month")
@@ -674,7 +674,7 @@ struct YearOverviewView: View {
     private func document(_ summary: ReportMath.YearSummary, months: [ReportMath.FlowMonth], categories: [ReportSlice]) -> ReportDocument {
         ReportDocument(title: "Year overview \(year)", subtitle: "Income \(model.money(summary.income).formatted()) · spent \(model.money(summary.spending).formatted())", tables: [
             .init(title: "Months", header: ["Month", "In", "Out", "Net"], rows: months.map { month in
-                [month.month.firstDay().formatted(.dateTime.month(.wide)), model.money(month.income).formatted(),
+                [month.month.labelDate().formatted(.dateTime.month(.wide)), model.money(month.income).formatted(),
                  model.money(month.spending).formatted(), model.money(month.net).formatted(signed: true)]
             }),
             .init(title: "Categories", header: ["Category", "Spent"],
@@ -700,7 +700,7 @@ struct SavingsTrendsView: View {
         ReportPage(title: "Savings & investing", document: {
             ReportDocument(title: "Savings & investing", subtitle: "Last 12 months", tables: [
                 .init(title: "Per month", header: ["Month", "To savings", "To investments", "Savings rate"], rows: trend.map { item in
-                    [item.month.firstDay().formatted(.dateTime.month(.wide).year()), model.money(item.saved).formatted(),
+                    [item.month.labelDate().formatted(.dateTime.month(.wide).year()), model.money(item.saved).formatted(),
                      model.money(item.invested).formatted(), item.rate.map { $0.formatted(.percent.precision(.fractionLength(0))) } ?? "–"]
                 }),
             ])
@@ -721,9 +721,9 @@ struct SavingsTrendsView: View {
                     }
                     Chart {
                         ForEach(trend, id: \.month) { item in
-                            BarMark(x: .value("Month", item.month.firstDay(), unit: .month), y: .value("Amount", item.saved.doubleValue))
+                            BarMark(x: .value("Month", item.month.labelDate(), unit: .month), y: .value("Amount", item.saved.doubleValue))
                                 .foregroundStyle(by: .value("Type", "Savings"))
-                            BarMark(x: .value("Month", item.month.firstDay(), unit: .month), y: .value("Amount", item.invested.doubleValue))
+                            BarMark(x: .value("Month", item.month.labelDate(), unit: .month), y: .value("Amount", item.invested.doubleValue))
                                 .foregroundStyle(by: .value("Type", "Investments"))
                         }
                     }
@@ -742,7 +742,7 @@ struct SavingsTrendsView: View {
                     Text("Savings rate").font(.headline)
                     Chart {
                         ForEach(trend.filter { $0.rate != nil }, id: \.month) { item in
-                            LineMark(x: .value("Month", item.month.firstDay(), unit: .month), y: .value("Rate", item.rate ?? 0))
+                            LineMark(x: .value("Month", item.month.labelDate(), unit: .month), y: .value("Rate", item.rate ?? 0))
                                 .foregroundStyle(TidePalette.accent(for: .calm))
                                 .symbol(.circle)
                         }

@@ -3,6 +3,18 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.17 — Salary-day months
+
+### Added
+- **Budget month starts on day …** (Settings ▸ Budget month, 1 to 28; 1 is
+  the calendar month and stays the default). With 25, "November" is
+  25 Oct – 24 Nov; with 5, "November" is 5 Nov – 4 Dec: a month is named after
+  the calendar month holding most of its days. Home, Plan, Reports, goals,
+  recurring items, the calendar report, comparisons and account balances all
+  follow it, and changing the day rebuilds every month total. Budgets stay
+  with their month's name, so nothing is lost by switching back and forth.
+  Nothing is stored differently: your transactions keep their real dates.
+
 ## 0.7.16 — Subscriptions and notifications
 
 ### Added

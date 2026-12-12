@@ -43,6 +43,7 @@ final class AppModel {
 
     @ObservationIgnored private var observer: NSObjectProtocol?
     @ObservationIgnored private var controlObserver: NSObjectProtocol?
+    @ObservationIgnored private var monthStartObserver: NSObjectProtocol?
     @ObservationIgnored private var refreshPending = false
     @ObservationIgnored private var dataChanged = false
     /// What the changes since the last rebuild touched.
@@ -58,6 +59,7 @@ final class AppModel {
         self.context = context
         self.isPrimary = isPrimary
         PrivacyMode.install()
+        MonthStart.install()
         // Start watching changes before anything is changed at launch.
         _ = MonthTotalsCache.shared
         let household = HouseholdBootstrap.ensureHousehold(in: context)
@@ -85,12 +87,24 @@ final class AppModel {
                 self?.scheduleRefresh(dataChanged: true)
             }
         }
+        monthStartObserver = NotificationCenter.default.addObserver(forName: .tideMonthStartChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.monthStartChanged() }
+        }
         if isPrimary {
             controlObserver = NotificationCenter.default.addObserver(forName: .tideControlAction, object: nil, queue: .main) { [weak self] note in
                 let action = (note.userInfo?["action"] as? String).flatMap(ControlAction.init(rawValue:))
                 MainActor.assumeIsolated { self?.handleControlAction(action) }
             }
         }
+    }
+
+    /// Budget months now start on another day: every month total is worked out
+    /// again and the current month is shown.
+    func monthStartChanged() {
+        history.clear()
+        month = MonthKey(date: .now)
+        dataVersion += 1
+        snapshot = MonthSnapshot.build(for: month, household: household, context: context, history: history)
     }
 
     /// A Control Center button asked for Quick Add or the scanner.

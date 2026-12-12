@@ -199,7 +199,7 @@ final class MonthTotalsCache {
 
     func totals(for month: MonthKey, household: Household, context: NSManagedObjectContext) -> Totals {
         loadIfNeeded()
-        let key = "\(household.objectID.uriRepresentation().absoluteString)|\(month.id)"
+        let key = "\(household.objectID.uriRepresentation().absoluteString)|d\(MonthKey.startDay)|\(month.id)"
         if let hit = memory[key] { return hit }
         let range = month.interval()
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
@@ -225,7 +225,7 @@ final class MonthTotalsCache {
 
     /// Amount per category for the month, by object ID.
     func byCategoryID(for month: MonthKey, household: Household, context: NSManagedObjectContext) -> [NSManagedObjectID: Decimal] {
-        let key = "\(household.objectID.uriRepresentation().absoluteString)|\(month.id)"
+        let key = "\(household.objectID.uriRepresentation().absoluteString)|d\(MonthKey.startDay)|\(month.id)"
         if let hit = idCache[key], memory[key] != nil { return hit }
         let totals = totals(for: month, household: household, context: context)
         var result: [NSManagedObjectID: Decimal] = [:]

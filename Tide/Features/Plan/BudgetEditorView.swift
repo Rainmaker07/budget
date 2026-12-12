@@ -119,7 +119,7 @@ struct BudgetEditorView: View {
     }
 
     private var monthName: String {
-        month.firstDay().formatted(.dateTime.month(.wide))
+        month.labelDate().formatted(.dateTime.month(.wide))
     }
 
     private var suggestions: some View {

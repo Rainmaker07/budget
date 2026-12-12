@@ -544,12 +544,12 @@ struct CashFlowBars: View {
     var body: some View {
         Chart {
             ForEach(months) { month in
-                BarMark(x: .value("Month", month.month.firstDay(), unit: .month),
+                BarMark(x: .value("Month", month.month.labelDate(), unit: .month),
                         y: .value("Amount", month.income.doubleValue))
                     .foregroundStyle(TidePalette.income.opacity(month.isForecast ? 0.35 : 1))
                     .position(by: .value("Type", "In"))
                     .cornerRadius(3)
-                BarMark(x: .value("Month", month.month.firstDay(), unit: .month),
+                BarMark(x: .value("Month", month.month.labelDate(), unit: .month),
                         y: .value("Amount", month.spending.doubleValue))
                     .foregroundStyle(TidePalette.accent(for: .over).opacity(month.isForecast ? 0.35 : 1))
                     .position(by: .value("Type", "Out"))

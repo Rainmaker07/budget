@@ -118,7 +118,7 @@ public enum StatsPeriod: String, CaseIterable, Identifiable, Sendable {
 
     public func interval(containing date: Date, calendar: Calendar = .current) -> DateInterval? {
         switch self {
-        case .month: calendar.dateInterval(of: .month, for: date)
+        case .month: MonthKey(date: date, calendar: calendar).interval(calendar: calendar)
         case .year: calendar.dateInterval(of: .year, for: date)
         case .all: nil
         }

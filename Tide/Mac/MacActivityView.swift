@@ -202,7 +202,7 @@ struct MacActivityView: View {
             Menu("Month") {
                 ForEach(0..<24, id: \.self) { offset in
                     let month = MonthKey(date: .now).adding(months: -offset)
-                    Button(month.firstDay().formatted(.dateTime.month(.wide).year())) { timeFrame = .month(month) }
+                    Button(month.labelDate().formatted(.dateTime.month(.wide).year())) { timeFrame = .month(month) }
                 }
             }
             Divider()
