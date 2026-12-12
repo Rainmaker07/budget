@@ -193,8 +193,12 @@ enum CSVService {
             result[position].looksLikeManualEntry = verdict == .possible
         }
         // Parts of one split transaction stand or fall together.
-        let duplicateBases = Set(result.filter(\.isDuplicate).compactMap { $0.externalID.map(baseID) })
-        for index in result.indices where !result[index].isDuplicate {
+        // (Only rows with an ID of their own: rows matched on day, amount and
+        // place were already paired one to one above.)
+        let matched = Set(undecided)
+        let duplicateBases = Set(result.indices.filter { !matched.contains($0) && result[$0].isDuplicate }
+            .compactMap { result[$0].externalID.map(baseID) })
+        for index in result.indices where !result[index].isDuplicate && !matched.contains(index) {
             if let id = result[index].externalID, duplicateBases.contains(baseID(id)) { result[index].isDuplicate = true }
         }
         return result
