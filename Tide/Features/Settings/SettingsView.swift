@@ -24,6 +24,7 @@ struct SettingsView: View {
     @AppStorage("settings.points.suggest") private var suggestsPoints = false
     @AppStorage("settings.points.eurosPerPoint") private var eurosPerPointText = "10"
     @AppStorage("settings.subscriptions.remind") private var remindsSubscriptions = true
+    @AppStorage(MonthStart.key) private var monthStartDay = 1
     @AppStorage(SubscriptionStore.checkInMonthsKey) private var checkInMonths = 3
     @AppStorage("settings.lock.enabled") private var lockEnabled = false
     @AppStorage("settings.lock.after") private var lockAfter = 60
@@ -204,14 +205,15 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Picker("Month starts on day", selection: Binding(get: { MonthKey.startDay }, set: { MonthStart.set($0) })) {
+                    Picker("Month starts on day", selection: $monthStartDay) {
                         Text("1 (calendar months)").tag(1)
                         ForEach(2...28, id: \.self) { day in Text("\(day)").tag(day) }
                     }
+                    .onChange(of: monthStartDay) { MonthStart.set(monthStartDay) }
                 } header: {
                     Text("Budget month")
                 } footer: {
-                    Text("For when your pay arrives mid-month. This month would be \(MonthStart.example(day: MonthKey.startDay)). A month is named after the calendar month holding most of its days (starting on the 25th, “November” is 25 Oct – 24 Nov). Budgets stay with their month's name; Plan, Reports, Home, goals and recurring items all follow it.")
+                    Text("For when your pay arrives mid-month. This month would be \(MonthStart.example(day: monthStartDay)). A month is named after the calendar month holding most of its days (starting on the 25th, “November” is 25 Oct – 24 Nov). Budgets stay with their month's name; Plan, Reports, Home, goals and recurring items all follow it.")
                 }
 
                 Section {
