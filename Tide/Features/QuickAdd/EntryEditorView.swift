@@ -77,6 +77,7 @@ struct EntryEditorView: View {
     @State private var placeText = ""
     @State private var place: Place?
     @State private var note = ""
+    @State private var tags = Set<Tag>()
     /// RevPoints; nil = not typed (a suggestion may apply).
     @State private var points: Decimal?
     @State private var editingPoints = false
@@ -737,6 +738,8 @@ struct EntryEditorView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 13)
             .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+
+            EntryTagsRow(selection: $tags)
         }
     }
 
@@ -989,6 +992,7 @@ struct EntryEditorView: View {
             place = source.place
             placeText = source.placeName ?? ""
             note = source.note ?? ""
+            tags = source.tags as? Set<Tag> ?? []
             toAccount = source.toAccount
             pocket = source.pocket
             toPocket = source.toPocket
@@ -1066,6 +1070,7 @@ struct EntryEditorView: View {
         entry.payee = resolvedPlace?.name
         let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
         entry.note = trimmedNote.isEmpty ? nil : trimmedNote
+        entry.tags = NSSet(set: tags)
         if let receiptData { entry.receiptData = receiptData }
         entry.toAccount = kind == .transfer ? (toAccount ?? category.flatMap(linkedAccount(for:))) : nil
         entry.pocket = otherPayer == nil && pocket?.account == account?.balanceAccount ? pocket : nil

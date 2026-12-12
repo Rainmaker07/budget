@@ -571,11 +571,12 @@ struct ActivityView: View {
 struct AdvancedFilter: Equatable {
     var categoryID: NSManagedObjectID?
     var accountID: NSManagedObjectID?
+    var tagID: NSManagedObjectID?
     var minimum: Decimal = 0
     var maximum: Decimal = 0
 
     var count: Int {
-        [categoryID != nil, accountID != nil, minimum > 0 || maximum > 0].filter { $0 }.count
+        [categoryID != nil, accountID != nil, tagID != nil, minimum > 0 || maximum > 0].filter { $0 }.count
     }
 
     func matches(_ entry: LedgerEntry) -> Bool {
@@ -589,6 +590,7 @@ struct AdvancedFilter: Equatable {
             if !matches { return false }
         }
         if let accountID, entry.account?.objectID != accountID, entry.toAccount?.objectID != accountID { return false }
+        if let tagID, !(entry.tags as? Set<Tag> ?? []).contains(where: { $0.objectID == tagID }) { return false }
         if minimum > 0, entry.base < minimum { return false }
         if maximum > 0, entry.base > maximum { return false }
         return true
@@ -597,6 +599,7 @@ struct AdvancedFilter: Equatable {
 
 struct ActivityFilterSheet: View {
     @Binding var filter: AdvancedFilter
+    @FetchRequest(sortDescriptors: [NSSortDescriptor(keyPath: \Tag.name, ascending: true)]) private var tags: FetchedResults<Tag>
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
@@ -626,6 +629,16 @@ struct ActivityFilterSheet: View {
                         Text("Any").tag(NSManagedObjectID?.none)
                         ForEach(model.household.accountList, id: \.objectID) { account in
                             Text(account.displayName).tag(Optional(account.objectID))
+                        }
+                    }
+                }
+                if !tags.isEmpty {
+                    Section("Tag") {
+                        Picker("Tag", selection: $filter.tagID) {
+                            Text("Any").tag(NSManagedObjectID?.none)
+                            ForEach(tags, id: \.objectID) { tag in
+                                Text(tag.displayName).tag(Optional(tag.objectID))
+                            }
                         }
                     }
                 }

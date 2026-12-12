@@ -39,8 +39,11 @@ import CoreData
 /// - v16 (0.5.10): pockets (sub-accounts inside an account) and the pocket
 ///   a transaction, or each side of a transfer, belongs to
 /// - v17 (0.7.13): cash accounts whose balance transactions don't change
+/// - v18 (0.7.15): tags (several per transaction) and organise rules
+///   (place contains … → category, new place name, tag), with the rules
+///   whose suggestion was skipped for a transaction
 enum TideModel {
-    static let currentVersion = 17
+    static let currentVersion = 18
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -437,6 +440,29 @@ enum TideModel {
 
         if version >= 17 {
             account.properties += [AttributeSpec.bool("balanceIgnoresTransactions")].map(makeAttribute)
+        }
+
+        if version >= 18 {
+            let tag = entity("Tag", Tag.self)
+            tag.attributes(common + [
+                .string("name", default: ""),
+                .string("colorName", default: "teal"),
+                .int16("sortOrder"),
+            ])
+            let organise = entity("OrganiseRule", OrganiseRule.self)
+            organise.attributes(common + [
+                .string("matchText", default: ""),
+                .string("renameTo"),
+                .bool("isPaused"),
+                .int16("sortOrder"),
+            ])
+            entry.properties += [AttributeSpec.string("skippedRules")].map(makeAttribute)
+            relate(household, "tags", .toMany, .cascadeDeleteRule, tag, "household", .toOne, .nullifyDeleteRule)
+            relate(household, "organiseRules", .toMany, .cascadeDeleteRule, organise, "household", .toOne, .nullifyDeleteRule)
+            relate(tag, "entries", .toMany, .nullifyDeleteRule, entry, "tags", .toMany, .nullifyDeleteRule)
+            relate(category, "organiseRules", .toMany, .nullifyDeleteRule, organise, "category", .toOne, .nullifyDeleteRule)
+            relate(tag, "organiseRules", .toMany, .nullifyDeleteRule, organise, "tag", .toOne, .nullifyDeleteRule)
+            entities.append(contentsOf: [tag, organise])
         }
 
         let model = NSManagedObjectModel()

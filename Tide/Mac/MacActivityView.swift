@@ -358,6 +358,7 @@ struct MacActivityView: View {
             model.pocketFilter?.uriRepresentation().absoluteString ?? "",
             advanced.categoryID?.uriRepresentation().absoluteString ?? "",
             advanced.accountID?.uriRepresentation().absoluteString ?? "",
+            advanced.tagID?.uriRepresentation().absoluteString ?? "",
             "\(advanced.minimum)", "\(advanced.maximum)",
         ].joined(separator: "|")
     }

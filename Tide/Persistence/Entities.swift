@@ -30,6 +30,8 @@ final class Household: TideObject {
     @NSManaged var goals: NSSet?
     @NSManaged var places: NSSet?
     @NSManaged var recurringRules: NSSet?
+    @NSManaged var tags: NSSet?
+    @NSManaged var organiseRules: NSSet?
     @NSManaged var homeCountry: String?
     /// People outside the household who pay for things, one per line (0.5.7).
     @NSManaged var otherPeople: String?
@@ -396,6 +398,16 @@ final class LedgerEntry: TideObject {
     @NSManaged var paidByOther: Bool
     @NSManaged var otherPayer: String?
     /// Checked against the real transaction (the data-entry phase in Settings).
+    @NSManaged var tags: NSSet?
+    /// Rule IDs (comma-separated) whose suggestion for this transaction was skipped.
+    @NSManaged var skippedRules: String?
+
+    var tagList: [Tag] { (tags as? Set<Tag> ?? []).sorted { ($0.name ?? "").localizedCaseInsensitiveCompare($1.name ?? "") == .orderedAscending } }
+    var skippedRuleIDs: Set<String> {
+        get { Set((skippedRules ?? "").split(separator: ",").map(String.init)) }
+        set { skippedRules = newValue.isEmpty ? nil : newValue.sorted().joined(separator: ",") }
+    }
+
     @NSManaged var verified: Bool
     @NSManaged var verifiedAt: Date?
     /// The pocket inside `account` this belongs to, and for transfers the
@@ -1030,5 +1042,44 @@ extension Sequence where Element: NSManagedObject {
                 return lhs.2.localizedStandardCompare(rhs.2) == .orderedAscending
             }
             .map(\.0)
+    }
+}
+
+/// A label that cuts across categories ("Holiday 2026", "tax deductible"). A
+/// transaction can carry several.
+@objc(TDTag)
+final class Tag: TideObject {
+    @NSManaged var name: String?
+    @NSManaged var colorName: String?
+    @NSManaged var sortOrder: Int16
+    @NSManaged var household: Household?
+    @NSManaged var entries: NSSet?
+    @NSManaged var organiseRules: NSSet?
+
+    var displayName: String { name ?? "Tag" }
+    var color: Color { TidePalette.color(named: colorName) }
+    var entryList: [LedgerEntry] { Array(entries as? Set<LedgerEntry> ?? []) }
+}
+
+/// "Place contains REWE → category Groceries". A rule never changes anything
+/// by itself: matching transactions are listed as suggestions you Apply or Skip.
+@objc(TDOrganiseRule)
+final class OrganiseRule: TideObject {
+    @NSManaged var matchText: String?
+    /// The place the transaction is moved to (a new name for the place).
+    @NSManaged var renameTo: String?
+    @NSManaged var isPaused: Bool
+    @NSManaged var sortOrder: Int16
+    @NSManaged var household: Household?
+    @NSManaged var category: BudgetCategory?
+    @NSManaged var tag: Tag?
+
+    /// A short description such as "REWE → Groceries".
+    var summary: String {
+        var parts: [String] = []
+        if let renameTo, !renameTo.isEmpty { parts.append("place \(renameTo)") }
+        if let category { parts.append("category \(category.name ?? "")") }
+        if let tag { parts.append("tag \(tag.displayName)") }
+        return "“\(matchText ?? "")” → " + (parts.isEmpty ? "nothing yet" : parts.joined(separator: ", "))
     }
 }

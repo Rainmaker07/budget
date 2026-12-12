@@ -441,6 +441,26 @@ struct EntryDetailView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                if !entry.tagList.isEmpty {
+                    divider
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: "tag").foregroundStyle(TidePalette.secondaryText).frame(width: 28)
+                        ChipFlow(spacing: 6, lineSpacing: 6) {
+                            ForEach(entry.tagList, id: \.objectID) { tag in
+                                HStack(spacing: 5) {
+                                    Circle().fill(tag.color).frame(width: 7, height: 7)
+                                    Text(tag.displayName)
+                                }
+                                .font(.caption.weight(.medium))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(tag.color.opacity(0.15), in: .capsule)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                }
                 if let note = entry.note, !note.isEmpty {
                     divider
                     VStack(alignment: .leading, spacing: 6) {

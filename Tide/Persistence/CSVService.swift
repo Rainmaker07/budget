@@ -11,12 +11,13 @@ enum CSVService {
     // MARK: - Export
 
     /// One row per transaction, or per part for split transactions.
-    static func export(_ household: Household, from start: Date? = nil, to end: Date? = nil,
+    static func export(_ household: Household, from start: Date? = nil, to end: Date? = nil, tag: Tag? = nil,
                        context: NSManagedObjectContext) -> String {
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         var predicates = [NSPredicate(format: "household == %@", household)]
         if let start { predicates.append(NSPredicate(format: "date >= %@", start as NSDate)) }
         if let end { predicates.append(NSPredicate(format: "date < %@", end as NSDate)) }
+        if let tag { predicates.append(NSPredicate(format: "ANY tags == %@", tag)) }
         request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: predicates)
         request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: true)]
         let formatter = DateFormatter()
@@ -52,11 +53,12 @@ enum CSVService {
         return CSVTable.write(header: tideHeader, rows: rows)
     }
 
-    static func writeExport(_ household: Household, from start: Date? = nil, to end: Date? = nil,
+    static func writeExport(_ household: Household, from start: Date? = nil, to end: Date? = nil, tag: Tag? = nil,
                             context: NSManagedObjectContext) throws -> URL {
+        let label = tag.map { " \(($0.name ?? "tag").replacingOccurrences(of: "/", with: "-"))" } ?? ""
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Tide Transactions \(Date.now.formatted(.iso8601.year().month().day())).csv")
-        try export(household, from: start, to: end, context: context).write(to: url, atomically: true, encoding: .utf8)
+            .appendingPathComponent("Tide Transactions\(label) \(Date.now.formatted(.iso8601.year().month().day())).csv")
+        try export(household, from: start, to: end, tag: tag, context: context).write(to: url, atomically: true, encoding: .utf8)
         return url
     }
 

@@ -90,6 +90,16 @@ struct SettingsView: View {
                     } label: {
                         Label("Places", systemImage: "storefront.fill")
                     }
+                    NavigationLink {
+                        TagsScreen()
+                    } label: {
+                        Label("Tags", systemImage: "tag.fill")
+                    }
+                    NavigationLink {
+                        RulesScreen()
+                    } label: {
+                        Label("Rules", systemImage: "wand.and.stars")
+                    }
                     LabeledContent {
                         Text(model.currency.rawValue)
                     } label: {
