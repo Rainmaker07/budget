@@ -126,11 +126,11 @@ struct MonthlyResultsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top) {
                     stat("This year", model.money(thisYear).formatted(cents: false, signed: true), color(thisYear))
-                    stat("Since \(result.months.first?.month.firstDay().formatted(.dateTime.month(.abbreviated).year()) ?? "")",
+                    stat("Since \(result.months.first?.month.labelDate().formatted(.dateTime.month(.abbreviated).year()) ?? "")",
                          model.money(result.total).formatted(cents: false, signed: true), color(result.total))
                 }
                 if let best, let worst, result.months.count > 1 {
-                    Text("Best: \(best.month.firstDay().formatted(.dateTime.month(.wide).year())) \(model.money(best.profit).formatted(cents: false, signed: true)) · Worst: \(worst.month.firstDay().formatted(.dateTime.month(.wide).year())) \(model.money(worst.profit).formatted(cents: false, signed: true))")
+                    Text("Best: \(best.month.labelDate().formatted(.dateTime.month(.wide).year())) \(model.money(best.profit).formatted(cents: false, signed: true)) · Worst: \(worst.month.labelDate().formatted(.dateTime.month(.wide).year())) \(model.money(worst.profit).formatted(cents: false, signed: true))")
                         .font(.caption)
                         .foregroundStyle(TidePalette.secondaryText)
                 }
@@ -155,7 +155,7 @@ struct MonthlyResultsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Last \(months.count) months").font(.headline)
                 Chart(Array(months)) { month in
-                    BarMark(x: .value("Month", month.month.firstDay(), unit: .month),
+                    BarMark(x: .value("Month", month.month.labelDate(), unit: .month),
                             y: .value("Result", showsPercent ? (month.rate ?? 0) * 100 : month.profit.doubleValue))
                         .foregroundStyle(color(month.profit))
                         .cornerRadius(3)
@@ -178,7 +178,7 @@ struct MonthlyResultsView: View {
                     ForEach(year.months) { month in
                         Button { selected = month } label: {
                             HStack {
-                                Text(month.month.firstDay().formatted(.dateTime.month(.wide)))
+                                Text(month.month.labelDate().formatted(.dateTime.month(.wide)))
                                     .font(.subheadline.weight(.semibold))
                                 Spacer()
                                 Text(text(month))
@@ -231,7 +231,7 @@ private struct MonthHoldingsSheet: View {
                     }
                 }
             }
-            .navigationTitle(month.month.firstDay().formatted(.dateTime.month(.wide).year()))
+            .navigationTitle(month.month.labelDate().formatted(.dateTime.month(.wide).year()))
             .inlineTitle()
             .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {

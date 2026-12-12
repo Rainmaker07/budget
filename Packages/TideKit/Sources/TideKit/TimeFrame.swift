@@ -63,7 +63,7 @@ public enum TimeFrame: Hashable, Sendable {
             var style = Date.FormatStyle.dateTime.month(.wide).year()
             style.locale = locale
             style.calendar = calendar
-            return month.firstDay(calendar: calendar).formatted(style)
+            return month.labelDate(calendar: calendar).formatted(style)
         case .custom(let from, let to):
             var style = Date.FormatStyle.dateTime.day().month(.abbreviated).year()
             style.locale = locale

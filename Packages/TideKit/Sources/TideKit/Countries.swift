@@ -90,7 +90,7 @@ public enum SpendingComparison {
         let days = month.numberOfDays(calendar: calendar)
         var daily = Array(repeating: Decimal(0), count: days)
         for item in items {
-            let day = calendar.component(.day, from: item.date)
+            let day = month.dayIndex(of: item.date, calendar: calendar)
             guard (1...days).contains(day), MonthKey(date: item.date, calendar: calendar) == month else { continue }
             daily[day - 1] += item.amount
         }

@@ -233,7 +233,7 @@ struct WealthView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Label("Month-end check-in", systemImage: "checkmark.seal.fill")
                     .font(.headline)
-                Text("Confirm \(count == 1 ? "1 balance" : "\(count) balances") for \(month.firstDay().formatted(.dateTime.month(.wide))). Takes a minute and keeps your net worth accurate.")
+                Text("Confirm \(count == 1 ? "1 balance" : "\(count) balances") for \(month.labelDate().formatted(.dateTime.month(.wide))). Takes a minute and keeps your net worth accurate.")
                     .font(.subheadline)
                     .foregroundStyle(TidePalette.secondaryText)
                 Button("Check in") { checkingIn = true }
@@ -267,12 +267,12 @@ private struct NetWorthCard: View {
             }
             Chart {
                 ForEach(history, id: \.month) { point in
-                    AreaMark(x: .value("Month", point.month.firstDay(), unit: .month),
+                    AreaMark(x: .value("Month", point.month.labelDate(), unit: .month),
                              y: .value("Net worth", point.worth.total.doubleValue))
                         .foregroundStyle(LinearGradient(colors: [TidePalette.accent(for: .calm).opacity(0.4), .clear],
                                                         startPoint: .top, endPoint: .bottom))
                         .interpolationMethod(.catmullRom)
-                    LineMark(x: .value("Month", point.month.firstDay(), unit: .month),
+                    LineMark(x: .value("Month", point.month.labelDate(), unit: .month),
                              y: .value("Net worth", point.worth.total.doubleValue))
                         .foregroundStyle(TidePalette.accent(for: .calm))
                         .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round))
@@ -362,7 +362,7 @@ private struct SavingsRateCard: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Chart {
                         ForEach(rates, id: \.month) { point in
-                            BarMark(x: .value("Month", point.month.firstDay(), unit: .month),
+                            BarMark(x: .value("Month", point.month.labelDate(), unit: .month),
                                     y: .value("Saved", (point.rate ?? 0) * 100))
                                 .foregroundStyle((point.rate ?? 0) >= 0 ? TidePalette.income.gradient : TidePalette.accent(for: .over).gradient)
                                 .cornerRadius(6)

@@ -274,7 +274,7 @@ enum AccountStore {
     /// previous month in the first 10 days of a month, otherwise none.
     static func checkInMonth(now: Date = .now) -> MonthKey? {
         let month = MonthKey(date: now)
-        let day = Calendar.current.component(.day, from: now)
+        let day = month.dayIndex(of: now)
         if day >= month.numberOfDays() - 2 { return month }
         if day <= 10 { return month.previous }
         return nil

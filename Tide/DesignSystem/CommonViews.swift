@@ -194,7 +194,7 @@ struct MonthHistorySheet: View {
                                 dismiss()
                             } label: {
                                 HStack {
-                                    Text(month.firstDay().formatted(.dateTime.month(.wide)))
+                                    Text(month.labelDate().formatted(.dateTime.month(.wide)))
                                         .fontWeight(month == model.month ? .semibold : .regular)
                                     Spacer()
                                     Text(model.money(months[month] ?? 0).formatted(cents: false))

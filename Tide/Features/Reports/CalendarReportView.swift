@@ -35,7 +35,7 @@ struct CalendarReportView: View {
                     .disabled(mode == .upcoming && month <= current)
                     .accessibilityLabel("Previous month")
                 Spacer()
-                Text(month.firstDay().formatted(.dateTime.month(.wide).year()))
+                Text(month.labelDate().formatted(.dateTime.month(.wide).year()))
                     .font(.headline)
                 Spacer()
                 Button { step(1) } label: { Image(systemName: "chevron.right") }
@@ -95,7 +95,7 @@ struct CalendarReportView: View {
                         selectedDay = selectedDay == day ? nil : day
                     } label: {
                         VStack(spacing: 1) {
-                            Text("\(day)").font(.caption.weight(.semibold))
+                            Text("\(month.calendarDay(ofDay: day))").font(.caption.weight(.semibold))
                             if daily[day - 1] > 0 {
                                 Text(model.money(daily[day - 1]).formattedCompact())
                                     .font(.system(size: 8, weight: .medium))
@@ -171,7 +171,7 @@ struct CalendarReportView: View {
     private func upcomingGrid(_ items: [UpcomingItem]) -> some View {
         let blanks = MonthGrid.leadingBlanks(month)
         let days = month.numberOfDays()
-        let byDay = Dictionary(grouping: items) { Calendar.current.component(.day, from: $0.date) }
+        let byDay = Dictionary(grouping: items) { month.dayIndex(of: $0.date) }
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
             ForEach(0..<(blanks + days), id: \.self) { index in
                 if index < blanks {
@@ -180,7 +180,7 @@ struct CalendarReportView: View {
                     let day = index - blanks + 1
                     let due = byDay[day] ?? []
                     VStack(spacing: 3) {
-                        Text("\(day)").font(.caption.weight(.semibold))
+                        Text("\(month.calendarDay(ofDay: day))").font(.caption.weight(.semibold))
                         HStack(spacing: 2) {
                             ForEach(due.prefix(3)) { item in
                                 Circle()
@@ -244,7 +244,7 @@ struct CalendarReportView: View {
         let upcomingRows = upcoming.map { item in
             [item.date.formatted(date: .abbreviated, time: .omitted), item.name, item.kind.title, money(item.amount)]
         }
-        return ReportDocument(title: "Calendar", subtitle: month.firstDay().formatted(.dateTime.month(.wide).year()), tables: [
+        return ReportDocument(title: "Calendar", subtitle: month.labelDate().formatted(.dateTime.month(.wide).year()), tables: [
             .init(title: "Spent per day", header: ["Day", "Spent"], rows: spentRows),
             .init(title: "Upcoming (12 months)", header: ["Date", "Item", "Type", "Amount"], rows: upcomingRows),
         ])

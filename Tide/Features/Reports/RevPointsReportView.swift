@@ -89,7 +89,7 @@ struct RevPointsReportView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Earned per month").font(.headline)
                     Chart(months) { month in
-                        BarMark(x: .value("Month", month.month.firstDay(), unit: .month), y: .value("Points", month.earned.doubleValue))
+                        BarMark(x: .value("Month", month.month.labelDate(), unit: .month), y: .value("Points", month.earned.doubleValue))
                             .foregroundStyle(TidePalette.accent(for: .calm))
                             .cornerRadius(3)
                     }
@@ -100,7 +100,7 @@ struct RevPointsReportView: View {
                     }
                     .frame(height: 170)
                     if let latest = PointsStore.latestRate(months), let rate = latest.perHundred {
-                        Text("\(rate.formatted(.number.precision(.fractionLength(1)))) points per 100 \(model.currency.symbol()) spent in \(latest.month.firstDay().formatted(.dateTime.month(.wide)))")
+                        Text("\(rate.formatted(.number.precision(.fractionLength(1)))) points per 100 \(model.currency.symbol()) spent in \(latest.month.labelDate().formatted(.dateTime.month(.wide)))")
                             .font(.caption)
                             .foregroundStyle(TidePalette.secondaryText)
                     }
@@ -189,7 +189,7 @@ struct RevPointsReportView: View {
         ReportDocument(title: "RevPoints\(scope.member.map { " – \($0.displayName)" } ?? "")",
                        subtitle: "Balance \(RevPoints.format(totals.earned - totals.redeemed)) · earned \(RevPoints.format(totals.earned)) · redeemed \(RevPoints.format(totals.redeemed))", tables: [
             .init(title: "Per month", header: ["Month", "Earned", "Redeemed", "Spent"], rows: months.map { month in
-                [month.month.firstDay().formatted(.dateTime.month(.wide).year()), RevPoints.format(month.earned), RevPoints.format(month.redeemed), model.money(month.spent).formatted()]
+                [month.month.labelDate().formatted(.dateTime.month(.wide).year()), RevPoints.format(month.earned), RevPoints.format(month.redeemed), model.money(month.spent).formatted()]
             }),
         ])
     }

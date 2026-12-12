@@ -26,7 +26,7 @@ struct CategoryMonthView: View {
                         .buttonStyle(.glass)
                         .accessibilityLabel("Previous month")
                     Spacer()
-                    Text(month.firstDay().formatted(.dateTime.month(.wide).year())).font(.headline)
+                    Text(month.labelDate().formatted(.dateTime.month(.wide).year())).font(.headline)
                     Spacer()
                     Button { model.month = month.next } label: { Image(systemName: "chevron.right") }
                         .buttonStyle(.glass)
@@ -55,7 +55,7 @@ struct CategoryMonthView: View {
                                     .foregroundStyle(TidePalette.secondaryText)
                             }
                             if line.carryover != 0 {
-                                Text("\(model.money(line.carryover).formatted(cents: false, signed: true)) carried in from \(month.previous.firstDay().formatted(.dateTime.month(.wide)))")
+                                Text("\(model.money(line.carryover).formatted(cents: false, signed: true)) carried in from \(month.previous.labelDate().formatted(.dateTime.month(.wide)))")
                                     .font(.caption)
                                     .foregroundStyle(TidePalette.secondaryText)
                             }
@@ -77,12 +77,12 @@ struct CategoryMonthView: View {
                         Text("Last 6 months").font(.headline)
                         Chart {
                             ForEach(history, id: \.month) { item in
-                                BarMark(x: .value("Month", item.month.firstDay(), unit: .month), y: .value("Spent", item.actual.doubleValue))
+                                BarMark(x: .value("Month", item.month.labelDate(), unit: .month), y: .value("Spent", item.actual.doubleValue))
                                     .foregroundStyle(item.budget > 0 && item.actual > item.budget ? TidePalette.accent(for: .over) : category.color)
                                     .cornerRadius(3)
                                 if item.budget > 0 {
-                                    RuleMark(xStart: .value("Start", item.month.firstDay(), unit: .month),
-                                             xEnd: .value("End", item.month.next.firstDay(), unit: .month),
+                                    RuleMark(xStart: .value("Start", item.month.labelDate(), unit: .month),
+                                             xEnd: .value("End", item.month.next.labelDate(), unit: .month),
                                              y: .value("Budget", item.budget.doubleValue))
                                         .foregroundStyle(Color.primary.opacity(0.6))
                                         .lineStyle(StrokeStyle(lineWidth: 2, dash: [3, 2]))

@@ -443,7 +443,7 @@ enum ReportsStore {
             return (place.displayName, stats.visits, stats.total)
         }
 
-        let monthName = last.firstDay().formatted(.dateTime.month(.wide))
+        let monthName = last.labelDate().formatted(.dateTime.month(.wide))
         return Insights.generate(Insights.Input(categories: categories, subscriptions: subscriptions,
                                                 savingsRate: savingsRate, places: places, lastMonthName: monthName),
                                  format: { Money($0, household.currency).formatted(cents: false) })

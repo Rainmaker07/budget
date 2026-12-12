@@ -175,7 +175,7 @@ struct PlaceDetailView: View {
                             .font(.subheadline.weight(.semibold))
                         Chart(monthly, id: \.month) { item in
                             BarMark(
-                                x: .value("Month", item.month.firstDay(), unit: .month),
+                                x: .value("Month", item.month.labelDate(), unit: .month),
                                 y: .value("Spent", item.total.doubleValue)
                             )
                             .foregroundStyle(place.color.gradient)

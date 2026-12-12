@@ -105,7 +105,7 @@ struct ProjectionReportView: View {
         let now = MonthKey(date: .now)
         return Chart {
             ForEach(data.history, id: \.month) { item in
-                LineMark(x: .value("Month", item.month.firstDay(), unit: .month),
+                LineMark(x: .value("Month", item.month.labelDate(), unit: .month),
                          y: .value("Net worth", item.total.doubleValue),
                          series: .value("Line", "So far"))
                     .foregroundStyle(TidePalette.accent(for: .calm))
@@ -146,7 +146,7 @@ struct ProjectionReportView: View {
         guard let months = NetWorthProjection.monthsToReach(target, from: data.current, monthlyChange: data.result.monthlyChange) else {
             return "Not at this pace"
         }
-        let date = MonthKey(date: .now).adding(months: months).firstDay().formatted(.dateTime.month(.abbreviated).year())
+        let date = MonthKey(date: .now).adding(months: months).labelDate().formatted(.dateTime.month(.abbreviated).year())
         let years = months / 12, rest = months % 12
         let span = years == 0 ? "\(rest) mo" : rest == 0 ? "\(years) yr" : "\(years) yr \(rest) mo"
         return "\(date) · \(span)"

@@ -146,7 +146,7 @@ struct HomeView: View {
     }
 
     private var monthTitle: String {
-        snapshot.month.firstDay().formatted(.dateTime.month(.wide))
+        snapshot.month.labelDate().formatted(.dateTime.month(.wide))
     }
 
     private var spentDetail: String {

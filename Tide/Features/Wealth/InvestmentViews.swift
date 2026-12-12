@@ -969,7 +969,7 @@ struct DividendCalendarView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Expected per month").font(.headline)
                         Chart(byMonth, id: \.key) { month in
-                            BarMark(x: .value("Month", month.key.firstDay(), unit: .month),
+                            BarMark(x: .value("Month", month.key.labelDate(), unit: .month),
                                     y: .value("Dividends", month.value.reduce(Decimal(0)) { $0 + $1.payment.amount }.doubleValue))
                                 .foregroundStyle(TidePalette.income)
                                 .cornerRadius(3)
@@ -987,7 +987,7 @@ struct DividendCalendarView: View {
                 }
                 ForEach(byMonth, id: \.key) { month in
                     VStack(alignment: .leading, spacing: 8) {
-                        SectionHeader(title: month.key.firstDay().formatted(.dateTime.month(.wide).year()),
+                        SectionHeader(title: month.key.labelDate().formatted(.dateTime.month(.wide).year()),
                                       detail: "≈ \(Money(month.value.reduce(Decimal(0)) { $0 + $1.payment.amount }, account.currency).formatted())")
                         GlassCard(padding: 12) {
                             VStack(spacing: 10) {

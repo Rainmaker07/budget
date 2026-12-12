@@ -204,6 +204,17 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Picker("Month starts on day", selection: Binding(get: { MonthKey.startDay }, set: { MonthStart.set($0) })) {
+                        Text("1 (calendar months)").tag(1)
+                        ForEach(2...28, id: \.self) { day in Text("\(day)").tag(day) }
+                    }
+                } header: {
+                    Text("Budget month")
+                } footer: {
+                    Text("For when your pay arrives mid-month. This month would be \(MonthStart.example(day: MonthKey.startDay)). A month is named after the calendar month holding most of its days (starting on the 25th, “November” is 25 Oct – 24 Nov). Budgets stay with their month's name; Plan, Reports, Home, goals and recurring items all follow it.")
+                }
+
+                Section {
                     ForEach(NotificationService.Kind.allCases, id: \.self) { kind in
                         NotificationToggle(kind: kind)
                     }

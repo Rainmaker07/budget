@@ -526,11 +526,11 @@ struct AccountDetailView: View {
                         } else {
                         Chart {
                             ForEach(history, id: \.month) { point in
-                                LineMark(x: .value("Month", point.month.firstDay(), unit: .month),
+                                LineMark(x: .value("Month", point.month.labelDate(), unit: .month),
                                          y: .value("Balance", point.balance.doubleValue))
                                     .foregroundStyle(account.color)
                                     .interpolationMethod(.catmullRom)
-                                PointMark(x: .value("Month", point.month.firstDay(), unit: .month),
+                                PointMark(x: .value("Month", point.month.labelDate(), unit: .month),
                                           y: .value("Balance", point.balance.doubleValue))
                                     .foregroundStyle(account.color)
                                     .symbolSize(20)
@@ -810,7 +810,7 @@ struct DebtPlannerView: View {
 
                 if plan.isPayable, let months = plan.monthsToDebtFree {
                     HStack(alignment: .top) {
-                        stat("Debt-free", start.adding(months: months - 1).firstDay().formatted(.dateTime.month(.abbreviated).year()))
+                        stat("Debt-free", start.adding(months: months - 1).labelDate().formatted(.dateTime.month(.abbreviated).year()))
                         stat("Interest", model.money(plan.totalInterest).formatted(cents: false))
                         stat("Saved vs minimums", model.money(max(0, minimumsOnly.totalInterest - plan.totalInterest)).formatted(cents: false))
                     }
@@ -823,7 +823,7 @@ struct DebtPlannerView: View {
                     Chart {
                         ForEach(debts) { debt in
                             ForEach(plan.months, id: \.index) { month in
-                                AreaMark(x: .value("Month", start.adding(months: month.index).firstDay(), unit: .month),
+                                AreaMark(x: .value("Month", start.adding(months: month.index).labelDate(), unit: .month),
                                          y: .value("Owed", (month.balances[debt.id] ?? 0).doubleValue))
                                     .foregroundStyle(by: .value("Debt", debt.name))
                             }
@@ -846,7 +846,7 @@ struct DebtPlannerView: View {
                                     }
                                     Spacer()
                                     if let month = plan.payoffMonth[debt.id] {
-                                        Text("Paid off \(start.adding(months: max(0, month - 1)).firstDay().formatted(.dateTime.month(.abbreviated).year()))")
+                                        Text("Paid off \(start.adding(months: max(0, month - 1)).labelDate().formatted(.dateTime.month(.abbreviated).year()))")
                                             .font(.caption.weight(.semibold))
                                     }
                                     if strategy == .custom {

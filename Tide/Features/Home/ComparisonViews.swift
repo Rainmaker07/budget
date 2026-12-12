@@ -138,13 +138,13 @@ enum ComparisonStore {
         let ids = category.map { Set($0.subtree.map(\.objectID)) }
         let current = series(for: month, household: household, context: context, categoryIDs: ids)
         let isCurrent = MonthKey(date: now) == month
-        let day = isCurrent ? Calendar.current.component(.day, from: now) : month.numberOfDays()
+        let day = isCurrent ? month.dayIndex(of: now) : month.numberOfDays()
         let other: [Decimal]
         let label: String
         switch baseline {
         case .lastMonth:
             other = series(for: month.previous, household: household, context: context, categoryIDs: ids)
-            label = month.previous.firstDay().formatted(.dateTime.month(.wide))
+            label = month.previous.labelDate().formatted(.dateTime.month(.wide))
         case .threeMonths:
             let months = (1...3).map { month.adding(months: -$0) }
             other = SpendingComparison.average(months.map { series(for: $0, household: household, context: context, categoryIDs: ids) },
@@ -153,7 +153,7 @@ enum ComparisonStore {
         case .lastYear:
             let lastYear = month.adding(months: -12)
             other = series(for: lastYear, household: household, context: context, categoryIDs: ids)
-            label = lastYear.firstDay().formatted(.dateTime.month(.wide).year())
+            label = lastYear.labelDate().formatted(.dateTime.month(.wide).year())
         }
         return Result(current: current, baseline: other, day: day, baselineLabel: label)
     }
@@ -342,7 +342,7 @@ struct ComparisonDetailView: View {
                     GlassCard {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(alignment: .top) {
-                                value(model.month.firstDay().formatted(.dateTime.month(.wide)),
+                                value(model.month.labelDate().formatted(.dateTime.month(.wide)),
                                       SpendingComparison.total(result.current, onDay: day), color: TidePalette.accent(for: .calm))
                                 value(result.baselineLabel, SpendingComparison.total(result.baseline, onDay: day), color: .secondary)
                             }
@@ -477,7 +477,7 @@ struct ComparisonTransactionsView: View {
                 .frame(maxWidth: .infinity)
 
                 Picker("Show", selection: $showsBefore) {
-                    Text(month.firstDay().formatted(.dateTime.month(.wide))).tag(false)
+                    Text(month.labelDate().formatted(.dateTime.month(.wide))).tag(false)
                     Text(baselineLabel).tag(true)
                 }
                 .pickerStyle(.segmented)

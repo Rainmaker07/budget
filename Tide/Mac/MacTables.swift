@@ -37,7 +37,7 @@ struct MacTableSheet: View {
                 Label(table.title, systemImage: table.symbol)
                     .font(.title2.weight(.bold))
                 if table == .budgets {
-                    Text(model.month.firstDay().formatted(.dateTime.month(.wide).year()))
+                    Text(model.month.labelDate().formatted(.dateTime.month(.wide).year()))
                         .foregroundStyle(TidePalette.secondaryText)
                 }
                 Spacer()

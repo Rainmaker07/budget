@@ -24,7 +24,7 @@ public enum ReportMath {
                              calendar: Calendar = .current) -> [Decimal] {
         var days = Array(repeating: Decimal(0), count: month.numberOfDays(calendar: calendar))
         for item in items where MonthKey(date: item.date, calendar: calendar) == month {
-            let day = calendar.component(.day, from: item.date)
+            let day = month.dayIndex(of: item.date, calendar: calendar)
             if days.indices.contains(day - 1) { days[day - 1] += item.amount }
         }
         return days

@@ -143,7 +143,7 @@ struct PlanView: View {
     }
 
     private var monthName: String {
-        month.firstDay().formatted(.dateTime.month(.wide).year())
+        month.labelDate().formatted(.dateTime.month(.wide).year())
     }
 
     private func sectionDetail(_ tops: [BudgetCategory]) -> String? {
@@ -378,9 +378,9 @@ struct MonthStepper: View {
                 showsMonths = true
             } label: {
                 VStack(spacing: 0) {
-                    Text(model.month.firstDay().formatted(.dateTime.month(.wide)))
+                    Text(model.month.labelDate().formatted(.dateTime.month(.wide)))
                         .font(.title3.weight(.semibold))
-                    Text(model.month.firstDay().formatted(.dateTime.year()))
+                    Text(model.month.labelDate().formatted(.dateTime.year()))
                         .font(.caption)
                         .foregroundStyle(TidePalette.secondaryText)
                 }
