@@ -57,6 +57,9 @@ struct ActivityView: View {
     @State private var deleting: ObjectRef<LedgerEntry>?
     @State private var path = NavigationPath()
     @State private var advanced = AdvancedFilter()
+    /// Chips of a typed question that were switched off.
+    @State private var ignoredChips: Set<String> = []
+    @Environment(\.managedObjectContext) private var askContext
     @State private var showsFilterSheet = false
     @State private var editMode: EditMode = .inactive
     @State private var selection = Set<NSManagedObjectID>()
@@ -269,6 +272,13 @@ struct ActivityView: View {
         .tideBackground(model.snapshot.summary.health)
         .tideSearchable(text: $search, prompt: mode == .transactions ? "Search transactions" : "Search places")
         .overlay { emptyState(groups) }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if mode == .transactions, !asked.chips.isEmpty {
+                AskedSearchChips(chips: asked.chips) { ignoredChips.insert($0.id) }
+                    .padding(.horizontal, 16).padding(.vertical, 6)
+            }
+        }
+        .onChange(of: search) { if search.isEmpty { ignoredChips = [] } }
     }
 
     // MARK: - Transactions
@@ -466,13 +476,19 @@ struct ActivityView: View {
         case .monthIncome(let month):
             timeFrame = .month(month)
             filter = .kind(.income)
+        case .search(let text):
+            timeFrame = .any
+            filter = .all
+            search = text
         }
     }
 
     private var filteredEntries: [LedgerEntry] {
-        let query = PlaceName.key(search)
+        let asked = asked
+        let query = PlaceName.key(asked.text)
         let interval = timeFrame.interval()
         return entries.filter { entry in
+            if !asked.matches(entry) { return false }
             switch filter {
             case .all: break
             case .kind(let kind): if entry.kind != kind { return false }
@@ -493,8 +509,17 @@ struct ActivityView: View {
         }
     }
 
+    /// The search read as a question (see `AskedSearch`); transactions only.
+    private var asked: AskedSearch {
+        guard mode == .transactions else {
+            var plain = ParsedSearch(); plain.text = search
+            return AskedSearch(parsed: plain)
+        }
+        return AskedSearch.read(search, ignored: ignoredChips, context: askContext)
+    }
+
     private var days: [DayGroup] {
-        let key = "\(DataStamp.value)|\(entries.count)|\(filter)|\(search)|\(advanced)|\(timeFrame)|\(MonthKey(date: .now).id)"
+        let key = "\(DataStamp.value)|\(entries.count)|\(filter)|\(search)|\(asked.key)|\(advanced)|\(timeFrame)|\(MonthKey(date: .now).id)"
         if dayCache.key == key { return dayCache.groups }
         let groups = makeDays()
         dayCache.key = key

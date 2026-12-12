@@ -49,6 +49,7 @@ struct MacActivityView: View {
     @State private var quickLookURL: URL?
     @State private var timeFrame: TimeFrame = .any
     @State private var advanced = AdvancedFilter()
+    @State private var ignoredChips: Set<String> = []
     @State private var showsFilterSheet = false
     @State private var choosingCustomFrame = false
     /// The table's rows, built when the data or a filter changes (not on
@@ -70,6 +71,16 @@ struct MacActivityView: View {
         .onChange(of: selection) { if selection != nil { showsInspector = true } }
         .onChange(of: rowsKey, initial: true) { cachedRows = buildRows() }
         .onChange(of: filterKey) { page = 0 }
+        .onChange(of: search) { if search.isEmpty { ignoredChips = [] } }
+        .onChange(of: model.activityRequest, initial: true) {
+            // A Spotlight result: search for its name.
+            if case .search(let text)? = model.activityRequest {
+                model.activityRequest = nil
+                filter = .all
+                timeFrame = .any
+                search = text
+            }
+        }
         .onChange(of: sort) {
             cachedRows.sort(using: sort.comparators)
             page = 0
@@ -170,6 +181,10 @@ struct MacActivityView: View {
             .padding(.horizontal, 10)
             .frame(height: 28)
             .background(Color.primary.opacity(0.07), in: .capsule)
+            if !asked.chips.isEmpty {
+                AskedSearchChips(chips: asked.chips) { ignoredChips.insert($0.id) }
+                    .frame(maxWidth: 360)
+            }
             Button("Print", systemImage: "printer") { printTransactions(rows) }
                 .help("Print the transactions shown (⌘P)")
                 .tideShortcut("p")
@@ -353,7 +368,7 @@ struct MacActivityView: View {
     private var filterKey: String {
         let interval = timeFrame.interval().map { "\($0.start.timeIntervalSince1970)-\($0.end.timeIntervalSince1970)" } ?? "any"
         return [
-            filter.rawValue, search, interval,
+            filter.rawValue, search, interval, asked.key,
             model.accountFilter?.uriRepresentation().absoluteString ?? "",
             model.pocketFilter?.uriRepresentation().absoluteString ?? "",
             advanced.categoryID?.uriRepresentation().absoluteString ?? "",
@@ -363,8 +378,13 @@ struct MacActivityView: View {
         ].joined(separator: "|")
     }
 
+    private var asked: AskedSearch {
+        AskedSearch.read(search, ignored: ignoredChips, context: context)
+    }
+
     private func buildRows() -> [Row] {
-        let query = search.trimmingCharacters(in: .whitespaces).lowercased()
+        let asked = self.asked
+        let query = asked.text.trimmingCharacters(in: .whitespaces).lowercased()
         let currency = model.currency
         let scope = scopeIDs
         let interval = timeFrame.interval()
@@ -373,6 +393,7 @@ struct MacActivityView: View {
             if let scope, !scope.contains(entry.objectID) { return nil }
             if let interval, let date = entry.date, date < interval.start || date >= interval.end { return nil }
             if !advanced.matches(entry) { return nil }
+            if !asked.matches(entry) { return nil }
             if let pocketID = model.pocketFilter, entry.pocket?.objectID != pocketID, entry.toPocket?.objectID != pocketID { return nil }
             switch filter {
             case .all: break

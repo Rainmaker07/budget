@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 import TideKit
 
@@ -29,6 +30,9 @@ struct TideApp: App {
                     }
                 }
                 .onOpenURL { url in model.open(url) }
+                .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                    if let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String { model.openSpotlight(identifier: id) }
+                }
         }
         .onChange(of: scenePhase) {
             switch scenePhase {

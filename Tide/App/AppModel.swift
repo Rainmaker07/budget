@@ -217,6 +217,7 @@ final class AppModel {
                 history.invalidate(from: earliest)
             }
             dataVersion += 1
+            if isPrimary { SpotlightIndexer.shared.scheduleReindex(context: context) }
             NotificationService.scheduleCheck(self)
         }
         snapshot = MonthSnapshot.build(for: month, household: household, context: context, history: history)
@@ -246,11 +247,28 @@ final class AppModel {
         switch url.host() {
         case "add":
             showsQuickAdd = true
+        case "spotlight":
+            break
         case "scan":
             startsWithScan = true
             showsQuickAdd = true
         default:
             break
+        }
+    }
+
+    /// A Spotlight result was tapped: show it in Activity.
+    func openSpotlight(identifier: String) {
+        selectedTab = .activity
+        if let text = SpotlightIndexer.searchText(for: identifier) {
+            activityRequest = .search(text)
+        } else if identifier.hasPrefix("tx:"), let url = URL(string: String(identifier.dropFirst(3))),
+                  let id = context.persistentStoreCoordinator?.managedObjectID(forURIRepresentation: url),
+                  let entry = try? context.existingObject(with: id) as? LedgerEntry {
+            activityRequest = .search(entry.title)
+        } else if identifier.hasPrefix("account:"), let url = URL(string: String(identifier.dropFirst(8))),
+                  let id = context.persistentStoreCoordinator?.managedObjectID(forURIRepresentation: url) {
+            accountFilter = id
         }
     }
 
@@ -265,4 +283,6 @@ enum ActivityRequest: Equatable {
     case reimbursements
     /// Income received in a month.
     case monthIncome(MonthKey)
+    /// A Spotlight result: search for its name.
+    case search(String)
 }

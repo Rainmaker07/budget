@@ -3,6 +3,22 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.19 — Find things
+
+### Added
+- **Search by asking.** Type a question into Activity's search ("groceries
+  bought in march", "restaurants over 50 euros last year", "rewe under 20
+  last month") and Tide reads it with plain rules, offline, no Apple
+  Intelligence needed: month names and years, today / yesterday / this or
+  last week, month or year, "last 30 days", amounts (over, under, between),
+  income or spending words, and your category, place and tag names. What it
+  understood shows as chips above the list; tap a chip to ignore that part.
+  Words it didn't understand stay a normal text search. iPhone and Mac.
+- **Find in system search.** Settings ▸ Find in system search (off by
+  default) lets Spotlight find your newest 500 transactions, places and
+  accounts; tapping a result opens it in Activity. Switching it off removes
+  everything from the index; with Hide amounts on, amounts are left out.
+
 ## 0.7.18 — Wealth and planning
 
 ### Added

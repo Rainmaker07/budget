@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.7.19 — Find things
+Search by asking in Activity (plain rules, chips you can switch off) and optional Spotlight indexing of transactions, places and accounts.
+
 ### ✅ v0.7.18 — Wealth and planning
 Other assets in net worth (schema v20), savings suggestions (suggest only), What if? planner for stopping work or reaching an amount.
 
@@ -297,17 +300,6 @@ Several windows, Quick Look, hover and right-click menus, Mac forms, linked acco
 ### Planned next (each its own release, in this order; the order can change)
 Each release is small and gets its own plan and "run" first. Anything that
 touches data, schema or totals says so. Everything here runs on the device.
-
-**v0.7.19 — Find things**
-- Spotlight: find transactions, places and accounts from the system search
-  (iPhone and Mac).
-- Search by asking: type "groceries bought in march" or "restaurants over 50
-  euros last year" into Activity's search and Tide shows what matches, with the
-  way it read your words as chips (category Groceries, March) you can change.
-  This needs no Apple Intelligence: month names, years, "last week", amounts,
-  and your category, place and tag names are read by plain rules, so it works
-  on every device, offline. Freer wording ("what did I spend on food while we
-  were away?") needs the on-device AI under Later.
 
 **v0.7.20 — Loyalty cards**
 - Keep your shop and membership cards in Tide (name, number, barcode or QR

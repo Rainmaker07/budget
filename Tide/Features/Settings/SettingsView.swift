@@ -20,6 +20,7 @@ struct SettingsView: View {
     @AppStorage(tideLiquidGlassKey) private var liquidGlass = true
     #endif
     @AppStorage("settings.rememberDateMinutes") private var rememberMinutes = 5
+    @State private var spotlightOn = SpotlightIndexer.shared.isOn
     @State private var pickingCountry = false
     @AppStorage("settings.points.suggest") private var suggestsPoints = false
     @AppStorage("settings.points.eurosPerPoint") private var eurosPerPointText = "10"
@@ -118,6 +119,15 @@ struct SettingsView: View {
                                 .foregroundStyle(TidePalette.secondaryText)
                         }
                     }
+                    Toggle(isOn: $spotlightOn) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Find in system search")
+                            Text("Lets Spotlight find your newest transactions, places and accounts. Off by default; switching it off removes them from search again. With Hide amounts on, amounts stay out.")
+                                .font(.caption)
+                                .foregroundStyle(TidePalette.secondaryText)
+                        }
+                    }
+                    .onChange(of: spotlightOn) { SpotlightIndexer.shared.set(spotlightOn, context: model.context) }
                     Toggle(isOn: $centsFirst) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Enter amounts in cents")
