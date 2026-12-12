@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.7.18 — Wealth and planning
+Other assets in net worth (schema v20), savings suggestions (suggest only), What if? planner for stopping work or reaching an amount.
+
 ### ✅ v0.7.17 — Salary-day months
 Settings → "Month starts on day …" (1–28); a month is named after the calendar month holding most of its days; Plan, Reports, Home, goals and recurring items follow it.
 
@@ -294,16 +297,6 @@ Several windows, Quick Look, hover and right-click menus, Mac forms, linked acco
 ### Planned next (each its own release, in this order; the order can change)
 Each release is small and gets its own plan and "run" first. Anything that
 touches data, schema or totals says so. Everything here runs on the device.
-
-**v0.7.18 — Wealth and planning**
-- Other assets: a house, car or anything else whose value you update
-  yourself, counted in net worth with its own history.
-- Savings suggestions: from your past income and spending, how much you
-  could set aside each month and for which goal, shown as a suggestion you
-  accept or ignore; Tide never moves money.
-- Retirement and what-if planner: when you could stop working or reach a
-  goal given what you save, with sliders for saving more, spending less and
-  returns, building on "net worth ahead".
 
 **v0.7.19 — Find things**
 - Spotlight: find transactions, places and accounts from the system search

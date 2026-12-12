@@ -104,7 +104,7 @@ struct ReportsView: View {
     }
 
     enum Page: String, Hashable, CaseIterable {
-        case calendar, breakdown, cashFlow, flow, trends, insights, budgets, year, trips, savings, points, income, projection
+        case calendar, breakdown, cashFlow, flow, trends, insights, budgets, year, trips, savings, points, income, projection, planner
     }
 
     var body: some View {
@@ -168,6 +168,10 @@ struct ReportsView: View {
                              detail: data.worthInAYear.map { "\(model.money($0).formatted(cents: false)) in a year" }) {
                             TileLine(values: data.worthHistory)
                         }
+                        tile(.planner, title: "What if?", symbol: "slider.horizontal.3",
+                             detail: "When could I stop working?") {
+                            TileLine(values: data.worthHistory)
+                        }
                         tile(.flow, title: "Where money goes", symbol: "arrow.triangle.branch") {
                             TileSplit(slices: Array(slices.prefix(6)))
                         }
@@ -223,6 +227,7 @@ struct ReportsView: View {
                 case .points: RevPointsReportView()
                 case .income: IncomeReportView()
                 case .projection: ProjectionReportView()
+                case .planner: WhatIfReportView()
                 }
             }
             .task(id: model.dataVersion) {
