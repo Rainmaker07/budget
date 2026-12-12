@@ -3,6 +3,26 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.15 — Organise
+
+### Added
+- **Tags.** Labels that cut across categories ("Holiday 2026", "Tax
+  deductible"), several per transaction. Add them in the transaction editor
+  (new ones can be made on the spot), manage them in Settings ▸ Tags, see
+  every transaction with a tag and what it cost, filter Activity by tag, and
+  export one tag as CSV. (Schema v18.)
+- **Rules.** Settings ▸ Rules: "place contains rewe → category Groceries",
+  optionally also a new place name and a tag. Rules never change anything by
+  themselves: matching transactions (old, new and imported) are listed as
+  "N suggested changes" and you Apply or Skip each one, or all at once.
+  Skipped ones stay skipped. Transfers, split categories and verified
+  transactions' places are left alone.
+
+### Changed
+- The Plan tile's "of … budgeted · … spent" line now sits under the amount
+  at the full width of the tile on one row; only if it truly doesn't fit it
+  gets a little smaller, then splits between "budgeted" and "spent".
+
 ## 0.7.14 — Safer editing
 
 ### Added

@@ -489,6 +489,15 @@ private struct PlanHeader: View {
         return "\(Money(daily, currency).formatted(cents: false)) a day for the \(days) \(days == 1 ? "day" : "days") left"
     }
 
+    private func budgetedLine(_ font: Font) -> some View {
+        Text("of \(money(summary.expenseBudgeted)) budgeted · \(money(summary.expenseSpent)) spent")
+            .font(font)
+            .foregroundStyle(TidePalette.secondaryText)
+            .monospacedDigit()
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+    }
+
     @ViewBuilder private var limits: some View {
         let pace = pace
         let over = pace.left < 0
@@ -504,10 +513,6 @@ private struct PlanHeader: View {
                         .foregroundStyle(over ? accent : .primary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
-                    Text("of \(money(summary.expenseBudgeted)) budgeted · \(money(summary.expenseSpent)) spent")
-                        .font(.subheadline)
-                        .foregroundStyle(TidePalette.secondaryText)
-                        .monospacedDigit()
                 }
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 6) {
@@ -526,6 +531,20 @@ private struct PlanHeader: View {
                     #endif
                 }
             }
+            // One line at the full width of the tile; a little smaller if it
+            // must, and only then split between "budgeted" and "spent".
+            ViewThatFits(in: .horizontal) {
+                budgetedLine(.subheadline)
+                budgetedLine(.footnote)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("of \(money(summary.expenseBudgeted)) budgeted")
+                    Text("\(money(summary.expenseSpent)) spent")
+                }
+                .font(.footnote)
+                .foregroundStyle(TidePalette.secondaryText)
+                .monospacedDigit()
+            }
+            .padding(.top, 2)
             #if os(iOS)
             if let dailyText {
                 Text(dailyText)

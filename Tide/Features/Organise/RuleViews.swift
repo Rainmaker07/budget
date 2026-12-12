@@ -268,3 +268,26 @@ struct SuggestionsScreen: View {
         reload()
     }
 }
+
+/// The Rules row in Settings, with "N suggested changes" when rules match.
+struct RulesRowLabel: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.managedObjectContext) private var context
+    @FetchRequest(sortDescriptors: []) private var rules: FetchedResults<OrganiseRule>
+    @State private var count = 0
+
+    var body: some View {
+        HStack {
+            Label("Rules", systemImage: "wand.and.stars")
+            Spacer()
+            if count > 0 {
+                Text("\(count) suggested")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(TidePalette.accent(for: .watch))
+            }
+        }
+        .task(id: "\(rules.count)|\(model.dataVersion)") {
+            count = rules.isEmpty ? 0 : OrganiseStore.suggestions(in: model.household, context: context).count
+        }
+    }
+}

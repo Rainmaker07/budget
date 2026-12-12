@@ -98,7 +98,7 @@ struct SettingsView: View {
                     NavigationLink {
                         RulesScreen()
                     } label: {
-                        Label("Rules", systemImage: "wand.and.stars")
+                        RulesRowLabel()
                     }
                     LabeledContent {
                         Text(model.currency.rawValue)

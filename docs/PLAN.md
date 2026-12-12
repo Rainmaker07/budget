@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.7.15 — Organise
+Rules (suggest only; Apply or Skip) and tags with filters, totals and export (schema v18); Plan tile line on one row.
+
 ### ✅ v0.7.14 — Safer editing
 Undo after deleting (bar + ⌘Z), duplicate checks on import with an "import anyway" switch, Hide amounts (Settings, Mac menu ⌃⌘H, iPhone top bar).
 
@@ -285,15 +288,6 @@ Several windows, Quick Look, hover and right-click menus, Mac forms, linked acco
 ### Planned next (each its own release, in this order; the order can change)
 Each release is small and gets its own plan and "run" first. Anything that
 touches data, schema or totals says so. Everything here runs on the device.
-
-**v0.7.15 — Organise**
-- Rules: "place contains REWE → category Groceries", also renaming a place.
-  Rules never change anything by themselves: new and imported transactions
-  that match one are listed as suggestions ("5 suggested changes") and you
-  Apply or Skip each one, or all at once.
-- Tags: labels that cut across categories ("Holiday 2026", "tax
-  deductible"), several per transaction, filters, totals per tag and an export
-  of one tag. (Schema change.)
 
 **v0.7.16 — Subscriptions and notifications**
 - Price-rise warnings: compare each subscription's charges over time and
