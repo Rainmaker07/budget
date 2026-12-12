@@ -32,6 +32,7 @@ final class Household: TideObject {
     @NSManaged var recurringRules: NSSet?
     @NSManaged var tags: NSSet?
     @NSManaged var organiseRules: NSSet?
+    @NSManaged var assets: NSSet?
     @NSManaged var homeCountry: String?
     /// People outside the household who pay for things, one per line (0.5.7).
     @NSManaged var otherPeople: String?
@@ -1085,4 +1086,38 @@ final class OrganiseRule: TideObject {
         if let tag { parts.append("tag \(tag.displayName)") }
         return "“\(matchText ?? "")” → " + (parts.isEmpty ? "nothing yet" : parts.joined(separator: ", "))
     }
+}
+
+/// Something you own that isn't an account (a house, a car, a collection)
+/// and whose value you update yourself. Counted in net worth with its own
+/// history (0.7.18).
+@objc(TDAsset)
+final class Asset: TideObject {
+    @NSManaged var name: String?
+    @NSManaged var icon: String?
+    @NSManaged var colorName: String?
+    @NSManaged var note: String?
+    @NSManaged var sortOrder: Int16
+    @NSManaged var isArchived: Bool
+    @NSManaged var household: Household?
+    @NSManaged var values: NSSet?
+
+    var displayName: String { (name?.isEmpty == false ? name : nil) ?? "Asset" }
+    var symbol: String { icon ?? "house.fill" }
+    var color: Color { TidePalette.color(named: colorName) }
+
+    /// The values you gave it, newest first.
+    var valueList: [AssetValue] {
+        (values as? Set<AssetValue> ?? []).sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+    }
+}
+
+/// What an asset was worth on a day, as you entered it.
+@objc(TDAssetValue)
+final class AssetValue: TideObject {
+    @NSManaged var date: Date?
+    @NSManaged var amount: NSDecimalNumber?
+    @NSManaged var asset: Asset?
+
+    var value: Decimal { amount?.decimalValue ?? 0 }
 }

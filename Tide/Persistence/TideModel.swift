@@ -44,8 +44,9 @@ import CoreData
 ///   whose suggestion was skipped for a transaction
 /// - v19 (0.7.16): the "Still using this?" answer on a subscription and when
 ///   it was given
+/// - v20 (0.7.18): other assets (a house, a car …) with the values you gave them
 enum TideModel {
-    static let currentVersion = 19
+    static let currentVersion = 20
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -472,6 +473,26 @@ enum TideModel {
                 AttributeSpec.string("checkInAnswerRaw"),
                 AttributeSpec.date("checkedInAt"),
             ].map(makeAttribute)
+        }
+
+        if version >= 20 {
+            let asset = entity("Asset", Asset.self)
+            asset.attributes(common + [
+                .string("name", default: ""),
+                .string("icon", default: "house.fill"),
+                .string("colorName", default: "green"),
+                .string("note"),
+                .int16("sortOrder"),
+                .bool("isArchived"),
+            ])
+            let value = entity("AssetValue", AssetValue.self)
+            value.attributes(common + [
+                .date("date"),
+                .decimal("amount"),
+            ])
+            relate(household, "assets", .toMany, .cascadeDeleteRule, asset, "household", .toOne, .nullifyDeleteRule)
+            relate(asset, "values", .toMany, .cascadeDeleteRule, value, "asset", .toOne, .nullifyDeleteRule)
+            entities.append(contentsOf: [asset, value])
         }
 
         let model = NSManagedObjectModel()

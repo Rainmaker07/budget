@@ -3,6 +3,24 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.18 — Wealth and planning
+
+### Added
+- **Other assets.** Wealth ▸ Other assets: a house, a car, a collection,
+  anything you own whose value you update yourself. Each keeps the values you
+  gave it (a value on a day you already gave replaces it), counts in your net
+  worth now and in its history, and in net-worth goals and "Net worth ahead".
+  Deleting one can be undone. (Schema v20.)
+- **Savings suggestions.** In Plan ▸ Goals: from what you kept in the last
+  months and what your goals with a date need each month, Tide suggests how
+  much to set aside (with a 20 % cushion) and for which goal, most pressing
+  first. "Plan it" sets this month's budget for the goal's category; "Ignore
+  this month" hides it. Tide never moves money.
+- **What if? planner.** Reports ▸ What if?: when you could stop working
+  (a year of spending divided by 4 %) or reach an amount, with sliders for
+  saving more, spending less and the yearly return, a chart against how things
+  are now, and how much sooner or later your plan is. An estimate, not advice.
+
 ## 0.7.17 — Salary-day months
 
 ### Added
