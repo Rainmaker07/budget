@@ -297,8 +297,21 @@ who-owes-whom, notifications.
   monthly recap in plain words. Planned, not scheduled; check what iOS 27
   changes in the framework first.
 - Nearby place suggestions from your location (Apple Maps)
-- Bank import via an EU open banking provider (small backend)
 - Apple Wallet import if FinanceKit comes to the EU
+- Savings suggestions (on-device): from your past income and spending, how
+  much you could set aside each month and for which goal, shown as a
+  suggestion you accept or ignore; Tide never moves money
+- Subscription price-rise warnings (on-device): compare each subscription's
+  charges over time and flag when the latest is higher, with the old and new
+  price and what it adds up to a year
+- Notifications (local, on the device, each one switchable in Settings): a
+  budget category nearing or past its limit, an unusually large charge, bills
+  due soon, a subscription's price going up, a goal falling behind pace
+- Loyalty cards with Apple Wallet: keep your shop and membership cards in
+  Tide (name, number, barcode or QR code, shown full screen and brighter at
+  the till), and add them to Apple Wallet. The in-app cards need nothing
+  extra; a Wallet pass has to be signed with a Pass Type ID certificate, which
+  needs a paid Apple Developer account, so check that before starting
 - iPad layout
 - Current holdings as a performance bar chart with 1m / 1y / all periods
 - v1.0: polish, onboarding, TestFlight / App Store
