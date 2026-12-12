@@ -89,7 +89,7 @@ struct SearchParserTests {
 
     @Test func incomeWords() {
         #expect(parse("income last month").income == true)
-        #expect(parse("what did i spend on rent").text == "what did i spend")
+        #expect(parse("what did i spend on rent").text == "")
     }
 
     @Test func oneWordStaysAPlainSearch() {

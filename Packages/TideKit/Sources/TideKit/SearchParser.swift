@@ -37,6 +37,8 @@ public struct ParsedSearch: Sendable {
     /// What is left to look for in the text.
     public var text: String = ""
 
+    public init() {}
+
     public var isStructured: Bool { !chips.isEmpty }
 }
 
@@ -154,7 +156,7 @@ public enum SearchParser {
     static let fillers: Set<String> = [
         "in", "on", "at", "for", "of", "from", "during", "the", "a", "an", "my", "all", "me", "show", "what", "did", "i",
         "how", "much", "was", "were", "is", "are", "to", "and", "with", "transactions", "transaction", "purchases", "payments",
-        "bought", "spent", "paid", "euros", "euro", "eur", "any", "every", "total", "list",
+        "bought", "spent", "spend", "paid", "euros", "euro", "eur", "any", "every", "total", "list",
         "in", "im", "am", "fuer", "für", "von",
     ]
 

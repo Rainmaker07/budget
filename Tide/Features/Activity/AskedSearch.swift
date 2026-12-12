@@ -4,6 +4,7 @@ import TideKit
 
 /// "Groceries bought in march" in the search field: what the plain-rule
 /// parser understood, applied to transactions. Shared by iPhone and Mac.
+@MainActor
 struct AskedSearch {
     let parsed: ParsedSearch
 
