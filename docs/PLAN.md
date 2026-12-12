@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.7.17 — Salary-day months
+Settings → "Month starts on day …" (1–28); a month is named after the calendar month holding most of its days; Plan, Reports, Home, goals and recurring items follow it.
+
 ### ✅ v0.7.16 — Subscriptions and notifications
 Price-rise warnings with the yearly difference, "Still using this?" check-in (Yes / Not sure / Cancel, interval or off), five local notifications each switchable (schema v19).
 
@@ -291,13 +294,6 @@ Several windows, Quick Look, hover and right-click menus, Mac forms, linked acco
 ### Planned next (each its own release, in this order; the order can change)
 Each release is small and gets its own plan and "run" first. Anything that
 touches data, schema or totals says so. Everything here runs on the device.
-
-**v0.7.17 — Salary-day months (a switch)**
-- Settings → "Budget month starts on day …": 1 (today's calendar months, the
-  default, switch off) up to 28, for example the 25th when your pay arrives.
-  Plan, Reports, Home, goals and recurring items follow it. The largest
-  change of these, since every month total is touched; it gets the most
-  careful plan and tests. (Touches totals.)
 
 **v0.7.18 — Wealth and planning**
 - Other assets: a house, car or anything else whose value you update
