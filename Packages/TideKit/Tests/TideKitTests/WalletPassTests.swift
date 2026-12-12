@@ -51,7 +51,7 @@ struct WalletPassTests {
         #expect(DER.tlv(0x04, Data(count: 200)).prefix(3) == Data([0x04, 0x81, 200]))
         #expect(DER.integer(128) == Data([0x02, 0x02, 0x00, 0x80]))
         #expect(DER.integer(1) == Data([0x02, 0x01, 0x01]))
-        #expect(DER.oid([1, 2, 840, 113549]) == Data([0x06, 0x05, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D]))
+        #expect(DER.oid([1, 2, 840, 113549]) == Data([0x06, 0x06, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D]))
     }
 
     @Test func zipHoldsTheFilesInOrder() {
