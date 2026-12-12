@@ -209,6 +209,7 @@ struct PlanView: View {
     private var goalsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "Goals")
+            SavingsSuggestionCard()
             #if os(macOS)
             // Wrapping rows instead of a sideways scroller on the Mac: a
             // scroll view is an AppKit view that has to go back into the
