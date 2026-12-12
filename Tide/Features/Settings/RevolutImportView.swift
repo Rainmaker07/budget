@@ -52,6 +52,8 @@ struct RevolutImportView: View {
     @State private var overrides: [String: Override] = [:]
     /// Rows that look like ones already in Tide, imported anyway by choice.
     @State private var keptDuplicates = Set<String>()
+    /// Rows that look like ones already in Tide that you confirmed to leave out.
+    @State private var leftOutDuplicates = Set<String>()
     @State private var loaded = false
     @State private var result: String?
 
@@ -74,6 +76,8 @@ struct RevolutImportView: View {
                 && ($0.kind != .transfer || $0.toAccount != nil) && !isDuplicate($0)
         }
         let duplicates = items.filter { $0.kind != .skip && isDuplicate($0) }.count
+        // Nothing is left out on its own: each match waits for your answer.
+        let awaiting = items.filter { $0.kind != .skip && isDuplicate($0) && !leftOutDuplicates.contains($0.id) }
         let skipped = items.filter { $0.kind == .skip }
 
         NavigationStack {
@@ -127,7 +131,7 @@ struct RevolutImportView: View {
                     } header: {
                         Text("Preview")
                     } footer: {
-                        Text("\(toImport.count) to import · \(duplicates) already imported · \(skipped.count + parseSkipped.count) skipped\(items.count > 150 ? " · showing the first 150" : ""). Tap a row to change what it becomes.")
+                        Text("\(toImport.count) to import · \(duplicates) look like ones you have\(awaiting.isEmpty ? "" : " (\(awaiting.count) need your answer: tap a row)") · \(skipped.count + parseSkipped.count) skipped\(items.count > 150 ? " · showing the first 150" : ""). Tap a row to change what it becomes.")
                     }
                 } else {
                     Section {
@@ -145,7 +149,7 @@ struct RevolutImportView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Import \(toImport.count)") { runImport(toImport) }
-                        .disabled(!undecided.isEmpty || toImport.isEmpty)
+                        .disabled(!undecided.isEmpty || !awaiting.isEmpty || toImport.isEmpty)
                 }
             }
             .alert(result ?? "", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil; dismiss() } })) {
@@ -422,9 +426,10 @@ struct RevolutImportView: View {
             }
             Button("Skip", systemImage: "nosign") { overrides[item.id] = .kind(.skip) }
             if duplicate {
-                Button("Import anyway", systemImage: "plus.circle") { keptDuplicates.insert(item.id) }
+                Button("Leave out (it's a duplicate)", systemImage: "minus.circle") { leftOutDuplicates.insert(item.id) }
+                Button("Import anyway", systemImage: "plus.circle") { keptDuplicates.insert(item.id); leftOutDuplicates.remove(item.id) }
             } else if keptDuplicates.contains(item.id) {
-                Button("Leave out again", systemImage: "minus.circle") { keptDuplicates.remove(item.id) }
+                Button("Leave out again", systemImage: "minus.circle") { keptDuplicates.remove(item.id); leftOutDuplicates.insert(item.id) }
             }
             if overrides[item.id] != nil {
                 Button("Undo change", systemImage: "arrow.uturn.backward") { overrides[item.id] = nil }

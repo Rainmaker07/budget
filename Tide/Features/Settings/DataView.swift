@@ -342,6 +342,8 @@ struct CSVImportView: View {
     @State private var excluded = Set<Int>()
     /// Duplicates the owner chose to import anyway.
     @State private var kept = Set<Int>()
+    /// Duplicates the owner confirmed to leave out (nothing is left out unasked).
+    @State private var leftOut = Set<Int>()
     @State private var loaded = false
     @State private var result: String?
 
@@ -351,6 +353,7 @@ struct CSVImportView: View {
     var body: some View {
         let rows = mapping.isComplete ? CSVService.rows(table, mapping: mapping, household: model.household, context: context) : []
         let importable = rows.filter { (!$0.isDuplicate || kept.contains($0.id)) && !excluded.contains($0.id) }
+        let awaiting = rows.filter { $0.isDuplicate && !kept.contains($0.id) && !leftOut.contains($0.id) }
         NavigationStack {
             TideForm {
                 Section {
@@ -391,6 +394,16 @@ struct CSVImportView: View {
 
                 if mapping.isComplete {
                     Section {
+                        if !awaiting.isEmpty {
+                            HStack {
+                                Text("\(awaiting.count) look like ones you already have")
+                                    .font(.subheadline)
+                                Spacer()
+                                Button("Leave out all") { for row in awaiting { leftOut.insert(row.id) } }
+                                Button("Import all") { for row in awaiting { kept.insert(row.id) } }
+                            }
+                            .buttonStyle(.borderless)
+                        }
                         ForEach(rows.prefix(100)) { row in
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
@@ -403,22 +416,27 @@ struct CSVImportView: View {
                                 Text(model.money(row.kind == .expense ? -row.amount : row.amount).formatted(signed: true))
                                     .monospacedDigit()
                                 if row.isDuplicate {
-                                    Toggle("Import anyway", isOn: Binding(get: { kept.contains(row.id) },
-                                                                          set: { on in if on { kept.insert(row.id) } else { kept.remove(row.id) } }))
-                                        .labelsHidden()
-                                        .accessibilityLabel("Import anyway")
+                                    Menu {
+                                        Button("Leave out", systemImage: "minus.circle") { kept.remove(row.id); leftOut.insert(row.id) }
+                                        Button("Import anyway", systemImage: "plus.circle") { leftOut.remove(row.id); kept.insert(row.id) }
+                                    } label: {
+                                        Text(kept.contains(row.id) ? "Import" : leftOut.contains(row.id) ? "Left out" : "Decide")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(kept.contains(row.id) || leftOut.contains(row.id) ? TidePalette.secondaryText : TidePalette.accent(for: .watch))
+                                            .contentShape(.rect)
+                                    }
                                 } else {
                                     Toggle("", isOn: Binding(get: { !excluded.contains(row.id) },
                                                              set: { on in if on { excluded.remove(row.id) } else { excluded.insert(row.id) } }))
                                         .labelsHidden()
                                 }
                             }
-                            .opacity(row.isDuplicate && !kept.contains(row.id) ? 0.45 : 1)
+                            .opacity(row.isDuplicate && !kept.contains(row.id) && leftOut.contains(row.id) ? 0.45 : 1)
                         }
                     } header: {
                         Text("Preview")
                     } footer: {
-                        Text("\(importable.count) to import · \(rows.filter { $0.isDuplicate && !kept.contains($0.id) }.count) duplicates left out (switch one on to import it anyway)\(rows.count > 100 ? " · showing the first 100" : "")")
+                        Text("\(importable.count) to import · \(rows.filter { $0.isDuplicate }.count) look like ones you have\(awaiting.isEmpty ? "" : " · \(awaiting.count) need your answer (tap Decide)")\(rows.count > 100 ? " · showing the first 100" : "")")
                     }
                 } else {
                     Section {
@@ -444,7 +462,7 @@ struct CSVImportView: View {
                         if !isTide { CSVService.remember(mapping, for: table) }
                         result = "Imported \(count) transactions."
                     }
-                    .disabled(importable.isEmpty)
+                    .disabled(importable.isEmpty || !awaiting.isEmpty)
                 }
             }
             .alert(result ?? "", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil; dismiss() } })) {

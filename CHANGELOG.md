@@ -17,7 +17,9 @@ version is shown in the app (Settings → About, and at the bottom of Home).
   one (two coffees on a day aren't both taken for the one you entered). A
   row that looks like one you typed in a day earlier or later under the
   bank's name is marked too. Every marked row has an "Import anyway"
-  switch, in the CSV preview and in the Revolut/bank preview (row menu).
+  choice, in the CSV preview and in the Revolut/bank preview (row menu).
+  Nothing is left out on its own: Import stays off until you have decided
+  every marked row (Leave out or Import anyway, or all at once).
 - **Hide amounts.** Settings ▸ Hide amounts, View ▸ Hide Amounts (⌃⌘H) on
   the Mac and an eye button in the iPhone top bar show ••• for every figure.
   Chart axis labels and the amount you are typing stay visible; report
