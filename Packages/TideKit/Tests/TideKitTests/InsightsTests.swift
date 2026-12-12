@@ -6,8 +6,12 @@ import Testing
 struct InsightsTests {
     private func day(_ offset: Int) -> Date { Date(timeIntervalSince1970: 1_700_000_000 + Double(offset) * 86_400) }
 
+    private func charges(_ items: [(Int, Decimal)]) -> [(date: Date, amount: Decimal)] {
+        items.map { (date: day($0.0), amount: $0.1) }
+    }
+
     @Test func priceRiseFindsTheLatestIncrease() throws {
-        let rise = try #require(PriceRises.latest([(day(0), 10), (day(30), 10), (day(60), 12), (day(90), 12)]))
+        let rise = try #require(PriceRises.latest(charges([(0, 10), (30, 10), (60, 12), (90, 12)])))
         #expect(rise.old == 10)
         #expect(rise.new == 12)
         #expect(rise.date == day(60))
@@ -15,9 +19,9 @@ struct InsightsTests {
     }
 
     @Test func aDropOrNoChangeIsNotARise() {
-        #expect(PriceRises.latest([(day(0), 12), (day(30), 10)]) == nil)
-        #expect(PriceRises.latest([(day(0), 10), (day(30), 10)]) == nil)
-        #expect(PriceRises.latest([(day(0), 10)]) == nil)
+        #expect(PriceRises.latest(charges([(0, 12), (30, 10)])) == nil)
+        #expect(PriceRises.latest(charges([(0, 10), (30, 10)])) == nil)
+        #expect(PriceRises.latest(charges([(0, 10)])) == nil)
     }
 
     @Test func budgetAlertLevels() {
