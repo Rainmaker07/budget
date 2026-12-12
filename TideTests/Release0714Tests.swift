@@ -21,7 +21,7 @@ struct Release0714Tests {
         func account(_ name: String) -> Account {
             let account = Account(context: context)
             account.name = name
-            account.kind = .checking
+            account.kind = .current
             account.currencyCode = "EUR"
             account.openingBalance = Decimal(0).number
             account.household = household
@@ -38,7 +38,8 @@ struct Release0714Tests {
             entry.baseAmount = amount.number
             entry.originalAmount = amount.number
             entry.originalCurrency = "EUR"
-            entry.placeName = place
+            entry.place = PlaceStore.findOrCreate(named: place, in: household, context: context)
+            entry.payee = place
             entry.household = household
             entry.account = account
             entry.sourceRaw = source.rawValue
