@@ -3,6 +3,26 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.20 — Loyalty cards
+
+### Added
+- **Loyalty cards.** Settings ▸ Loyalty cards: keep shop and membership
+  cards with a name, the number, a color and a code (QR, Code 128, EAN-13,
+  PDF417 or Aztec). Tap a card to show the code full screen on white, with
+  the screen at full brightness (and back to normal afterwards), for the
+  till. Deleting one can be undone; cards are part of your .tide backups.
+  (Schema v21.)
+- **Apple Wallet.** Settings ▸ Loyalty cards ▸ Apple Wallet: enter your Pass
+  Type ID and Team ID, choose the Pass Type ID certificate (.p12, with its
+  password, kept in this device's Keychain) and Apple's WWDR certificate.
+  Once set up, a card's full-screen view has "Add to Apple Wallet" (iPhone:
+  Wallet's own sheet; Mac: saves a .pkpass that Wallet opens). It needs a
+  paid Apple Developer account.
+  **Untested:** there is no certificate to try it with, so the signing path
+  is covered by unit tests of the file format only (pass.json, manifest, zip
+  and the signature structure). If Wallet refuses a pass once you have the
+  account, tell me what it says.
+
 ## 0.7.19 — Find things
 
 ### Added

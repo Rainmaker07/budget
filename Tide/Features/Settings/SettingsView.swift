@@ -94,6 +94,11 @@ struct SettingsView: View {
                         Label("Places", systemImage: "storefront.fill")
                     }
                     NavigationLink {
+                        CardsScreen()
+                    } label: {
+                        Label("Loyalty cards", systemImage: "creditcard.fill")
+                    }
+                    NavigationLink {
                         TagsScreen()
                     } label: {
                         Label("Tags", systemImage: "tag.fill")

@@ -1,6 +1,6 @@
 # Tide
 
-**Version 0.7.19** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
+**Version 0.7.20** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
 
 A calm, Liquid Glass budget app for couples, for iOS 27 and macOS 27.
 
@@ -46,6 +46,7 @@ any currency allowed for spending abroad.
 - **Categories**: income, expenses, savings, investments and debts with
   subcategories; add, edit, reorder, move, hide, delete
 - **Organise and find**: tags, rules (suggest only), undo after deleting, duplicate checks on import, search by asking ("groceries in march"), optional Spotlight, other assets in net worth, What if? planner, subscriptions check-ins, notifications, salary-day months, Hide amounts
+- **Loyalty cards**: shop cards with a code shown full screen at full brightness; Apple Wallet once a paid developer account is set up
 - **Settings**: household and people, Limits or Every Euro budgeting, About
 
 Screenshots from every CI build are on the

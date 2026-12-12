@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.7.20 — Loyalty cards
+Loyalty cards with a full-screen, full-brightness code (schema v21); Apple Wallet pass signing built but untested until a paid developer account exists.
+
 ### ✅ v0.7.19 — Find things
 Search by asking in Activity (plain rules, chips you can switch off) and optional Spotlight indexing of transactions, places and accounts.
 
@@ -300,13 +303,6 @@ Several windows, Quick Look, hover and right-click menus, Mac forms, linked acco
 ### Planned next (each its own release, in this order; the order can change)
 Each release is small and gets its own plan and "run" first. Anything that
 touches data, schema or totals says so. Everything here runs on the device.
-
-**v0.7.20 — Loyalty cards**
-- Keep your shop and membership cards in Tide (name, number, barcode or QR
-  code, shown full screen and brighter at the till). Adding them to Apple
-  Wallet needs a pass signed with a Pass Type ID certificate, which needs a
-  paid Apple Developer account; the in-app cards need nothing extra, so
-  they come first.
 
 ### v0.8 — iCloud sync & couples (needs a paid Apple Developer account)
 Sync across your iPhone and Mac with end-to-end encrypted sensitive fields

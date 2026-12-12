@@ -33,6 +33,7 @@ final class Household: TideObject {
     @NSManaged var tags: NSSet?
     @NSManaged var organiseRules: NSSet?
     @NSManaged var assets: NSSet?
+    @NSManaged var loyaltyCards: NSSet?
     @NSManaged var homeCountry: String?
     /// People outside the household who pay for things, one per line (0.5.7).
     @NSManaged var otherPeople: String?
@@ -1120,4 +1121,25 @@ final class AssetValue: TideObject {
     @NSManaged var asset: Asset?
 
     var value: Decimal { amount?.decimalValue ?? 0 }
+}
+
+/// A shop or membership card: a name, the number, and the code shown at the
+/// till (0.7.20).
+@objc(TDLoyaltyCard)
+final class LoyaltyCard: TideObject {
+    @NSManaged var name: String?
+    @NSManaged var number: String?
+    @NSManaged var codeTypeRaw: String?
+    @NSManaged var colorName: String?
+    @NSManaged var note: String?
+    @NSManaged var sortOrder: Int16
+    @NSManaged var household: Household?
+
+    var displayName: String { (name?.isEmpty == false ? name : nil) ?? "Card" }
+    var cardNumber: String { number ?? "" }
+    var color: Color { TidePalette.color(named: colorName) }
+    var codeType: CardCodeType {
+        get { CardCodeType(rawValue: codeTypeRaw ?? "") ?? .qr }
+        set { codeTypeRaw = newValue.rawValue }
+    }
 }

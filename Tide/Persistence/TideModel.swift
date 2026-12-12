@@ -45,8 +45,9 @@ import CoreData
 /// - v19 (0.7.16): the "Still using this?" answer on a subscription and when
 ///   it was given
 /// - v20 (0.7.18): other assets (a house, a car …) with the values you gave them
+/// - v21 (0.7.20): loyalty cards (name, number, code type, color)
 enum TideModel {
-    static let currentVersion = 20
+    static let currentVersion = 21
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -493,6 +494,20 @@ enum TideModel {
             relate(household, "assets", .toMany, .cascadeDeleteRule, asset, "household", .toOne, .nullifyDeleteRule)
             relate(asset, "values", .toMany, .cascadeDeleteRule, value, "asset", .toOne, .nullifyDeleteRule)
             entities.append(contentsOf: [asset, value])
+        }
+
+        if version >= 21 {
+            let card = entity("LoyaltyCard", LoyaltyCard.self)
+            card.attributes(common + [
+                .string("name", default: ""),
+                .string("number", default: ""),
+                .string("codeTypeRaw", default: "qr"),
+                .string("colorName", default: "blue"),
+                .string("note"),
+                .int16("sortOrder"),
+            ])
+            relate(household, "loyaltyCards", .toMany, .cascadeDeleteRule, card, "household", .toOne, .nullifyDeleteRule)
+            entities.append(card)
         }
 
         let model = NSManagedObjectModel()
