@@ -340,6 +340,8 @@ struct CSVImportView: View {
     @State private var mapping = CSVService.Mapping()
     @State private var account: Account?
     @State private var excluded = Set<Int>()
+    /// Duplicates the owner chose to import anyway.
+    @State private var kept = Set<Int>()
     @State private var loaded = false
     @State private var result: String?
 
@@ -348,7 +350,7 @@ struct CSVImportView: View {
 
     var body: some View {
         let rows = mapping.isComplete ? CSVService.rows(table, mapping: mapping, household: model.household, context: context) : []
-        let importable = rows.filter { !$0.isDuplicate && !excluded.contains($0.id) }
+        let importable = rows.filter { (!$0.isDuplicate || kept.contains($0.id)) && !excluded.contains($0.id) }
         NavigationStack {
             TideForm {
                 Section {
@@ -393,25 +395,30 @@ struct CSVImportView: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(row.description.isEmpty ? "—" : row.description).lineLimit(1)
-                                    Text("\(row.date.formatted(date: .abbreviated, time: .omitted)) · \(row.kind.title)\(row.isDuplicate ? " · already in Tide" : "")")
+                                    Text("\(row.date.formatted(date: .abbreviated, time: .omitted)) · \(row.kind.title)\(row.isDuplicate ? (row.looksLikeManualEntry ? " · looks like one you entered" : " · already in Tide") : "")")
                                         .font(.caption)
                                         .foregroundStyle(TidePalette.secondaryText)
                                 }
                                 Spacer()
                                 Text(model.money(row.kind == .expense ? -row.amount : row.amount).formatted(signed: true))
                                     .monospacedDigit()
-                                if !row.isDuplicate {
+                                if row.isDuplicate {
+                                    Toggle("Import anyway", isOn: Binding(get: { kept.contains(row.id) },
+                                                                          set: { on in if on { kept.insert(row.id) } else { kept.remove(row.id) } }))
+                                        .labelsHidden()
+                                        .accessibilityLabel("Import anyway")
+                                } else {
                                     Toggle("", isOn: Binding(get: { !excluded.contains(row.id) },
                                                              set: { on in if on { excluded.remove(row.id) } else { excluded.insert(row.id) } }))
                                         .labelsHidden()
                                 }
                             }
-                            .opacity(row.isDuplicate ? 0.45 : 1)
+                            .opacity(row.isDuplicate && !kept.contains(row.id) ? 0.45 : 1)
                         }
                     } header: {
                         Text("Preview")
                     } footer: {
-                        Text("\(importable.count) to import · \(rows.filter(\.isDuplicate).count) duplicates skipped\(rows.count > 100 ? " · showing the first 100" : "")")
+                        Text("\(importable.count) to import · \(rows.filter { $0.isDuplicate && !kept.contains($0.id) }.count) duplicates left out (switch one on to import it anyway)\(rows.count > 100 ? " · showing the first 100" : "")")
                     }
                 } else {
                     Section {
@@ -430,6 +437,7 @@ struct CSVImportView: View {
                         let selected = rows.map { row -> CSVService.Row in
                             var row = row
                             row.include = !excluded.contains(row.id)
+                            row.keepDuplicate = kept.contains(row.id)
                             return row
                         }
                         let count = CSVService.importRows(selected, into: account, household: model.household, context: context)

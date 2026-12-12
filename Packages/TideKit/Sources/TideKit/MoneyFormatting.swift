@@ -3,6 +3,7 @@ import Foundation
 extension Money {
     /// Localized currency text, e.g. "€1,240.00" or "1.240,00 €".
     public func formatted(cents: Bool = true, signed: Bool = false, locale: Locale = .current) -> String {
+        if PrivacyMask.isHidden() { return PrivacyMask.text }
         var style = Decimal.FormatStyle.Currency(code: currency.rawValue, locale: locale)
         let digits = cents ? currency.fractionDigits : 0
         style = style.precision(.fractionLength(digits))

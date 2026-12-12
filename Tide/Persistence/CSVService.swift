@@ -96,6 +96,11 @@ enum CSVService {
         var currency: CurrencyCode
         var externalID: String?
         var isDuplicate = false
+        /// A duplicate because it looks like a transaction you entered by hand
+        /// (a day either side, a similar place), not an exact repeat.
+        var looksLikeManualEntry = false
+        /// A duplicate you chose to import anyway.
+        var keepDuplicate = false
         var include = true
     }
 
@@ -140,8 +145,11 @@ enum CSVService {
 
     /// Turns CSV rows into import rows, flagging likely duplicates.
     static func rows(_ table: CSVTable, mapping: Mapping, household: Household, context: NSManagedObjectContext) -> [Row] {
-        let existing = existingKeys(household, context: context)
+        let existing = existingEntries(household, context: context)
         var result: [Row] = []
+        // Rows with no ID of their own are matched on day, amount and place.
+        var undecided: [Int] = []
+        var candidates: [DuplicateCandidate] = []
         var tideParts: [String: Int] = [:]
         for (index, row) in table.rows.enumerated() {
             guard let dateText = table.value(row, mapping.date),
@@ -167,10 +175,22 @@ enum CSVService {
                 externalID = "\(id)#part\(tideParts[id]!)"
             }
             let key = externalID ?? dedupeKey(date: date, amount: abs(signed), description: description)
+            if externalID == nil {
+                undecided.append(result.count)
+                candidates.append(DuplicateCandidate(day: DuplicateCandidate.day(of: date), amount: abs(signed),
+                                                     place: PlaceName.key(description)))
+            }
             result.append(Row(id: index, date: date, amount: abs(signed), kind: kind, description: description,
                               categoryPath: categoryPath, note: table.value(row, mapping.note),
                               currency: table.value(row, mapping.currency).map { CurrencyCode($0) } ?? household.currency,
-                              externalID: externalID ?? key, isDuplicate: existing.contains(key)))
+                              externalID: externalID ?? key, isDuplicate: externalID.map(existing.ids.contains) ?? false))
+        }
+        // Each transaction already in Tide matches one row, so two real
+        // purchases on one day aren't both taken for the one you have.
+        let verdicts = DuplicateFinder.verdicts(for: candidates, existing: existing.candidates)
+        for (position, verdict) in zip(undecided, verdicts) where verdict != .new {
+            result[position].isDuplicate = true
+            result[position].looksLikeManualEntry = verdict == .possible
         }
         // Parts of one split transaction stand or fall together.
         let duplicateBases = Set(result.filter(\.isDuplicate).compactMap { $0.externalID.map(baseID) })
@@ -188,18 +208,24 @@ enum CSVService {
         "\(date.formatted(.iso8601.year().month().day()))|\(plain(amount))|\(PlaceName.key(description))"
     }
 
-    private static func existingKeys(_ household: Household, context: NSManagedObjectContext) -> Set<String> {
+    /// What Tide already has: the IDs of rows imported before (and of its
+    /// own exports), and every transaction as a day, amount and place.
+    private static func existingEntries(_ household: Household, context: NSManagedObjectContext)
+        -> (ids: Set<String>, candidates: [DuplicateCandidate]) {
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         request.predicate = NSPredicate(format: "household == %@", household)
-        var keys = Set<String>()
+        var ids = Set<String>()
+        var candidates: [DuplicateCandidate] = []
         for entry in (try? context.fetch(request)) ?? [] {
-            if let external = entry.externalID { keys.insert(external) }
-            if let id = entry.id { keys.insert("\(id.uuidString)#part1") }
+            if let external = entry.externalID { ids.insert(external) }
+            if let id = entry.id { ids.insert("\(id.uuidString)#part1") }
             if let date = entry.date {
-                keys.insert(dedupeKey(date: date, amount: entry.base, description: entry.placeName ?? ""))
+                candidates.append(DuplicateCandidate(day: DuplicateCandidate.day(of: date), amount: entry.base,
+                                                     place: PlaceName.key(entry.placeName ?? ""),
+                                                     isManual: entry.sourceRaw == EntrySource.manual.rawValue))
             }
         }
-        return keys
+        return (ids, candidates)
     }
 
     /// Creates transactions for the included rows. Categories come from the
@@ -208,7 +234,7 @@ enum CSVService {
     static func importRows(_ rows: [Row], into account: Account?, household: Household, context: NSManagedObjectContext) -> Int {
         var count = 0
         var merged: [String: LedgerEntry] = [:]
-        for row in rows where row.include && !row.isDuplicate {
+        for row in rows where row.include && (!row.isDuplicate || row.keepDuplicate) {
             // Tide exports write split transactions as several rows; join them.
             if let external = row.externalID, external.contains("#part"), let entry = merged[baseID(external)] {
                 addSplit(row, to: entry, household: household, context: context)
