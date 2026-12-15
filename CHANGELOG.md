@@ -3,6 +3,22 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.7.22 — TestFlight from GitHub
+
+### Added
+- **TestFlight upload workflow.** GitHub ▸ Actions ▸ TestFlight ▸ Run
+  workflow builds the iPhone app, signs it with your Apple Developer account
+  (automatic signing through an App Store Connect API key) and uploads it to
+  TestFlight. It needs four repository secrets: `ASC_KEY_ID`,
+  `ASC_ISSUER_ID`, `ASC_KEY_P8` (the .p8 file's contents) and `TEAM_ID`. The
+  build number of an upload is GitHub's run number, so it always goes up. It
+  stops with a clear message if the runner has no Xcode 27.
+  **Untested:** there is no Apple account here, so the first real run may need
+  fixes; send me the error from the Actions log.
+- The app declares that it uses no non-exempt encryption
+  (`ITSAppUsesNonExemptEncryption` = NO; Tide only uses HTTPS), so TestFlight
+  doesn't ask the export-compliance question for every build.
+
 ## 0.7.21 — Net worth in detail
 
 ### Added
