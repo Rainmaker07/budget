@@ -14,13 +14,12 @@ struct ICloudSyncView: View {
 
     var body: some View {
         Form {
-            #if os(iOS)
             Section {
                 Toggle("Sync with iCloud", isOn: Binding(get: { isOn }, set: { newValue in
                     if newValue { confirming = true } else { isOn = false; ICloudSync.set(false) }
                 }))
             } footer: {
-                Text("Keeps your budget, accounts, transactions and settings the same on your devices, through your private iCloud (nobody else can see it). Turn it on first on the device that has your data. On another device, install Tide fresh and turn it on before adding anything.")
+                Text("Keeps your budget, accounts, transactions and settings the same on your devices, through your private iCloud (nobody else can see it). Turn it on first on the device that has your data (your Mac, if that is where it is). On another device, install Tide fresh and turn it on before adding anything.")
             }
 
             if isOn != ICloudSync.activeThisLaunch {
@@ -56,13 +55,6 @@ struct ICloudSyncView: View {
                     Text("Two devices each started their own budget before they met. Tide shows the older one and leaves the other untouched; nothing is merged or deleted without you. To combine them, restore a backup of one of them into the other (Settings ▸ Data ▸ Restore from backup ▸ Merge), then tell me and I'll help clean up.")
                 }
             }
-            #else
-            Section {
-                Text("iCloud sync is on the iPhone for now. The Mac follows once its signing is set up for iCloud; until then use backups or the sync folder (Settings ▸ Data).")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            #endif
         }
         .navigationTitle("iCloud sync")
         .inlineTitle()

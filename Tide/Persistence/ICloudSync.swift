@@ -16,13 +16,7 @@ enum ICloudSync {
     private static let waitedKey = "sync.icloud.waited"
 
     /// Whether the switch is on.
-    static var isOn: Bool {
-        #if os(iOS)
-        UserDefaults.standard.bool(forKey: key) && !LaunchOptions.isDemo
-        #else
-        false   // the Mac follows once its signing is set up for iCloud
-        #endif
-    }
+    static var isOn: Bool { UserDefaults.standard.bool(forKey: key) && !LaunchOptions.isDemo }
 
     /// Whether this launch opened the store with iCloud (the switch can change
     /// later; it applies at the next start).

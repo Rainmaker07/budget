@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.8.1 — iCloud sync on the Mac
+Mac signed with your team and iCloud entitlements; same opt-in switch. Sharing with a partner and encrypted fields next.
+
 ### ✅ v0.8.0 — iCloud sync (iPhone)
 Opt-in iCloud sync of your own devices through CloudKit mirroring; Mac, sharing and encryption follow in 0.8.x.
 
@@ -313,7 +316,7 @@ Several windows, Quick Look, hover and right-click menus, Mac forms, linked acco
 Each release is small and gets its own plan and "run" first. Anything that
 touches data, schema or totals says so. Everything here runs on the device.
 
-### v0.8 — iCloud sync & couples (0.8.0 shipped: iPhone sync; Mac, partner sharing and encrypted fields next)
+### v0.8 — iCloud sync & couples (0.8.0/0.8.1 shipped: iPhone and Mac sync; partner sharing and encrypted fields next)
 Sync across your iPhone and Mac with end-to-end encrypted sensitive fields
 (amounts, places, notes, account names, balances), partner invite (CloudKit
 share), "who paid" from iCloud identity, private categories, splits and

@@ -44,5 +44,8 @@ struct Release080Tests {
         let text = try String(contentsOf: url, encoding: .utf8)
         #expect(text.contains(ICloudSync.containerID))
         #expect(text.contains("CloudKit"))
+        let mac = try String(contentsOf: url.deletingLastPathComponent().appendingPathComponent("TideMac.entitlements"), encoding: .utf8)
+        #expect(mac.contains(ICloudSync.containerID))
+        #expect(mac.contains("com.apple.developer.aps-environment"))
     }
 }

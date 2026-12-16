@@ -21,6 +21,8 @@ struct TideMacApp: App {
             DemoData.populate(persistence.viewContext, mode: LaunchOptions.budgetMode ?? .limits)
         }
         _model = State(initialValue: AppModel(context: persistence.viewContext))
+        // iCloud tells the Mac about changes with silent pushes.
+        if ICloudSync.activeThisLaunch { NSApplication.shared.registerForRemoteNotifications() }
     }
 
     var body: some Scene {

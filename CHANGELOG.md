@@ -3,6 +3,23 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.8.1 — iCloud sync on the Mac
+
+### Added
+- **iCloud sync on the Mac**, the same Settings ▸ iCloud sync switch, so the
+  device that holds your data can be the one that starts it. The Mac app
+  registers for iCloud's change notifications when sync is on.
+
+### Changed
+- **The Mac app is now signed with your Apple Developer team** (identity
+  "Apple Development", entitlements in `Config/TideMac.entitlements`) instead
+  of ad hoc, because iCloud needs it. In Xcode select your team for the
+  TideMac target (Signing & Capabilities) before building; without a team the
+  Mac build stops with a signing error. The app stays unsandboxed.
+- Untested here, like the iPhone part: see docs/ICLOUD.md for the setup,
+  and turn sync on first on the Mac (it uploads your existing data), then
+  install Tide fresh on the iPhone and turn it on there before adding anything.
+
 ## 0.8.0 — iCloud sync (iPhone)
 
 ### Added
