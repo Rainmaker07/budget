@@ -25,7 +25,12 @@ final class PersistenceController {
         } else if let storeURL {
             description.url = storeURL
         }
-        description.cloudKitContainerOptions = nil
+        // iCloud only for the real store, when switched on in Settings (never
+        // in demo mode, previews or tests).
+        let usesCloud = !inMemory && storeURL == nil && ICloudSync.isOn
+        description.cloudKitContainerOptions = usesCloud
+            ? NSPersistentCloudKitContainerOptions(containerIdentifier: ICloudSync.containerID)
+            : nil
         for (key, value) in StoreMigrator.storeOptions {
             if let key = key as? String { description.setOption(value as? NSObject, forKey: key) }
         }
@@ -47,11 +52,25 @@ final class PersistenceController {
             }
         }
 
-        container.loadPersistentStores { _, error in
-            if let error {
-                // A store that can't open is unrecoverable at this stage.
-                fatalError("Tide could not open its data store: \(error)")
-            }
+        nonisolated(unsafe) var loadError: Error?
+        container.loadPersistentStores { _, error in loadError = error }
+        if let loadError, usesCloud {
+            // iCloud couldn't start (no iCloud capability in this build, say):
+            // open the same data without it instead of not at all.
+            let plain = description.copy() as! NSPersistentStoreDescription // swiftlint:disable:this force_cast
+            plain.cloudKitContainerOptions = nil
+            container.persistentStoreDescriptions = [plain]
+            nonisolated(unsafe) var retryError: Error?
+            container.loadPersistentStores { _, error in retryError = error }
+            if let retryError { fatalError("Tide could not open its data store: \(retryError)") }
+            let message = loadError.localizedDescription
+            Task { @MainActor in ICloudStatus.shared.startupError = message }
+        } else if let loadError {
+            // A store that can't open is unrecoverable at this stage.
+            fatalError("Tide could not open its data store: \(loadError)")
+        } else if usesCloud {
+            ICloudSync.activeThisLaunch = true
+            Task { @MainActor in ICloudStatus.shared.start() }
         }
 
         container.viewContext.automaticallyMergesChangesFromParent = true

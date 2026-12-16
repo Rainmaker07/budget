@@ -94,6 +94,11 @@ struct SettingsView: View {
                         Label("Places", systemImage: "storefront.fill")
                     }
                     NavigationLink {
+                        ICloudSyncView()
+                    } label: {
+                        Label("iCloud sync", systemImage: "icloud.fill")
+                    }
+                    NavigationLink {
                         CardsScreen()
                     } label: {
                         Label("Loyalty cards", systemImage: "creditcard.fill")

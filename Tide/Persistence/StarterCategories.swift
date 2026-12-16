@@ -157,6 +157,8 @@ enum HouseholdBootstrap {
         if let existing = try? context.fetch(request).first {
             return existing
         }
+        // With iCloud sync on, a new device first looks for your budget there.
+        if let synced = ICloudSync.waitForBudget(in: context) { return synced }
 
         let household = Household(context: context)
         household.name = "Our Budget"

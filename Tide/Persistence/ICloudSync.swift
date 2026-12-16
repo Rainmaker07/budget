@@ -1,0 +1,113 @@
+import CloudKit
+import CoreData
+import Foundation
+import Observation
+
+/// iCloud sync between your own devices (0.8.0), through Core Data's CloudKit
+/// mirroring in your private iCloud database. Off until you switch it on in
+/// Settings ▸ iCloud sync; it takes effect the next time Tide starts, because
+/// the data store is opened with or without it.
+///
+/// Needs the iCloud capability (container `iCloud.app.tide.Tide`), which
+/// comes with a paid Apple Developer account, and a build signed with it.
+enum ICloudSync {
+    static let containerID = "iCloud.app.tide.Tide"
+    private static let key = "sync.icloud"
+    private static let waitedKey = "sync.icloud.waited"
+
+    /// Whether the switch is on.
+    static var isOn: Bool {
+        #if os(iOS)
+        UserDefaults.standard.bool(forKey: key) && !LaunchOptions.isDemo
+        #else
+        false   // the Mac follows once its signing is set up for iCloud
+        #endif
+    }
+
+    /// Whether this launch opened the store with iCloud (the switch can change
+    /// later; it applies at the next start).
+    nonisolated(unsafe) static var activeThisLaunch = false
+
+    static func set(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: key)
+        if !on { UserDefaults.standard.removeObject(forKey: waitedKey) }
+    }
+
+    /// A fresh device with sync on looks for the budget in iCloud for a few
+    /// seconds before it makes an empty one, so the two don't end up as two
+    /// budgets. Only the first start on a device waits; the wait is kept
+    /// short because iOS stops apps that take too long to start.
+    @MainActor
+    static func waitForBudget(in context: NSManagedObjectContext, seconds: TimeInterval = 10) -> Household? {
+        guard isOn, activeThisLaunch, !UserDefaults.standard.bool(forKey: waitedKey) else { return nil }
+        defer { UserDefaults.standard.set(true, forKey: waitedKey) }
+        let request = NSFetchRequest<Household>(entityName: "Household")
+        request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: true)]
+        request.fetchLimit = 1
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            // Let the import run and merge into this context.
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+            if let found = try? context.fetch(request).first { return found }
+        }
+        return nil
+    }
+
+    /// How many budgets (households) are in the store. More than one means
+    /// two devices each started their own before they met.
+    static func householdCount(_ context: NSManagedObjectContext) -> Int {
+        (try? context.count(for: NSFetchRequest<NSManagedObject>(entityName: "Household"))) ?? 0
+    }
+}
+
+/// What the last sync did, for Settings.
+@MainActor
+@Observable
+final class ICloudStatus {
+    static let shared = ICloudStatus()
+
+    private(set) var lastSuccess: Date?
+    private(set) var lastError: String?
+    private(set) var account: String = "Checking…"
+    /// A failure to open the store with iCloud (Tide then runs without it).
+    var startupError: String?
+
+    @ObservationIgnored private var observer: NSObjectProtocol?
+
+    private init() {}
+
+    func start() {
+        guard observer == nil else { return }
+        observer = NotificationCenter.default.addObserver(
+            forName: NSPersistentCloudKitContainer.eventChangedNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let event = note.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
+                    as? NSPersistentCloudKitContainer.Event, event.endDate != nil else { return }
+            let succeeded = event.succeeded
+            let message = event.error?.localizedDescription
+            let end = event.endDate
+            MainActor.assumeIsolated {
+                if succeeded { self?.lastSuccess = end; self?.lastError = nil } else { self?.lastError = message }
+            }
+        }
+        refreshAccount()
+    }
+
+    func refreshAccount() {
+        Task { @MainActor in
+            do {
+                let status = try await CKContainer(identifier: ICloudSync.containerID).accountStatus()
+                switch status {
+                case .available: account = "Signed in to iCloud"
+                case .noAccount: account = "Not signed in to iCloud (Settings ▸ your name)"
+                case .restricted: account = "iCloud is restricted on this device"
+                case .couldNotDetermine: account = "Couldn't reach iCloud"
+                case .temporarilyUnavailable: account = "iCloud is temporarily unavailable"
+                @unknown default: account = "Unknown"
+                }
+            } catch {
+                account = "Couldn't check iCloud: \(error.localizedDescription)"
+            }
+        }
+    }
+}

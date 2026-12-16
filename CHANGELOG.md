@@ -3,6 +3,32 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.8.0 — iCloud sync (iPhone)
+
+### Added
+- **iCloud sync.** Settings ▸ iCloud sync: keeps your budget, accounts,
+  transactions and settings the same on your own devices through your private
+  iCloud database (Core Data's CloudKit mirroring, container
+  `iCloud.app.tide.Tide`). Off by default; it applies the next time Tide
+  starts. Turning it on saves a backup first. A fresh device with sync on
+  looks for your budget in iCloud for up to 10 seconds before it starts an
+  empty one, so you don't end up with two. If two budgets do exist, Settings
+  says so and nothing is merged or deleted without you. If iCloud can't start
+  (a build without the iCloud capability), Tide opens your data without it
+  and shows why.
+- The app now carries the iCloud and push entitlements
+  (`Config/Tide.entitlements`) and the remote-notification background mode,
+  which iCloud needs to tell your devices about changes.
+
+### Not yet
+- **The Mac** follows once its signing is set up for iCloud (it is signed
+  ad hoc today, which cannot carry the iCloud entitlement). Partner sharing,
+  "who paid" from iCloud identity and field-level encryption are the next
+  0.8.x steps.
+- **Untested:** CloudKit needs a real iCloud account and a signed build, so
+  none of the syncing itself could be run here; only the switches are tested.
+  See docs/ICLOUD.md for the one-time setup (container, schema deploy).
+
 ## 0.7.22 — TestFlight from GitHub
 
 ### Added
