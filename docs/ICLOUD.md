@@ -21,3 +21,14 @@ Needs the paid Apple Developer account.
    start for the budget to arrive.
 
 Every new schema version (a new field or table) needs step 5 again.
+
+## Sharing with your partner
+
+- Your partner needs Tide (same TestFlight build or newer), signed in to their
+  own iCloud, with no data of their own yet.
+- You: Settings ▸ iCloud sync ▸ Invite your partner… (sync must be on and
+  Tide restarted since turning it on). Send the link.
+- Partner: open the link; Tide asks to restart; after that the shared budget
+  opens. New data they add goes into the shared budget.
+- The sharing records live in your private iCloud zone; the CloudKit schema
+  needs deploying to Production as for sync (step 5).

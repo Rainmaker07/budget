@@ -14,6 +14,7 @@ struct TideMacApp: App {
     @State private var lock = AppLock()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openWindow) private var openWindow
+    @NSApplicationDelegateAdaptor(TideMacDelegate.self) private var appDelegate
 
     init() {
         let persistence = PersistenceController.shared

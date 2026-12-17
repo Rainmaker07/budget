@@ -24,7 +24,24 @@ enum ICloudSync {
 
     static func set(_ on: Bool) {
         UserDefaults.standard.set(on, forKey: key)
-        if !on { UserDefaults.standard.removeObject(forKey: waitedKey) }
+        if !on {
+            UserDefaults.standard.removeObject(forKey: waitedKey)
+            UserDefaults.standard.removeObject(forKey: roleKey)
+        }
+    }
+
+    private static let roleKey = "sync.role"
+
+    /// This device uses a budget a partner shared with you (set when you accept
+    /// an invitation); its shared store is then the one new data goes into.
+    static var isParticipant: Bool { UserDefaults.standard.string(forKey: roleKey) == "participant" }
+
+    /// Called when an invitation is accepted: sync is on from now, the next
+    /// start opens the shared budget, and the device looks for it first.
+    static func becomeParticipant() {
+        UserDefaults.standard.set(true, forKey: key)
+        UserDefaults.standard.set("participant", forKey: roleKey)
+        UserDefaults.standard.removeObject(forKey: waitedKey)
     }
 
     /// A fresh device with sync on looks for the budget in iCloud for a few

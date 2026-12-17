@@ -3,6 +3,25 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.8.4 — Share with your partner
+
+### Added
+- **Invite your partner.** Settings ▸ iCloud sync ▸ "Invite your partner…"
+  opens Apple's sharing sheet (Messages, AirDrop, a link). When your partner
+  opens the link on a device with Tide, they join your budget with full read
+  and write and you both see changes live, with the same iCloud encryption.
+  The sheet also shows who has access and lets you stop sharing; your partner
+  can leave through "Manage sharing".
+- A device that joins keeps the shared budget in its own second store and
+  opens it first after Tide is started again. If sync was off there, Tide
+  keeps the invitation, turns sync on and accepts it at the next start. Your
+  partner's device should be fresh (no Tide data of its own); nothing is merged
+  or deleted automatically.
+
+### Not yet
+- Choosing "who paid" from the iCloud identity and a who-owes-whom balance
+  (0.8.5). Untested here: sharing needs two iCloud accounts.
+
 ## 0.8.3 — Encrypted fields (schema v22)
 
 ### Changed

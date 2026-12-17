@@ -8,6 +8,7 @@ struct TideApp: App {
     @State private var model: AppModel
     @State private var lock = AppLock()
     @Environment(\.scenePhase) private var scenePhase
+    @UIApplicationDelegateAdaptor(TideAppDelegate.self) private var appDelegate
 
     init() {
         let persistence = PersistenceController.shared

@@ -11,6 +11,10 @@ final class PersistenceController {
 
     let container: NSPersistentCloudKitContainer
 
+    /// The store holding a budget somebody shared with you (only when iCloud
+    /// sync is on).
+    private(set) var sharedStore: NSPersistentStore?
+
     var viewContext: NSManagedObjectContext { container.viewContext }
 
     /// - Parameters:
@@ -42,7 +46,28 @@ final class PersistenceController {
             description.setOption(FileProtectionType.completeUnlessOpen as NSObject, forKey: NSPersistentStoreFileProtectionKey)
         }
         #endif
-        container.persistentStoreDescriptions = [description]
+        var descriptions = [description]
+        var sharedURL: URL?
+        if usesCloud, let privateURL = description.url {
+            // A second store receives budgets shared with you by a partner. On
+            // a partner's device it comes first, so what they add goes into
+            // the shared budget.
+            let url = privateURL.deletingLastPathComponent().appendingPathComponent("Tide-shared.sqlite")
+            sharedURL = url
+            let shared = NSPersistentStoreDescription(url: url)
+            for (key, value) in StoreMigrator.storeOptions {
+                if let key = key as? String { shared.setOption(value as? NSObject, forKey: key) }
+            }
+            shared.setOption(true as NSNumber, forKey: NSPersistentStoreRemoteChangeNotificationPostOptionKey)
+            #if os(iOS)
+            shared.setOption(FileProtectionType.completeUnlessOpen as NSObject, forKey: NSPersistentStoreFileProtectionKey)
+            #endif
+            let options = NSPersistentCloudKitContainerOptions(containerIdentifier: ICloudSync.containerID)
+            options.databaseScope = .shared
+            shared.cloudKitContainerOptions = options
+            descriptions = ICloudSync.isParticipant ? [shared, description] : [description, shared]
+        }
+        container.persistentStoreDescriptions = descriptions
 
         if !inMemory, let url = description.url {
             do {
@@ -70,7 +95,11 @@ final class PersistenceController {
             fatalError("Tide could not open its data store: \(loadError)")
         } else if usesCloud {
             ICloudSync.activeThisLaunch = true
-            Task { @MainActor in ICloudStatus.shared.start() }
+            if let sharedURL { sharedStore = container.persistentStoreCoordinator.persistentStore(for: sharedURL) }
+            Task { @MainActor in
+                ICloudStatus.shared.start()
+                SharingService.acceptPendingInvitation()
+            }
         }
 
         container.viewContext.automaticallyMergesChangesFromParent = true

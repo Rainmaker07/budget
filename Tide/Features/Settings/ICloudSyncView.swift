@@ -10,7 +10,10 @@ struct ICloudSyncView: View {
     @State private var isOn = ICloudSync.isOn
     @State private var confirming = false
     @State private var savedBackup = false
+    @State private var prepared: SharingService.Prepared?
+    @State private var sharing = false
     private let status = ICloudStatus.shared
+    private let sharingService = SharingService.shared
 
     var body: some View {
         Form {
@@ -47,6 +50,29 @@ struct ICloudSyncView: View {
                     Text("This build needs the iCloud capability and a signing team with iCloud. Your data is untouched.")
                 }
             }
+            if ICloudSync.activeThisLaunch {
+                Section {
+                    Button(ICloudSync.isParticipant ? "Manage sharing" : "Invite your partner…", systemImage: "person.badge.plus") {
+                        startSharing()
+                    }
+                    .disabled(sharing)
+                    if let message = sharingService.message {
+                        Text(message).font(.footnote).foregroundStyle(.red)
+                    }
+                } header: {
+                    Text("Partner")
+                } footer: {
+                    Text(ICloudSync.isParticipant
+                         ? "You are using a budget shared with you. Manage sharing shows who has access and lets you leave."
+                         : "Your partner gets a link; when they open it in Tide, you both see and edit the same budget, with the same iCloud encryption. They need Tide installed and shouldn't add anything before joining. You can stop sharing at any time.")
+                }
+            }
+            if sharingService.needsRestart {
+                Section {
+                    Label("Close and open Tide again to open the shared budget.", systemImage: "arrow.clockwise")
+                        .foregroundStyle(.orange)
+                }
+            }
             if ICloudSync.householdCount(context) > 1 {
                 Section {
                     Label("There are \(ICloudSync.householdCount(context)) budgets in this store", systemImage: "exclamationmark.triangle.fill")
@@ -56,6 +82,11 @@ struct ICloudSyncView: View {
                 }
             }
         }
+        #if os(iOS)
+        .sheet(isPresented: $sharing) {
+            if let prepared { CloudSharingView(prepared: prepared) }
+        }
+        #endif
         .navigationTitle("iCloud sync")
         .inlineTitle()
         .onAppear { status.start(); status.refreshAccount() }
@@ -68,6 +99,23 @@ struct ICloudSyncView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Tide saves a backup first. Everything on this device is then copied to your iCloud. If another device already uses Tide with its own data, turn sync on there only after deleting the app and installing it fresh, or you will get two budgets.")
+        }
+    }
+
+    private func startSharing() {
+        sharingService.message = nil
+        Task {
+            do {
+                let result = try await SharingService.prepare(model.household)
+                prepared = result
+                #if os(iOS)
+                sharing = true
+                #else
+                MacSharing.present(result)
+                #endif
+            } catch {
+                sharingService.message = "Sharing couldn't start: \(error.localizedDescription)"
+            }
         }
     }
 }
