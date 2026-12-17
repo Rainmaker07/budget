@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.8.2 — Team set in the project
+The Apple Developer team is committed to the project, so fresh downloads sign without picking it.
+
 ### ✅ v0.8.1 — iCloud sync on the Mac
 Mac signed with your team and iCloud entitlements; same opt-in switch. Sharing with a partner and encrypted fields next.
 

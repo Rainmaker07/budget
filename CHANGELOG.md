@@ -3,6 +3,13 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.8.2 — Team set in the project
+
+### Changed
+- The Apple Developer team (`KYBXFYJGQS`) is now set in the project for the
+  app, the Mac app, the Control Center extension and the tests, so a fresh
+  download signs without choosing the team again. CI still builds unsigned.
+
 ## 0.8.1 — iCloud sync on the Mac
 
 ### Added
