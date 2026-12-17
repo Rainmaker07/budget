@@ -46,11 +46,14 @@ jobs:
           done
           sudo xcode-select -s "$BEST"
           xcodebuild -version
-          # Apple only accepts uploads built with the current Xcode; the
-          # project targets iOS 27, so an older Xcode can't make a valid build.
-          if [ "${BEST_VERSION%%.*}" -lt 27 ]; then
-            echo "::error::This runner's newest Xcode is $BEST_VERSION; the app needs Xcode 27. Try again when GitHub's macOS runner has it."
-            exit 1
+          MAJOR=${BEST_VERSION%%.*}
+          if [ "$MAJOR" -lt 27 ]; then
+            # The runner has no Xcode 27 yet: build with the newest SDK it has
+            # and lower the minimum iOS for this build only (the same step CI
+            # uses for its tests). The committed project keeps targeting iOS 27.
+            echo "::warning::Runner has Xcode $BEST_VERSION, not 27. Building against iOS $MAJOR with a minimum of iOS $MAJOR.0 for this upload."
+            sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = 27.0;/IPHONEOS_DEPLOYMENT_TARGET = $MAJOR.0;/" Tide.xcodeproj/project.pbxproj
+            sed -i '' "s/.iOS(\"27.0\")/.iOS(\"$MAJOR.0\")/" Packages/TideKit/Package.swift
           fi
 
       - name: Save the App Store Connect key
