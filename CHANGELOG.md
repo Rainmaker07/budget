@@ -3,6 +3,22 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.8.3 — Encrypted fields (schema v22)
+
+### Changed
+- **End-to-end encrypted in iCloud.** Every amount and the free-text fields
+  that say who, where or what (names, payees, notes, card and loyalty
+  numbers, institutions, rule texts) are marked as CloudKit encrypted fields,
+  so Apple can't read them; they use the keys in your iCloud Keychain. Dates,
+  flags and types stay readable so iCloud can order and sync the records.
+  Nothing changes on the device. (Schema v22; the older versions are kept.)
+- **Not encrypted yet:** photos (receipts, logos), because encrypted photo
+  assets can't be verified here and a failed export would stop syncing.
+- **Do this before the first sync:** a field can't change to encrypted after
+  its records are already in iCloud, so turn iCloud sync on only with this
+  version or newer. Deploy the CloudKit schema to Production again
+  (docs/ICLOUD.md) before TestFlight.
+
 ## 0.8.2 — Team set in the project
 
 ### Changed

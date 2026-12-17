@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.8.3 — Encrypted fields
+Amounts and free-text fields are end-to-end encrypted in iCloud (schema v22). Photos not yet.
+
 ### ✅ v0.8.2 — Team set in the project
 The Apple Developer team is committed to the project, so fresh downloads sign without picking it.
 

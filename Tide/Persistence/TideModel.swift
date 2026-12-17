@@ -46,8 +46,10 @@ import CoreData
 ///   it was given
 /// - v20 (0.7.18): other assets (a house, a car …) with the values you gave them
 /// - v21 (0.7.20): loyalty cards (name, number, code type, color)
+/// - v22 (0.8.3): sensitive fields (amounts, names, notes, payees, numbers) are
+///   end-to-end encrypted in iCloud
 enum TideModel {
-    static let currentVersion = 21
+    static let currentVersion = 22
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -508,6 +510,20 @@ enum TideModel {
             ])
             relate(household, "loyaltyCards", .toMany, .cascadeDeleteRule, card, "household", .toOne, .nullifyDeleteRule)
             entities.append(card)
+        }
+
+        if version >= 22 {
+            // Encrypted end to end in iCloud (CloudKit encrypted fields): every
+            // amount and the free-text fields that say who, where or what.
+            let encryptedStrings: Set<String> = ["name", "payee", "note", "number", "institution", "last4", "otherPayer",
+                                                 "otherPeople", "importNames", "matchText", "renameTo", "isin", "website"]
+            for entity in entities {
+                for case let attribute as NSAttributeDescription in entity.properties {
+                    let sensitive = attribute.attributeType == .decimalAttributeType
+                        || (attribute.attributeType == .stringAttributeType && encryptedStrings.contains(attribute.name))
+                    if sensitive { attribute.allowsCloudEncryption = true }
+                }
+            }
         }
 
         let model = NSManagedObjectModel()
