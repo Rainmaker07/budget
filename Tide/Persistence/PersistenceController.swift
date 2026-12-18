@@ -100,6 +100,24 @@ final class PersistenceController {
                 ICloudStatus.shared.start()
                 SharingService.acceptPendingInvitation()
             }
+            #if DEBUG
+            // A Debug build (signed for development) creates every record type
+            // in CloudKit's Development environment once, so the schema can be
+            // deployed to Production before TestFlight (docs/ICLOUD.md).
+            let schemaKey = "sync.schema.v\(TideModel.currentVersion)"
+            if !UserDefaults.standard.bool(forKey: schemaKey) {
+                let cloud = container
+                DispatchQueue.global(qos: .utility).async {
+                    do {
+                        try cloud.initializeCloudKitSchema(options: [])
+                        UserDefaults.standard.set(true, forKey: schemaKey)
+                    } catch {
+                        let message = "Creating the iCloud tables failed: \(ICloudSync.describe(error))"
+                        Task { @MainActor in ICloudStatus.shared.startupError = message }
+                    }
+                }
+            }
+            #endif
         }
 
         container.viewContext.automaticallyMergesChangesFromParent = true

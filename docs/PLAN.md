@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.8.5 — iCloud errors say why
+Real reasons for iCloud errors; Debug builds create the CloudKit schema for deployment.
+
 ### ✅ v0.8.4 — Share with your partner
 Invite and join through CloudKit sharing: a second (shared) store, Apple's share sheet, invitation kept across a restart.
 

@@ -3,6 +3,18 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.8.5 — iCloud errors say why
+
+### Changed
+- **iCloud errors show the reason.** "Failed to modify some records" now
+  also names why the first record failed (for example, that the table isn't in
+  the Production schema yet).
+- **Debug builds create the iCloud tables themselves** (once per schema
+  version) in CloudKit's Development environment, so the schema can be
+  deployed to Production before a TestFlight build syncs (docs/ICLOUD.md).
+- The TestFlight workflow builds with the runner's newest Xcode when 27 isn't
+  available (lowering the minimum iOS for that upload only).
+
 ## 0.8.4 — Share with your partner
 
 ### Added

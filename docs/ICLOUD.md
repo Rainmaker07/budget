@@ -8,9 +8,11 @@ Needs the paid Apple Developer account.
    CloudKit) and **Push Notifications** ▸ assign the container ▸ Save.
 3. **Xcode.** Tide **and TideMac** targets ▸ Signing & Capabilities: pick your team. The
    iCloud (CloudKit) and Push capabilities come from `Config/Tide.entitlements`.
-4. **First run from Xcode** (a Debug build on your iPhone, signed in to iCloud):
-   Settings ▸ iCloud sync ▸ turn on, close and open Tide. The first export
-   creates the record types in CloudKit's *Development* environment.
+4. **First run from Xcode** (a Debug build, signed in to iCloud): Settings ▸
+   iCloud sync ▸ turn on, close and open Tide. A Debug build creates every
+   record type in CloudKit's *Development* environment by itself (once per
+   schema version); give it a minute, then check the CloudKit Dashboard ▸
+   Development ▸ Schema ▸ Record Types for the `CD_…` types.
 5. **Before TestFlight / App Store:** CloudKit Dashboard
    (icloud.developer.apple.com) ▸ the container ▸ **Deploy Schema Changes to
    Production**. TestFlight and App Store builds use the Production
@@ -20,7 +22,11 @@ Needs the paid Apple Developer account.
    sync on before adding anything. Tide waits up to 10 seconds on its first
    start for the budget to arrive.
 
-Every new schema version (a new field or table) needs step 5 again.
+Every new schema version (a new field or table) needs steps 4 and 5 again.
+
+**"Failed to modify some records" in a TestFlight build** means the schema
+isn't in Production yet (step 5). Settings now shows the reason of the first
+failed record.
 
 ## Sharing with your partner
 

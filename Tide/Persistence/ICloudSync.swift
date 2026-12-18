@@ -64,6 +64,18 @@ enum ICloudSync {
         return nil
     }
 
+    /// An iCloud error with the reason for the first record that failed
+    /// ("Failed to modify some records" alone doesn't say why).
+    static func describe(_ error: Error) -> String {
+        let ns = error as NSError
+        var text = ns.localizedDescription
+        if let partial = ns.userInfo[CKPartialErrorsByItemIDKey] as? [AnyHashable: Error],
+           let first = partial.values.map({ ($0 as NSError).localizedDescription }).sorted().first {
+            text += ": " + first
+        }
+        return text
+    }
+
     /// How many budgets (households) are in the store. More than one means
     /// two devices each started their own before they met.
     static func householdCount(_ context: NSManagedObjectContext) -> Int {
@@ -95,7 +107,7 @@ final class ICloudStatus {
             guard let event = note.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
                     as? NSPersistentCloudKitContainer.Event, event.endDate != nil else { return }
             let succeeded = event.succeeded
-            let message = event.error?.localizedDescription
+            let message = event.error.map { ICloudSync.describe($0) }
             let end = event.endDate
             MainActor.assumeIsolated {
                 if succeeded { self?.lastSuccess = end; self?.lastError = nil } else { self?.lastError = message }
