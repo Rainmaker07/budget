@@ -76,6 +76,21 @@ enum ICloudSync {
         return text
     }
 
+    /// Every layer of an error (domain, code, underlying errors, detail), for
+    /// the rare failures whose first line says nothing.
+    static func describeFully(_ error: Error, depth: Int = 0) -> String {
+        let ns = error as NSError
+        var text = "\(ns.localizedDescription) [\(ns.domain) \(ns.code)]"
+        if let reason = ns.userInfo[NSLocalizedFailureReasonErrorKey] as? String { text += " " + reason }
+        if let detail = ns.userInfo["NSDetailedErrors"] as? [NSError] {
+            text += " {" + detail.prefix(3).map { describeFully($0, depth: depth + 1) }.joined(separator: "; ") + "}"
+        }
+        if depth < 3, let under = ns.userInfo[NSUnderlyingErrorKey] as? NSError {
+            text += " ← " + describeFully(under, depth: depth + 1)
+        }
+        return text
+    }
+
     /// How many budgets (households) are in the store. More than one means
     /// two devices each started their own before they met.
     static func householdCount(_ context: NSManagedObjectContext) -> Int {
@@ -94,6 +109,8 @@ final class ICloudStatus {
     private(set) var account: String = "Checking…"
     /// A failure to open the store with iCloud (Tide then runs without it).
     var startupError: String?
+    /// Debug builds only: creating the CloudKit schema failed.
+    var schemaError: String?
 
     @ObservationIgnored private var observer: NSObjectProtocol?
 

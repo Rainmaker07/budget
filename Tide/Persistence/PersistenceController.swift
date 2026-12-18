@@ -106,15 +106,26 @@ final class PersistenceController {
             // deployed to Production before TestFlight (docs/ICLOUD.md).
             let schemaKey = "sync.schema.v\(TideModel.currentVersion)"
             if !UserDefaults.standard.bool(forKey: schemaKey) {
-                let cloud = container
+                // A separate throwaway container with only the private store:
+                // creating the schema fails when it shares a container with
+                // the live (or the shared-scope) store.
                 DispatchQueue.global(qos: .utility).async {
+                    let temp = FileManager.default.temporaryDirectory.appendingPathComponent("TideSchema-\(UUID().uuidString).sqlite")
+                    let schema = NSPersistentCloudKitContainer(name: "TideSchema", managedObjectModel: TideModel.shared)
+                    let desc = NSPersistentStoreDescription(url: temp)
+                    desc.cloudKitContainerOptions = NSPersistentCloudKitContainerOptions(containerIdentifier: ICloudSync.containerID)
+                    schema.persistentStoreDescriptions = [desc]
+                    nonisolated(unsafe) var loadFailure: Error?
+                    schema.loadPersistentStores { _, error in loadFailure = error }
                     do {
-                        try cloud.initializeCloudKitSchema(options: [])
+                        if let loadFailure { throw loadFailure }
+                        try schema.initializeCloudKitSchema(options: [])
                         UserDefaults.standard.set(true, forKey: schemaKey)
                     } catch {
-                        let message = "Creating the iCloud tables failed: \(ICloudSync.describe(error))"
-                        Task { @MainActor in ICloudStatus.shared.startupError = message }
+                        let message = "Creating the iCloud tables failed: \(ICloudSync.describeFully(error))"
+                        Task { @MainActor in ICloudStatus.shared.schemaError = message }
                     }
+                    try? FileManager.default.removeItem(at: temp)
                 }
             }
             #endif

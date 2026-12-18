@@ -50,6 +50,13 @@ struct ICloudSyncView: View {
                     Text("This build needs the iCloud capability and a signing team with iCloud. Your data is untouched.")
                 }
             }
+            if let error = status.schemaError {
+                Section {
+                    Text(error).font(.footnote).foregroundStyle(.red).textSelection(.enabled)
+                } footer: {
+                    Text("Sync itself is running. This only matters for putting the schema in Production (docs/ICLOUD.md).")
+                }
+            }
             if ICloudSync.activeThisLaunch {
                 Section {
                     Button(ICloudSync.isParticipant ? "Manage sharing" : "Invite your partner…", systemImage: "person.badge.plus") {

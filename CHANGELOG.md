@@ -3,6 +3,14 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.8.6 — Creating the iCloud tables, fixed
+
+### Fixed
+- Creating the iCloud tables (Debug builds) now runs in its own throwaway
+  container instead of the live one, which made it fail with "A Core Data
+  error occurred". A failure is shown separately in Settings with every
+  detail, and no longer claims iCloud didn't start.
+
 ## 0.8.5 — iCloud errors say why
 
 ### Changed
