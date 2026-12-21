@@ -58,10 +58,6 @@ final class AppModel {
     init(context: NSManagedObjectContext, isPrimary: Bool = true) {
         self.context = context
         self.isPrimary = isPrimary
-        NotificationCenter.default.addObserver(forName: .tideSaveFailed, object: nil, queue: .main) { [weak self] note in
-            let message = note.object as? String
-            MainActor.assumeIsolated { self?.notice = message }
-        }
         PrivacyMode.install()
         MonthStart.install()
         // Start watching changes before anything is changed at launch.
@@ -90,6 +86,10 @@ final class AppModel {
                 self?.pendingScope.merge(scope)
                 self?.scheduleRefresh(dataChanged: true)
             }
+        }
+        NotificationCenter.default.addObserver(forName: .tideSaveFailed, object: nil, queue: .main) { [weak self] note in
+            let message = note.object as? String
+            MainActor.assumeIsolated { self?.notice = message }
         }
         monthStartObserver = NotificationCenter.default.addObserver(forName: .tideMonthStartChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.monthStartChanged() }
