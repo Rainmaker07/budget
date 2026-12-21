@@ -344,7 +344,7 @@ struct FillBalancesSheet: View {
     private func carried(_ item: GapItem) -> Decimal? {
         let current = MonthKey(date: .now)
         let balance = AccountStore.monthEndBalance(item.account, month: item.month, current: current, now: .now, preloaded: nil).balance
-        return item.account.kind.isLiability ? balance.map { -$0 } : balance
+        return item.account.kind.isLiability ? -balance : balance
     }
 
     private func save() {

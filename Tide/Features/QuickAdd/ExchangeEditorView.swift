@@ -70,6 +70,12 @@ enum ExchangeStore {
     }
 }
 
+/// A transaction shown in a sheet.
+struct ExchangeTarget: Identifiable {
+    let entry: LedgerEntry
+    var id: NSManagedObjectID { entry.objectID }
+}
+
 /// ECB rates for exchanges whose other side isn't known.
 @MainActor
 enum ExchangeService {

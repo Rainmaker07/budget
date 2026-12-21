@@ -10,7 +10,7 @@ struct DataCheckView: View {
     @State private var issues: [DataCheck.Issue]?
     @State private var backedUp = false
     @State private var editorMode: EntryEditorView.Mode?
-    @State private var exchange: LedgerEntry?
+    @State private var exchange: ExchangeTarget?
     @State private var backupError: String?
 
     var body: some View {
@@ -46,8 +46,8 @@ struct DataCheckView: View {
         .sheet(item: $editorMode, onDismiss: reload) { mode in
             EntryEditorView(mode: mode)
         }
-        .sheet(item: $exchange, onDismiss: reload) { entry in
-            ExchangeEditorView(entry: entry)
+        .sheet(item: $exchange, onDismiss: reload) { target in
+            ExchangeEditorView(entry: target.entry)
         }
         .alert(backupError ?? "", isPresented: Binding(get: { backupError != nil }, set: { if !$0 { backupError = nil } })) {
             Button("OK", role: .cancel) {}
@@ -79,7 +79,7 @@ struct DataCheckView: View {
         }
         if let entry = issue.entry {
             Button("Open") {
-                if entry.isExchange { exchange = entry } else { editorMode = .edit(entry) }
+                if entry.isExchange { exchange = ExchangeTarget(entry: entry) } else { editorMode = .edit(entry) }
             }
         }
         Button("It's right") {

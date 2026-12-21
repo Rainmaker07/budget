@@ -45,7 +45,7 @@ struct MacActivityView: View {
     /// the sorting changes, kept while switching tabs.
     @State private var page = 0
     @State private var editorMode: EntryEditorView.Mode?
-    @State private var editingExchange: LedgerEntry?
+    @State private var editingExchange: ExchangeTarget?
     @State private var deleting: NSManagedObjectID?
     @State private var quickLookURL: URL?
     @State private var timeFrame: TimeFrame = .any
@@ -111,8 +111,8 @@ struct MacActivityView: View {
             EntryEditorView(mode: mode)
                 .frame(minWidth: 520, minHeight: 680)
         }
-        .sheet(item: $editingExchange) { entry in
-            ExchangeEditorView(entry: entry)
+        .sheet(item: $editingExchange) { target in
+            ExchangeEditorView(entry: target.entry)
                 .frame(minWidth: 480, minHeight: 520)
         }
         .confirmationDialog("Delete this transaction?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
@@ -457,7 +457,7 @@ struct MacActivityView: View {
     }
 
     private func edit(_ entry: LedgerEntry) {
-        if entry.isExchange { editingExchange = entry } else { editorMode = .edit(entry) }
+        if entry.isExchange { editingExchange = ExchangeTarget(entry: entry) } else { editorMode = .edit(entry) }
     }
 
     private func entry(_ id: NSManagedObjectID) -> LedgerEntry? {
