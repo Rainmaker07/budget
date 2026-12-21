@@ -78,7 +78,17 @@ enum BackupService {
                 links[key] = targetID.uuidString
             }
         }
-        return ["id": id.uuidString, "attributes": attributes, "links": links]
+        // Many-to-many links (tags on transactions), written from both sides.
+        var many: [String: [String]] = [:]
+        for (key, relationship) in entity.relationshipsByName
+        where relationship.isToMany && relationship.inverseRelationship?.isToMany == true {
+            let targets = (object.value(forKey: key) as? Set<NSManagedObject>) ?? []
+            let ids = targets.compactMap { ($0.value(forKey: "id") as? UUID)?.uuidString }.sorted()
+            if !ids.isEmpty { many[key] = ids }
+        }
+        var record: [String: Any] = ["id": id.uuidString, "attributes": attributes, "links": links]
+        if !many.isEmpty { record["many"] = many }
+        return record
     }
 
     private static func encode(_ value: Any, type: NSAttributeType) -> Any {
@@ -132,10 +142,22 @@ enum BackupService {
 
     /// Restores a backup. Replace deletes everything first; merge adds what's
     /// missing (matching people, categories, accounts and places by name).
-    /// A backup of the current data is saved to the Backups folder first.
+    /// A backup of the current data is saved to the Backups folder first; if
+    /// that fails, nothing is restored. Everything is saved in one go, so a
+    /// restore that fails leaves your data as it was.
     @discardableResult
     static func restore(_ root: [String: Any], mode: RestoreMode, context: NSManagedObjectContext) throws -> Int {
-        _ = try? AutoBackup.save(context: context, reason: "before restore")
+        if context.hasChanges { try context.save() }
+        try AutoBackup.save(context: context, reason: "before restore")
+        do {
+            return try apply(root, mode: mode, context: context)
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+
+    private static func apply(_ root: [String: Any], mode: RestoreMode, context: NSManagedObjectContext) throws -> Int {
         let objects = root["objects"] as? [String: [[String: Any]]] ?? [:]
         let model = TideModel.shared
 
@@ -145,11 +167,10 @@ enum BackupService {
         if mode == .replace {
             for entity in model.entities {
                 guard let name = entity.name else { continue }
-                for object in (try? context.fetch(NSFetchRequest<NSManagedObject>(entityName: name))) ?? [] {
+                for object in try context.fetch(NSFetchRequest<NSManagedObject>(entityName: name)) {
                     context.delete(object)
                 }
             }
-            try context.save()
         } else {
             for entity in model.entities {
                 guard let name = entity.name else { continue }
@@ -168,7 +189,7 @@ enum BackupService {
         var count = 0
 
         // Order matters for name matching: parents before children.
-        let order = ["Household", "Member", "BudgetCategory", "Account", "Place"]
+        let order = ["Household", "Member", "BudgetCategory", "Account", "Place", "Tag"]
         let entities = model.entities.sorted { lhs, rhs in
             (order.firstIndex(of: lhs.name ?? "") ?? order.count) < (order.firstIndex(of: rhs.name ?? "") ?? order.count)
         }
@@ -203,6 +224,13 @@ enum BackupService {
                       let targetID = UUID(uuidString: target), let destination = byID[targetID] else { continue }
                 object.setValue(destination, forKey: key)
             }
+            for (key, targets) in record["many"] as? [String: [String]] ?? [:] {
+                guard object.entity.relationshipsByName[key]?.isToMany == true else { continue }
+                let set = object.mutableSetValue(forKey: key)
+                for target in targets {
+                    if let targetID = UUID(uuidString: target), let destination = byID[targetID] { set.add(destination) }
+                }
+            }
         }
         try context.save()
         return count
@@ -234,6 +262,21 @@ private struct MergeMatcher {
             return household.accountList.first { PlaceName.key($0.displayName) == name }
         case "Place":
             return ((household.places as? Set<Place>) ?? []).first { PlaceName.key($0.displayName) == name }
+        case "Tag":
+            return ((household.tags as? Set<Tag>) ?? []).first { PlaceName.key($0.name ?? "") == name }
+        case "MonthlyBudget":
+            // One budget per category and month.
+            guard let month = attributes["monthID"] as? String,
+                  let category = links["category"].flatMap(UUID.init(uuidString:)).flatMap({ resolved[$0] }) as? BudgetCategory
+            else { return nil }
+            return ((category.value(forKey: "budgets") as? Set<NSManagedObject>) ?? []).first {
+                $0.value(forKey: "monthID") as? String == month
+            }
+        case "BalanceSnapshot":
+            guard let month = attributes["monthID"] as? String,
+                  let account = links["account"].flatMap(UUID.init(uuidString:)).flatMap({ resolved[$0] }) as? Account
+            else { return nil }
+            return AccountStore.snapshots(for: account).first { $0.monthID == month }
         case "BudgetCategory":
             let kind = attributes["kindRaw"] as? String
             let parent = links["parent"].flatMap(UUID.init(uuidString:)).flatMap { resolved[$0] } as? BudgetCategory

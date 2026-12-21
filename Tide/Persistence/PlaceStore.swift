@@ -60,7 +60,7 @@ enum PlaceStore {
             }
             for entry in group { entry.place = place }
         }
-        if context.hasChanges { try? context.save() }
+        if context.hasChanges { context.saveReporting() }
     }
 
     private static let entryCache = StampedCache<NSManagedObjectID, [LedgerEntry]>()
@@ -172,7 +172,7 @@ enum PlaceStore {
         }
         place.name = cleaned
         for entry in place.entryList { entry.payee = cleaned }
-        try? context.save()
+        context.saveReporting()
         return nil
     }
 
@@ -190,7 +190,7 @@ enum PlaceStore {
             target.symbol = source.symbol
         }
         context.delete(source)
-        try? context.save()
+        context.saveReporting()
     }
 
     /// Puts every transaction at `place` of the matching type (expense or
@@ -206,7 +206,7 @@ enum PlaceStore {
         for rule in (place.value(forKey: "recurringRules") as? Set<RecurringRule>) ?? [] where rule.kind.categoryKinds.contains(category.kind) {
             rule.category = category
         }
-        try? place.managedObjectContext?.save()
+        place.managedObjectContext?.saveReporting()
         return count
     }
 

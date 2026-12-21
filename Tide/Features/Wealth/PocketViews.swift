@@ -89,7 +89,7 @@ struct PocketEditorView: View {
             TideForm {
                 Section {
                     TextField("Name (e.g. Holiday)", text: $name)
-                    AmountTextField(title: "Balance now", value: $opening, currency: account.currency)
+                    AmountTextField(title: "Balance now", value: $opening, currency: account.currency, allowsNegative: true)
                 } footer: {
                     Text(pocket == nil
                          ? "How much of \(account.displayName) is already set aside for this. It moves out of Unassigned."
@@ -151,7 +151,7 @@ struct PocketEditorView: View {
             pocket.openingBalance = opening.number
             pocket.colorName = colorName
             pocket.icon = icon
-            try? context.save()
+            context.saveReporting()
         } else {
             PocketStore.create(name: name, icon: icon, color: colorName, opening: opening, in: account, context: context)
         }
@@ -439,7 +439,7 @@ struct PocketAssignCard: View {
 
     private func change(_ set: (Pocket?) -> Void, _ pocket: Pocket?) {
         set(pocket)
-        try? context.save()
+        context.saveReporting()
         model.refresh()
     }
 }

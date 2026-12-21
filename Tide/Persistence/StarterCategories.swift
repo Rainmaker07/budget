@@ -143,7 +143,7 @@ extension StarterCategories {
             CategoryStore.create(name: item.name, kind: .expense, icon: item.icon, colorName: parent.colorName ?? "gray",
                                  parent: parent, household: household, context: context)
         }
-        if context.hasChanges { try? context.save() }
+        if context.hasChanges { context.saveReporting() }
     }
 }
 
@@ -175,7 +175,7 @@ enum HouseholdBootstrap {
         account.household = household
 
         StarterCategories.install(in: household, context: context)
-        try? context.save()
+        context.saveReporting()
         return household
     }
 }

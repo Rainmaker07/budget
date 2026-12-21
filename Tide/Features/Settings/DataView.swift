@@ -106,7 +106,7 @@ struct DataView: View {
             } header: {
                 Text("Import")
             } footer: {
-                Text("Works with Tide's own CSV, Revolut, Sparkasse and comdirect exports (recognized automatically) and exports from any bank. Duplicates are skipped, so importing twice is safe.")
+                Text("Works with Tide's own CSV, Revolut, Sparkasse and comdirect exports (recognized automatically) and exports from any bank. Possible duplicates are shown first and you decide each one.")
             }
 
             Section {
@@ -346,6 +346,8 @@ struct CSVImportView: View {
     @State private var leftOut = Set<Int>()
     @State private var loaded = false
     @State private var result: String?
+    /// Exchange rates typed for currencies Tide has no rate for.
+    @State private var rates: [CurrencyCode: Decimal] = [:]
 
     private var table: CSVTable { request.table }
     private var isTide: Bool { CSVService.isTideExport(table) }
@@ -354,6 +356,10 @@ struct CSVImportView: View {
         let rows = mapping.isComplete ? CSVService.rows(table, mapping: mapping, household: model.household, context: context) : []
         let importable = rows.filter { (!$0.isDuplicate || kept.contains($0.id)) && !excluded.contains($0.id) }
         let awaiting = rows.filter { $0.isDuplicate && !kept.contains($0.id) && !leftOut.contains($0.id) }
+        let unrated = Set(importable.filter { $0.home == nil }.map(\.currency)).sorted { $0.rawValue < $1.rawValue }
+        let missingRate = unrated.contains { (rates[$0] ?? 0) <= 0 }
+        // Every possible duplicate is shown: each needs your answer.
+        let shown = rows.enumerated().filter { $0.offset < 100 || $0.element.isDuplicate }.map(\.element)
         NavigationStack {
             TideForm {
                 Section {
@@ -392,6 +398,20 @@ struct CSVImportView: View {
                     }
                 }
 
+                if !unrated.isEmpty {
+                    Section {
+                        ForEach(unrated, id: \.self) { code in
+                            AmountTextField(title: "1 \(code.rawValue) is worth",
+                                            value: Binding(get: { rates[code] ?? 0 }, set: { rates[code] = $0 }),
+                                            currency: model.currency, precise: true)
+                        }
+                    } header: {
+                        Text("Exchange rates")
+                    } footer: {
+                        Text("Tide has no rate for these dates (the ECB list covers 90 days). Enter one so the amounts count correctly.")
+                    }
+                }
+
                 if mapping.isComplete {
                     Section {
                         if !awaiting.isEmpty {
@@ -404,7 +424,7 @@ struct CSVImportView: View {
                             }
                             .buttonStyle(.borderless)
                         }
-                        ForEach(rows.prefix(100)) { row in
+                        ForEach(shown) { row in
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(row.description.isEmpty ? "—" : row.description).lineLimit(1)
@@ -413,7 +433,7 @@ struct CSVImportView: View {
                                         .foregroundStyle(TidePalette.secondaryText)
                                 }
                                 Spacer()
-                                Text(model.money(row.kind == .expense ? -row.amount : row.amount).formatted(signed: true))
+                                Text(Money(row.kind == .expense ? -row.amount : row.amount, row.currency).formatted(signed: true))
                                     .monospacedDigit()
                                 if row.isDuplicate {
                                     Menu {
@@ -436,7 +456,7 @@ struct CSVImportView: View {
                     } header: {
                         Text("Preview")
                     } footer: {
-                        Text("\(importable.count) to import · \(rows.filter { $0.isDuplicate }.count) look like ones you have\(awaiting.isEmpty ? "" : " · \(awaiting.count) need your answer (tap Decide)")\(rows.count > 100 ? " · showing the first 100" : "")")
+                        Text("\(importable.count) to import · \(rows.filter { $0.isDuplicate }.count) look like ones you have\(awaiting.isEmpty ? "" : " · \(awaiting.count) need your answer (tap Decide)")\(rows.count > shown.count ? " · showing the first 100 and every possible duplicate" : "")")
                     }
                 } else {
                     Section {
@@ -458,11 +478,12 @@ struct CSVImportView: View {
                             row.keepDuplicate = kept.contains(row.id)
                             return row
                         }
-                        let count = CSVService.importRows(selected, into: account, household: model.household, context: context)
+                        let count = CSVService.importRows(selected, into: account, household: model.household, context: context,
+                                                          rates: rates)
                         if !isTide { CSVService.remember(mapping, for: table) }
                         result = "Imported \(count) transactions."
                     }
-                    .disabled(importable.isEmpty || !awaiting.isEmpty)
+                    .disabled(importable.isEmpty || !awaiting.isEmpty || missingRate)
                 }
             }
             .alert(result ?? "", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil; dismiss() } })) {

@@ -126,7 +126,7 @@ enum TripStore {
         guard let spec = TripPlanner.merge(trips, id: tripID(trip)) else { return nil }
         for old in trips { if let id = old.savedID, let stored = plan.saved[id] { context.delete(stored) } }
         write(spec, to: trip, entries: plan.entries)
-        try? context.save()
+        context.saveReporting()
         return tripID(trip)
     }
 
@@ -141,7 +141,7 @@ enum TripStore {
         trip.end = Calendar.current.startOfDay(for: max(start, end))
         trip.countryList = countries
         trip.includesHome = includesHome
-        try? context.save()
+        context.saveReporting()
         return tripID(trip)
     }
 
@@ -156,7 +156,7 @@ enum TripStore {
         trip.end = Calendar.current.startOfDay(for: max(start, end))
         trip.countryList = countries
         trip.includesHome = includesHome
-        try? context.save()
+        context.saveReporting()
         return tripID(trip)
     }
 
@@ -175,14 +175,14 @@ enum TripStore {
         second.household = household
         write(parts.0, to: first, entries: plan.entries)
         write(parts.1, to: second, entries: plan.entries)
-        try? context.save()
+        context.saveReporting()
         return (tripID(first), tripID(second))
     }
 
     static func setHidden(_ hidden: Bool, _ planned: PlannedTrip, plan: Plan, household: Household, context: NSManagedObjectContext) {
         let trip = materialize(planned, plan: plan, household: household, context: context)
         trip.isHidden = hidden
-        try? context.save()
+        context.saveReporting()
     }
 
     /// Forgets your changes: a detected trip comes back as detected (bookings are removed).
@@ -190,7 +190,7 @@ enum TripStore {
         guard let id = planned.savedID, let trip = plan.saved[id] else { return }
         for entry in trip.bookingList { entry.trip = nil }
         context.delete(trip)
-        try? context.save()
+        context.saveReporting()
     }
 
     /// Adds transactions (e.g. flights booked earlier) to a trip. Returns its id.
@@ -199,13 +199,13 @@ enum TripStore {
                             context: NSManagedObjectContext) -> String {
         let trip = materialize(planned, plan: plan, household: household, context: context)
         for entry in entries { entry.trip = trip }
-        try? context.save()
+        context.saveReporting()
         return tripID(trip)
     }
 
     static func removeBooking(_ entry: LedgerEntry, context: NSManagedObjectContext) {
         entry.trip = nil
-        try? context.save()
+        context.saveReporting()
     }
 
     /// The trip a transaction belongs to (added by hand or by date and country).

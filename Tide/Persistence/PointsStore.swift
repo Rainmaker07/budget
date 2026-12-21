@@ -128,7 +128,7 @@ enum PointsStore {
     /// Gives purchases' points to a person by making them the payer.
     static func assign(_ entries: [LedgerEntry], to member: Member, context: NSManagedObjectContext) {
         for entry in entries { entry.payer = member }
-        try? context.save()
+        context.saveReporting()
     }
 
     /// Redemptions from before 0.5.6 that don't say whose points they used.
@@ -147,7 +147,7 @@ enum PointsStore {
         redemption.voucher = voucher.map { NSDecimalNumber(decimal: $0) }
         redemption.date = date
         redemption.household = household
-        try? context.save()
+        context.saveReporting()
         return redemption
     }
 
@@ -234,7 +234,7 @@ enum PointsStore {
             change.entry.points = change.points
             change.entry.pointsManual = false
         }
-        try? context.save()
+        context.saveReporting()
     }
 
     // MARK: - Fill in missing points (0.5.4)
@@ -295,7 +295,7 @@ enum PointsStore {
                 changed += 1
             }
         }
-        if context.hasChanges { try? context.save() }
+        if context.hasChanges { context.saveReporting() }
         return changed
     }
 
@@ -322,7 +322,7 @@ enum PointsStore {
         for account in (household.accounts as? Set<Account> ?? []) where account.collectsPoints && (account.pointsPerEuro?.decimalValue ?? 0) == 0 {
             account.pointsPerEuro = NSDecimalNumber(decimal: defaultRate)
         }
-        if context.hasChanges { try? context.save() }
+        if context.hasChanges { context.saveReporting() }
     }
 }
 
@@ -351,7 +351,7 @@ enum RewardStore {
             save(nil, name: name, pointsPerEuro: RevRewards.defaultPointsPerEuro, amounts: RevRewards.defaultAmounts,
                  sortOrder: index, household: household, context: context)
         }
-        try? context.save()
+        context.saveReporting()
         return shops(household, context: context)
     }
 

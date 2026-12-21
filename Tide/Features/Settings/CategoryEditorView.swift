@@ -132,7 +132,7 @@ struct CategoryEditorView: View {
             if category.parent == nil {
                 CategoryStore.setColor(colorName, for: category, context: context)
             }
-            try? context.save()
+            context.saveReporting()
         }
         dismiss()
     }

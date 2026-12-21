@@ -62,7 +62,7 @@ struct EntryDetailView: View {
         }
         .addOtherPayer(isPresented: $addingOtherPayer, household: model.household) { name in
             OtherPayerStore.mark(entry, paidBy: name)
-            try? context.save()
+            context.saveReporting()
         }
         .sheet(isPresented: $editingExchange) {
             ExchangeEditorView(entry: entry)
@@ -84,7 +84,7 @@ struct EntryDetailView: View {
             if let data = entry.receiptData {
                 ReceiptPhotoView(data: data) {
                     entry.receiptData = nil
-                    try? context.save()
+                    context.saveReporting()
                 }
             }
         }
@@ -100,7 +100,7 @@ struct EntryDetailView: View {
                 Button("Use \(RevPoints.format(calculated))") {
                     entry.points = calculated
                     entry.pointsManual = false
-                    try? context.save()
+                    context.saveReporting()
                 }
             }
             Button("Save") {
@@ -109,7 +109,7 @@ struct EntryDetailView: View {
                     entry.points = value
                     entry.pointsManual = true
                 }
-                try? context.save()
+                context.saveReporting()
                 if value != 0, let account = entry.account?.balanceAccount, !account.collectsPoints {
                     offeringPoints = true
                 }
@@ -127,7 +127,7 @@ struct EntryDetailView: View {
                     if (account.pointsPerEuro?.decimalValue ?? 0) == 0 {
                         account.pointsPerEuro = NSDecimalNumber(decimal: PointsStore.defaultRate)
                     }
-                    try? context.save()
+                    context.saveReporting()
                 }
             }
         } message: {
@@ -146,7 +146,7 @@ struct EntryDetailView: View {
                 get: { entry.country },
                 set: { code in
                     entry.countryCode = code
-                    try? context.save()
+                    context.saveReporting()
                 }
             ), home: model.household.home)
         }
@@ -208,7 +208,7 @@ struct EntryDetailView: View {
                 Spacer()
                 Toggle("Verified", isOn: Binding(get: { entry.verified }, set: { on in
                     entry.setVerified(on)
-                    try? context.save()
+                    context.saveReporting()
                 }))
                 .labelsHidden()
             }
@@ -259,8 +259,12 @@ struct EntryDetailView: View {
                     PickerOption(id: account.objectID.uriRepresentation().absoluteString, title: account.shortLabel,
                                  subtitle: "\(account.kind.title) · \(account.ownerLabel)", systemImage: account.symbol,
                                  color: account.color, isSelected: entry.account == account) {
+                        // An exchange stays within one account.
+                        if entry.isExchange { entry.toAccount = account }
                         entry.account = account
-                        try? context.save()
+                        // A pocket belongs to one account.
+                        if entry.pocket?.account != account.balanceAccount { entry.pocket = nil }
+                        context.saveReporting()
                     }
                 }) {
                     HStack(spacing: 12) {
@@ -286,7 +290,7 @@ struct EntryDetailView: View {
                                      color: account.color, isSelected: entry.toAccount == account) {
                             entry.toAccount = account
                             if entry.toPocket?.account != account.balanceAccount { entry.toPocket = nil }
-                            try? context.save()
+                            context.saveReporting()
                         }
                     }) {
                         HStack(spacing: 12) {
@@ -687,7 +691,7 @@ struct EntryDetailView: View {
                          isSelected: !entry.paidByOther && entry.payer == member) {
                 OtherPayerStore.mark(entry, paidBy: nil)
                 entry.payer = member
-                try? context.save()
+                context.saveReporting()
             }
         }
         if entry.kind == .transfer {
@@ -695,13 +699,13 @@ struct EntryDetailView: View {
                                         isSelected: !entry.paidByOther && entry.payer == nil) {
                 OtherPayerStore.mark(entry, paidBy: nil)
                 entry.payer = nil
-                try? context.save()
+                context.saveReporting()
             })
         }
         options += OtherPayerOptions.options(household: model.household, selected: entry.paidByOther ? entry.otherPayer : nil,
                                              onAdd: { addingOtherPayer = true }) { name in
             OtherPayerStore.mark(entry, paidBy: name)
-            try? context.save()
+            context.saveReporting()
         }
         return options
     }
@@ -712,7 +716,7 @@ struct EntryDetailView: View {
             PickerOption(id: kind.rawValue, title: kind.title, systemImage: kind == .expense ? "arrow.up.right" : kind == .income ? "arrow.down.left" : "arrow.left.arrow.right",
                          isSelected: current == kind.title) {
                 ExchangeStore.setKind(kind, for: entry)
-                try? context.save()
+                context.saveReporting()
                 if kind == .transfer, entry.toAccount == nil { editorMode = .edit(entry) }
             }
         }
@@ -758,7 +762,7 @@ private struct QuickCategoryPicker: View {
                                 dismiss()
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                                     entry.category = category
-                                    try? context.save()
+                                    context.saveReporting()
                                 }
                             } label: {
                                 HStack {

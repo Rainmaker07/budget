@@ -85,7 +85,8 @@ struct AccountEditorView: View {
                     }
                     .pickerStyle(.segmented)
                     .onChange(of: owner) {
-                        if let owner { defaultFor.insert(owner.objectID) }
+                        // Only a choice made here, not the value being loaded.
+                        if let owner, owner != existing?.owner { defaultFor.insert(owner.objectID) }
                     }
                     TextField("Bank or issuer (optional)", text: $institution)
                     if kind == .debitCard || kind == .creditCard {
@@ -116,7 +117,7 @@ struct AccountEditorView: View {
                         .buttonStyle(.plain)
                         if kind != .metals {
                             AmountTextField(title: kind.isLiability ? "Owed when added" : "Balance when added",
-                                            value: $opening, currency: currency)
+                                            value: $opening, currency: currency, allowsNegative: true)
                         }
                     } footer: {
                         Text(kind == .cash && !cashFollowsTransactions
@@ -211,7 +212,7 @@ struct AccountEditorView: View {
             .confirmationDialog("Archive this account?", isPresented: $confirmingArchive, titleVisibility: .visible) {
                 Button("Archive", role: .destructive) {
                     existing?.isArchived = true
-                    try? context.save()
+                    context.saveReporting()
                     dismiss()
                 }
             }
@@ -284,7 +285,7 @@ struct AccountEditorView: View {
                 member.defaultAccount = nil
             }
         }
-        try? context.save()
+        context.saveReporting()
         AccountStore.invalidateCache()
         onSave?(account)
         dismiss()
@@ -381,7 +382,7 @@ struct AccountDetailView: View {
     private func toggleVerified(_ id: NSManagedObjectID) {
         guard let entry = try? context.existingObject(with: id) as? LedgerEntry else { return }
         entry.setVerified(!entry.verified)
-        try? context.save()
+        context.saveReporting()
     }
 
     private func ledgerEntry(_ id: NSManagedObjectID) -> LedgerEntry? {
@@ -662,10 +663,10 @@ struct AccountDetailView: View {
         .alert("Set balance", isPresented: $settingBalance) {
             TextField(Money(account.kind.isLiability ? -AccountStore.balance(of: account) : AccountStore.balance(of: account),
                             account.currency).formatted(), text: $balanceText)
-                .tideKeyboard(.decimal)
+                .tideKeyboard(.numbersAndPunctuation)
             Button("Cancel", role: .cancel) {}
             Button("Set") {
-                if let value = AmountParser.parse(balanceText) {
+                if let value = AmountParser.signed(balanceText) {
                     AccountStore.setBalance(account.kind.isLiability ? -value : value, for: account, context: context)
                 }
             }
@@ -679,11 +680,11 @@ struct AccountDetailView: View {
                 .tideKeyboard(.decimal)
             Button("Cancel", role: .cancel) {}
             Button("Save") {
-                if let actual = AmountParser.parse(cashText) {
+                if let actual = AmountParser.signed(cashText) {
                     let current = InvestmentStore.portfolio(account).cash
                     let previous = account.cashAdjustment?.decimalValue ?? 0
                     account.cashAdjustment = (previous + actual - current).number
-                    try? context.save()
+                    context.saveReporting()
                 }
             }
         } message: {
@@ -734,7 +735,7 @@ struct CheckInView: View {
                                 AmountTextField(title: account.shortLabel,
                                                 value: Binding(get: { values[account.objectID] ?? display(start, account) },
                                                                set: { values[account.objectID] = $0 }),
-                                                currency: account.currency)
+                                                currency: account.currency, allowsNegative: true)
                             }
                             Text((saved != nil && saved != computed
                                   ? "Confirmed before: \(Money(display(start, account), account.currency).formatted()) · "

@@ -39,6 +39,9 @@ struct RecurringEditorView: View {
     @State private var payer: Member?
     @State private var account: Account?
     @State private var confirmingDelete = false
+    /// How many occurrences were missed while paused; asks what to do.
+    @State private var missedCount = 0
+    @State private var askingMissed = false
     @State private var loaded = false
 
     private var existing: RecurringRule? {
@@ -119,7 +122,7 @@ struct RecurringEditorView: View {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", systemImage: "checkmark", action: save)
+                    Button("Save", systemImage: "checkmark") { save() }
                         .disabled(!canSave)
                 }
             }
@@ -132,6 +135,11 @@ struct RecurringEditorView: View {
                     }
                     dismiss()
                 }
+            }
+            .confirmationDialog("\(missedCount) \(missedCount == 1 ? "date was" : "dates were") missed while paused",
+                                isPresented: $askingMissed, titleVisibility: .visible) {
+                Button("Add \(missedCount == 1 ? "it" : "them")") { save(addMissed: true) }
+                Button("Skip \(missedCount == 1 ? "it" : "them")") { save(addMissed: false) }
             }
             .onAppear(perform: load)
             .onChange(of: kind) {
@@ -175,7 +183,20 @@ struct RecurringEditorView: View {
         }
     }
 
-    private func save() {
+    private func save(addMissed: Bool? = nil) {
+        // Un-pausing: ask before adding what was missed.
+        if addMissed == nil, let existing, existing.isPaused, !isPaused {
+            let schedule = Recurrence(cadence: cadence, interval: interval, start: start, end: hasEnd ? end : nil)
+            missedCount = RecurringStore.missed(existing, recurrence: schedule).count
+            if missedCount > 0 {
+                askingMissed = true
+                return
+            }
+        }
+        let rescheduled = existing.map {
+            $0.cadence != cadence || max(1, Int($0.interval)) != interval
+                || !Calendar.current.isDate($0.startDate ?? .distantPast, inSameDayAs: start)
+        } ?? true
         let rule = existing ?? RecurringRule(context: context)
         rule.household = model.household
         rule.name = PlaceName.clean(name)
@@ -201,11 +222,17 @@ struct RecurringEditorView: View {
             if case .from(let entry) = target, let date = entry.date {
                 entry.recurringRule = rule
                 rule.nextDate = recurrence.next(after: max(date, startOfToday.addingTimeInterval(-1)))
-            } else {
-                rule.nextDate = recurrence.next(after: posted ?? startOfToday.addingTimeInterval(-1))
+            } else if (rescheduled && addMissed != true) || rule.nextDate == nil {
+                // Never before what was already added, nor in the past.
+                rule.nextDate = recurrence.next(after: max(posted ?? .distantPast, startOfToday.addingTimeInterval(-1)))
+            }
+            // Otherwise the next date stays: a skipped or moved occurrence
+            // isn't added again.
+            if addMissed == false {
+                rule.nextDate = recurrence.next(after: startOfToday.addingTimeInterval(-1))
             }
         }
-        try? context.save()
+        context.saveReporting()
         RecurringStore.postDue(in: model.household, context: context)
         dismiss()
     }

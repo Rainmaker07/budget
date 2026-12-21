@@ -45,6 +45,8 @@ public enum Revolut {
 
         var rows: [Row] = []
         var skipped: [Skipped] = []
+        /// Two identical rows (same second, amount and text) are two payments.
+        var seen: [String: Int] = [:]
         for (index, cells) in table.rows.enumerated() {
             let text = table.value(cells, description) ?? ""
             let startedText = table.value(cells, started) ?? ""
@@ -60,8 +62,11 @@ public enum Revolut {
                 continue
             }
             let productName = table.value(cells, product) ?? "Current"
+            var id = "revolut|\(productName)|\(startedText)|\(amountText)|\(text)"
+            seen[id, default: 0] += 1
+            if let count = seen[id], count > 1 { id += "#\(count)" }
             rows.append(Row(
-                id: "revolut|\(productName)|\(startedText)|\(amountText)|\(text)",
+                id: id,
                 type: table.value(cells, type) ?? "",
                 product: productName,
                 date: date,

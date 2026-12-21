@@ -235,12 +235,12 @@ private struct RedemptionRow: View {
                     ForEach(model.household.memberList, id: \.objectID) { member in
                         Button(member.displayName) {
                             redemption.member = member
-                            try? context.save()
+                            context.saveReporting()
                         }
                     }
                     Button("Not said") {
                         redemption.member = nil
-                        try? context.save()
+                        context.saveReporting()
                     }
                 }
             }
@@ -343,7 +343,7 @@ private struct RedemptionOwnersSheet: View {
             .tideToolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", systemImage: "checkmark") {
-                        try? context.save()
+                        context.saveReporting()
                         dismiss()
                     }
                 }

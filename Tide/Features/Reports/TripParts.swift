@@ -107,7 +107,7 @@ struct OriginalPriceSheet: View {
                         Button("Remove original price", role: .destructive) {
                             entry.originalAmount = entry.baseAmount
                             entry.originalCurrency = model.currency.rawValue
-                            try? context.save()
+                            context.saveReporting()
                             dismiss()
                         }
                     }
@@ -123,7 +123,7 @@ struct OriginalPriceSheet: View {
                     Button("Save", systemImage: "checkmark") {
                         entry.originalAmount = amount.number
                         entry.originalCurrency = currency.rawValue
-                        try? context.save()
+                        context.saveReporting()
                         dismiss()
                     }
                     .disabled(amount <= 0 || currency == model.currency)

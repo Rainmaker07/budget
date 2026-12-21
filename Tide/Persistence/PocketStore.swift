@@ -76,7 +76,7 @@ enum PocketStore {
         pocket.openingBalance = opening.number
         pocket.sortOrder = Int16(account.pocketList.count)
         pocket.account = account
-        try? context.save()
+        context.saveReporting()
         return pocket
     }
 
@@ -94,7 +94,7 @@ enum PocketStore {
         UndoCenter.shared.delete(doomed + [pocket], named: "Delete Pocket", context: context)
         if let account {
             for (index, remaining) in account.pocketList.enumerated() { remaining.sortOrder = Int16(index) }
-            try? context.save()
+            context.saveReporting()
         }
     }
 
@@ -119,7 +119,7 @@ enum PocketStore {
         entry.sourceRaw = EntrySource.manual.rawValue
         entry.payee = "\(source?.displayName ?? "Unassigned") → \(target?.displayName ?? "Unassigned")"
         entry.note = note
-        try? context.save()
+        context.saveReporting()
         return entry
     }
 
@@ -250,7 +250,7 @@ enum PocketStore {
         // The next Revolut import should still know where this product goes.
         RevolutImport.moveMemory(fromAccount: RevolutImport.key(source), toPocket: pocket)
         context.delete(source)
-        try? context.save()
+        context.saveReporting()
         return pocket
     }
 }

@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.8.7 — Keeping your data safe
+Fixes for values that could be changed or lost without notice, and "Check my data".
+
 ### ✅ v0.8.6 — Creating the iCloud tables, fixed
 Schema creation runs in its own container; failures show full detail.
 

@@ -143,7 +143,7 @@ enum SubscriptionStore {
             subscription.renewsOn = SubscriptionSchedule.nextRenewal(after: last, renewsOn: nil, keepsDay: false,
                                                                      cadence: subscription.cadence, interval: subscription.every)
         }
-        try? context.save()
+        context.saveReporting()
         return subscription
     }
 
@@ -166,7 +166,7 @@ enum SubscriptionStore {
         subscription.household = household
         apply(to: subscription, name: name, place: place, amount: amount, cadence: cadence, interval: interval,
               renewsOn: renewsOn, category: category, account: account, payer: payer)
-        try? context.save()
+        context.saveReporting()
         return subscription
     }
 
@@ -226,7 +226,7 @@ enum SubscriptionStore {
             link(entry, to: subscription)
             linked += 1
         }
-        if context.hasChanges { try? context.save() }
+        if context.hasChanges { context.saveReporting() }
         return linked
     }
 
@@ -249,13 +249,13 @@ enum SubscriptionStore {
     static func remove(_ entry: LedgerEntry, context: NSManagedObjectContext) {
         entry.subscription = nil
         entry.subscriptionChecked = true
-        try? context.save()
+        context.saveReporting()
     }
 
     static func move(_ entry: LedgerEntry, to subscription: Subscription, context: NSManagedObjectContext) {
         entry.subscription = subscription
         entry.subscriptionChecked = true
-        try? context.save()
+        context.saveReporting()
     }
 
     /// The charge came after the subscription was cancelled (check with the provider).
@@ -271,7 +271,7 @@ enum SubscriptionStore {
         subscription.isCancelled = true
         subscription.cancelledOn = .now
         subscription.endsOn = endsOn ?? subscription.renewsOn ?? .now
-        try? context.save()
+        context.saveReporting()
     }
 
     static func resume(_ subscription: Subscription, context: NSManagedObjectContext) {
@@ -282,14 +282,14 @@ enum SubscriptionStore {
             subscription.renewsOn = SubscriptionSchedule.nextRenewal(after: max(last, .now), renewsOn: renewsOn, keepsDay: subscription.keepsDay,
                                                                      cadence: subscription.cadence, interval: subscription.every)
         }
-        try? context.save()
+        context.saveReporting()
     }
 
     /// Sets the renewal date by hand; later renewals keep its day.
     static func setRenewal(_ date: Date, for subscription: Subscription, context: NSManagedObjectContext) {
         subscription.renewsOn = date
         subscription.keepsDay = true
-        try? context.save()
+        context.saveReporting()
     }
 
     /// Things worth a badge.

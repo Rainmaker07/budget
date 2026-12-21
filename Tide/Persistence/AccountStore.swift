@@ -416,7 +416,7 @@ enum AccountStore {
         } else {
             base.openingBalance = (base.opening + difference).number
         }
-        try? context.save()
+        context.saveReporting()
         invalidateCache()
         return true
     }
@@ -427,7 +427,7 @@ enum AccountStore {
         snapshot.monthID = month.id
         snapshot.balance = balance.number
         snapshot.account = account
-        try? context.save()
+        context.saveReporting()
     }
 
     // MARK: - Savings rate

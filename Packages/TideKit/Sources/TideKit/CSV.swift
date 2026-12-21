@@ -113,9 +113,24 @@ public enum CSVValue {
         formatter.timeZone = timeZone
         for candidate in ([format].compactMap { $0 } + dateFormats) {
             formatter.dateFormat = candidate
-            if let date = formatter.date(from: text.trimmingCharacters(in: .whitespaces)) { return date }
+            if let date = formatter.date(from: text.trimmingCharacters(in: .whitespaces)), isPlausible(date) { return date }
         }
         return nil
+    }
+
+    /// "01.02.26" also fits "dd.MM.yyyy" as the year 26: not a bank date.
+    private static func isPlausible(_ date: Date) -> Bool {
+        Calendar(identifier: .gregorian).component(.year, from: date) >= 1900
+    }
+
+    /// A number from a file that writes plain decimals (Trading 212):
+    /// "0.123" is a fraction, not one hundred and twenty-three.
+    public static func plainDecimal(_ text: String) -> Decimal? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        let plain = !trimmed.isEmpty && trimmed.allSatisfy { $0.isASCII && ($0.isNumber || $0 == "." || $0 == "-") }
+            && trimmed.filter { $0 == "." }.count <= 1
+        if plain, let value = Decimal(string: trimmed, locale: Locale(identifier: "en_US_POSIX")) { return value }
+        return amount(text)
     }
 
     /// Finds the first date format that parses every sample.
@@ -126,7 +141,7 @@ public enum CSVValue {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         return dateFormats.first { format in
             formatter.dateFormat = format
-            return samples.allSatisfy { formatter.date(from: $0.trimmingCharacters(in: .whitespaces)) != nil }
+            return samples.allSatisfy { formatter.date(from: $0.trimmingCharacters(in: .whitespaces)).map(isPlausible) ?? false }
         }
     }
 

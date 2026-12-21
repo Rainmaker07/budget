@@ -3,6 +3,35 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.8.7 — Keeping your data safe
+
+### New
+- **Check my data** (Settings) lists values older versions may have saved
+  wrongly, and possible duplicates. Nothing changes until you choose it; a
+  backup is saved before the first change.
+- Un-pausing a recurring item asks whether to add the missed ones.
+
+### Fixed
+- Opening and saving a form no longer drops a minus sign or moves a decimal
+  point (account balances, share prices). Month-end fill-in handles debts.
+- Backups include tags. A restore that fails leaves your data unchanged, and
+  merging doesn't double budgets or month-end balances.
+- Editing a transfer keeps its destination; editing an account no longer makes
+  it someone's default.
+- Foreign amounts are converted with the exchange rate, or you're asked for
+  one (CSV import, exchanges, trades in another currency).
+- Tide's own CSV export imports back with types, accounts and currencies.
+- Trading 212 quantities and prices keep three and more decimals; "01.02.26"
+  is 2026; identical Revolut rows are two transactions.
+- Every possible duplicate in an import can be answered, and Trading 212 rows
+  imported before are only left out once you confirm it.
+- Merging accounts keeps month-end totals.
+- Editing a recurring item doesn't bring back skipped dates; recurring
+  transfers go where the last one went.
+- Changing a transaction's account or type clears pockets and split parts
+  that no longer fit.
+- A failed save is now reported.
+
 ## 0.8.6 — Creating the iCloud tables, fixed
 
 ### Fixed

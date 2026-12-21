@@ -134,6 +134,9 @@ private struct MacWindowContent: View {
     var body: some View {
         MacRootView()
             .undoToast()
+            .alert(model.notice ?? "", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
+                Button("OK", role: .cancel) {}
+            }
             .tideLiquidGlassSetting()
             .environment(model)
             .environment(\.managedObjectContext, model.context)

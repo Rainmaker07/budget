@@ -245,7 +245,7 @@ final class MarketData {
                 lastError = error.localizedDescription
             }
         }
-        try? context.save()
+        context.saveReporting()
     }
 
     // MARK: Precious metals
@@ -352,7 +352,7 @@ enum LogoService {
             LogoImage.process(place)
             if data != nil { found += 1 }
         }
-        try? context.save()
+        context.saveReporting()
         return found
     }
 
@@ -361,7 +361,7 @@ enum LogoService {
         place.autoLogoData = await fetchLogo(name: place.displayName, website: place.website)
         place.autoLogoChecked = .now
         LogoImage.process(place)
-        try? context.save()
+        context.saveReporting()
     }
 
     /// One-time conversion: removes plain backgrounds from logos that were
@@ -370,7 +370,7 @@ enum LogoService {
         let places = PlaceStore.all(in: household, context: context).filter { $0.autoLogoData != nil && !$0.autoLogoProcessed }
         guard !places.isEmpty else { return }
         places.forEach(LogoImage.process)
-        try? context.save()
+        context.saveReporting()
     }
 }
 

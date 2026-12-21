@@ -20,7 +20,7 @@ enum LoyaltyStore {
         card.note = note?.isEmpty == true ? nil : note
         card.sortOrder = Int16(min(all(household).count, Int(Int16.max)))
         card.household = household
-        try? context.save()
+        context.saveReporting()
         return card
     }
 

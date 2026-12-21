@@ -110,7 +110,7 @@ enum OrganiseStore {
             if let category = suggestion.newCategory { entry.category = category }
             if let tag = suggestion.newTag { entry.mutableSetValue(forKey: "tags").add(tag) }
         }
-        try? context.save()
+        context.saveReporting()
     }
 
     static func skip(_ suggestions: [Suggestion], context: NSManagedObjectContext) {
@@ -120,6 +120,6 @@ enum OrganiseStore {
             ids.insert(id)
             suggestion.entry.skippedRuleIDs = ids
         }
-        try? context.save()
+        context.saveReporting()
     }
 }

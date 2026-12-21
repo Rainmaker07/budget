@@ -183,7 +183,7 @@ struct AssetEditorSheet: View {
             asset.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
             asset.icon = icon
             asset.colorName = colorName
-            try? context.save()
+            context.saveReporting()
         }
         dismiss()
     }

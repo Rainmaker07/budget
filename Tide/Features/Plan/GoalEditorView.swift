@@ -184,7 +184,7 @@ struct GoalEditorView: View {
         goal.savedAmount = startingAmount.number
         goal.targetDate = hasDeadline ? deadline : nil
         goal.category = category
-        try? context.save()
+        context.saveReporting()
         dismiss()
     }
 }

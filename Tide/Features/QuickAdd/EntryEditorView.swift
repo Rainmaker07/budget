@@ -94,6 +94,8 @@ struct EntryEditorView: View {
     @State private var recentCategoryIDs: [NSManagedObjectID] = []
     @State private var saveCount = 0
     @State private var prepared = false
+    /// The category whose linked account was last applied.
+    @State private var linkedCategory: BudgetCategory?
     @FocusState private var focusedField: Field?
     @AppStorage("quickAdd.lastPayer") private var lastPayerURI = ""
 
@@ -104,10 +106,7 @@ struct EntryEditorView: View {
     private var isForeign: Bool { currency != baseCurrency }
 
     private var chargedAmount: Decimal? {
-        let normalized = chargedText
-            .replacingOccurrences(of: " ", with: "")
-            .replacingOccurrences(of: ",", with: ".")
-        guard let value = Decimal(string: normalized, locale: Locale(identifier: "en_US_POSIX")), value > 0 else { return nil }
+        guard let value = AmountParser.parse(chargedText), value > 0 else { return nil }
         return value
     }
 
@@ -243,6 +242,10 @@ struct EntryEditorView: View {
                 self.category = nil
                 categoryChosenByUser = false
             }
+            // Split parts in categories of the other type can't stay.
+            if splits.contains(where: { $0.category.map { !kind.categoryKinds.contains($0.kind) } ?? false }) {
+                splits = []
+            }
             if let place, !categoryChosenByUser {
                 category = PlaceStore.usualCategory(for: place, kind: kind)
             }
@@ -275,6 +278,10 @@ struct EntryEditorView: View {
             if !accountChosenByUser, let preferred = payer?.defaultAccount, !preferred.isArchived { account = preferred }
         }
         .onChange(of: category) {
+            // Only when the category is picked here: opening a saved transfer
+            // keeps the destination it has.
+            guard category != linkedCategory else { return }
+            linkedCategory = category
             if kind == .transfer, let category { toAccount = linkedAccount(for: category) ?? toAccount }
         }
         .sheet(isPresented: $showsCurrencyPicker) {
@@ -986,9 +993,11 @@ struct EntryEditorView: View {
                 chargedText = NSDecimalNumber(decimal: source.base).stringValue
             }
             category = source.category
+            linkedCategory = source.category
             categoryChosenByUser = true
             payer = source.payer
-            account = source.account ?? spendingAccounts.first
+            // Editing keeps a transaction without an account as it is.
+            account = mode.isEditing ? source.account : source.account ?? spendingAccounts.first
             place = source.place
             placeText = source.placeName ?? ""
             note = source.note ?? ""
@@ -1017,13 +1026,14 @@ struct EntryEditorView: View {
                 kind = .transfer
                 toAccount = target
                 category = target.category
+                linkedCategory = target.category
                 categoryChosenByUser = target.category != nil
                 otherPayer = OtherPayerStore.names(household).first
                 if otherPayer == nil { addingOtherPayer = true }
             }
             payer = household.memberList.first { $0.objectID.uriRepresentation().absoluteString == lastPayerURI }
                 ?? household.memberList.first
-            account = payer?.defaultAccount ?? spendingAccounts.first
+            account = payer?.defaultAccount.flatMap { $0.isArchived ? nil : $0 } ?? spendingAccounts.first
             country = household.home
             let start = AppSettings.startDate()
             date = start.date
@@ -1119,6 +1129,8 @@ struct EntryEditorView: View {
             dismiss()
         } catch {
             context.rollback()
+            NotificationCenter.default.post(name: .tideSaveFailed,
+                                            object: "Couldn't save this transaction: \(error.localizedDescription)")
         }
     }
 }

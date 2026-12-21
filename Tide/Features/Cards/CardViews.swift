@@ -162,7 +162,7 @@ struct CardEditorSheet: View {
             card.codeType = codeType
             card.colorName = colorName
             card.note = note.isEmpty ? nil : note
-            try? context.save()
+            context.saveReporting()
         }
         dismiss()
     }

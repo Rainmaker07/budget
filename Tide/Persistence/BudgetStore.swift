@@ -31,7 +31,7 @@ enum BudgetStore {
             budget.category = category
             budget.household = category.household
         }
-        if save { try? context.save() }
+        if save { context.saveReporting() }
     }
 
     /// Copies last month's budgets into `month` for categories that don't have
@@ -45,7 +45,7 @@ enum BudgetStore {
             setBudget(previous.value, rollsOver: previous.rollsOver, for: category, month: month, context: context, save: false)
             added += 1
         }
-        try? context.save()
+        context.saveReporting()
         return added
     }
 
@@ -63,13 +63,13 @@ enum BudgetStore {
             setBudget(average, rollsOver: false, for: category, month: month, context: context, save: false)
             added += 1
         }
-        try? context.save()
+        context.saveReporting()
         return added
     }
 
     static func clear(_ month: MonthKey, household: Household, context: NSManagedObjectContext) {
         budgets(for: month, in: household, context: context).forEach(context.delete)
-        try? context.save()
+        context.saveReporting()
     }
 
     /// Moves budgeted money from one category to another in the same month.
@@ -82,7 +82,7 @@ enum BudgetStore {
                   for: source, month: month, context: context, save: false)
         setBudget((targetBudget?.value ?? 0) + amount, rollsOver: targetBudget?.rollsOver ?? false,
                   for: target, month: month, context: context, save: false)
-        try? context.save()
+        context.saveReporting()
     }
 
     /// Categories that take a budget: subcategories, or top-level categories

@@ -115,7 +115,7 @@ struct VerifyButton: View {
     var body: some View {
         Button {
             withAnimation(.snappy) { entry.setVerified(!entry.verified) }
-            try? entry.managedObjectContext?.save()
+            entry.managedObjectContext?.saveReporting()
         } label: {
             Image(systemName: entry.verified ? "checkmark.circle.fill" : "circle")
                 .font(.title3)

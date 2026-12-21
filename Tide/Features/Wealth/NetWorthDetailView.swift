@@ -294,9 +294,9 @@ struct FillBalancesSheet: View {
                         ForEach(items.filter { $0.account == account }) { item in
                             VStack(alignment: .leading, spacing: 4) {
                                 AmountTextField(title: item.month.labelDate().formatted(.dateTime.month(.wide).year()),
-                                                value: binding(item), currency: account.currency)
+                                                value: binding(item), currency: account.currency, allowsNegative: true)
                                 if values[item.id] == nil, let carried = carried(item) {
-                                    Button("Same as before (\(Money(carried, account.currency).formatted(cents: false)))") {
+                                    Button("Same as before (\(Money(carried, account.currency).formatted(cents: false))\(account.kind.isLiability ? " owed" : ""))") {
                                         values[item.id] = carried
                                     }
                                     .font(.caption)
@@ -310,7 +310,7 @@ struct FillBalancesSheet: View {
                     }
                 }
                 Section {} footer: {
-                    Text("The balance of the account at the end of each month, from a statement or your own records. Rows you leave empty stay as they are.")
+                    Text("The balance of the account at the end of each month, from a statement or your own records. For debts, enter what you owe. Rows you leave empty stay as they are.")
                 }
             }
             .navigationTitle("Month-end balances")
@@ -339,10 +339,12 @@ struct FillBalancesSheet: View {
         Binding(get: { values[item.id] ?? 0 }, set: { values[item.id] = $0 })
     }
 
-    /// What the balance is without an entered value (native currency).
+    /// What the balance is without an entered value (native currency; debts
+    /// as the amount owed, like the fields).
     private func carried(_ item: GapItem) -> Decimal? {
         let current = MonthKey(date: .now)
-        return AccountStore.monthEndBalance(item.account, month: item.month, current: current, now: .now, preloaded: nil).balance
+        let balance = AccountStore.monthEndBalance(item.account, month: item.month, current: current, now: .now, preloaded: nil).balance
+        return item.account.kind.isLiability ? balance.map { -$0 } : balance
     }
 
     private func save() {

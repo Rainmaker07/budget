@@ -250,7 +250,7 @@ struct PlaceDetailView: View {
                     } else if let existing = account.pointsRateList.first(where: { $0.place == place && $0.member == chosen }) {
                         context.delete(existing)
                     }
-                    try? context.save()
+                    context.saveReporting()
                 }
             }
         }
@@ -270,7 +270,7 @@ struct PlaceDetailView: View {
             Button("Save") {
                 let cleaned = LogoService.cleanDomain(websiteText)
                 place.website = cleaned.isEmpty ? nil : cleaned
-                try? context.save()
+                context.saveReporting()
                 Task { await LogoService.refetch(place, context: context) }
             }
         } message: {
@@ -279,7 +279,7 @@ struct PlaceDetailView: View {
         .sheet(isPresented: $choosingCountry) {
             CountryPicker(selection: Binding(
                 get: { place.countryCode ?? model.household.home },
-                set: { place.countryCode = $0; try? context.save() }
+                set: { place.countryCode = $0; context.saveReporting() }
             ), home: model.household.home)
         }
         .sheet(isPresented: $choosingMergeTarget) {
@@ -364,10 +364,10 @@ struct PlaceDetailView: View {
             editingWebsite = true
         case .useOriginal(let on):
             place.autoLogoUseOriginal = on
-            try? context.save()
+            context.saveReporting()
         case .removeAutoLogo:
             place.autoLogoDisabled = true
-            try? context.save()
+            context.saveReporting()
         case .findLogo:
             Task { await LogoService.refetch(place, context: context) }
         case .country: choosingCountry = true
@@ -678,7 +678,7 @@ struct PlaceLogoEditor: View {
             PlaceStore.removePhoto(place)
             place.logoData = logo.imageData
         }
-        try? context.save()
+        context.saveReporting()
         dismiss()
     }
 }

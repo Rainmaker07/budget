@@ -69,6 +69,20 @@ enum AccountMerge {
         let preview = preview(source, into: target)
         guard preview.problem == nil else { return preview }
 
+        // What each account was worth at every month either has a check-in
+        // for, before anything moves.
+        let calendar = Calendar.current
+        let months = Set((AccountStore.snapshots(for: source) + AccountStore.snapshots(for: target)).compactMap(\.monthID))
+        var totals: [String: Decimal] = [:]
+        for id in months {
+            guard let month = MonthKey(id: id) else { continue }
+            let end = calendar.date(byAdding: .second, value: -1, to: month.next.firstDay()) ?? month.next.firstDay()
+            totals[id] = [source, target].reduce(Decimal(0)) { total, account in
+                let confirmed = AccountStore.snapshots(for: account).first { $0.monthID == id }?.balance?.decimalValue
+                return total + (confirmed ?? AccountStore.balance(of: account, at: end))
+            }
+        }
+
         for transfer in transfersBetween(source, target) { context.delete(transfer) }
 
         // Every to-many relationship that points at an account: move it.
@@ -100,13 +114,14 @@ enum AccountMerge {
             snapshot.monthID.map { ($0, snapshot) }
         }, uniquingKeysWith: { first, _ in first })
         for snapshot in AccountStore.snapshots(for: source) {
-            if let month = snapshot.monthID, let match = kept[month] {
-                let sum = (match.balance?.decimalValue ?? 0) + (snapshot.balance?.decimalValue ?? 0)
-                match.balance = NSDecimalNumber(decimal: sum)
+            if let month = snapshot.monthID, kept[month] != nil {
                 context.delete(snapshot)
             } else {
                 snapshot.account = target
             }
+        }
+        for snapshot in AccountStore.snapshots(for: source) + AccountStore.snapshots(for: target) where !snapshot.isDeleted {
+            if let id = snapshot.monthID, let total = totals[id] { snapshot.balance = NSDecimalNumber(decimal: total) }
         }
 
         target.openingBalance = NSDecimalNumber(decimal: target.opening + source.opening)
@@ -118,7 +133,7 @@ enum AccountMerge {
         if target.institution == nil { target.institution = source.institution }
 
         context.delete(source)
-        try? context.save()
+        context.saveReporting()
         return preview
     }
 }

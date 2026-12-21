@@ -99,7 +99,7 @@ final class UndoCenter {
                 if !others.isEmpty { object.setValue(others, forKey: name) }
             }
         }
-        try? context.save()
+        context.saveReporting()
         return snapshot.rootIDs.compactMap { made[$0] }
     }
 
@@ -118,7 +118,7 @@ final class UndoCenter {
         } else {
             for root in roots { context.delete(root) }
         }
-        try? context.save()
+        context.saveReporting()
         register(snapshot, named: name, context: context)
     }
 
@@ -152,7 +152,7 @@ final class UndoCenter {
                 for root in snapshot.rootIDs.compactMap({ try? context.existingObject(with: $0) }) {
                     context.delete(root)
                 }
-                try? context.save()
+                context.saveReporting()
                 center.registerAgain(snapshot, named: name, context: context)
             }
         }

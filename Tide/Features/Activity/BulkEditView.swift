@@ -161,12 +161,13 @@ struct BulkEditView: View {
                             for entry in entries where entry.kind == .transfer { entry.payer = nil }
                         }
                         if let points = RevPoints.parse(pointsText) {
-                            for entry in entries {
+                            // Only purchases earn points.
+                            for entry in entries where entry.kind == .expense {
                                 entry.points = points
                                 entry.pointsManual = true
                             }
                         }
-                        try? context.save()
+                        context.saveReporting()
                         model.refresh()
                         onDone()
                         dismiss()

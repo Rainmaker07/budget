@@ -85,7 +85,7 @@ struct OtherPeopleView: View {
                     .swipeActions {
                         Button("Remove", systemImage: "trash", role: .destructive) {
                             OtherPayerStore.remove(person.name, from: model.household)
-                            try? context.save()
+                            context.saveReporting()
                             reload()
                         }
                         Button("Rename", systemImage: "pencil") {
@@ -102,7 +102,7 @@ struct OtherPeopleView: View {
         .navigationTitle("Paid by others")
         .inlineTitle()
         .addOtherPayer(isPresented: $adding, household: model.household) { _ in
-            try? context.save()
+            context.saveReporting()
             reload()
         }
         .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
@@ -112,7 +112,7 @@ struct OtherPeopleView: View {
             Button("Save") {
                 if let renaming {
                     OtherPayerStore.rename(renaming.name, to: newName, household: model.household, context: context)
-                    try? context.save()
+                    context.saveReporting()
                 }
                 reload()
             }

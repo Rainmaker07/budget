@@ -32,7 +32,7 @@ enum AssetStore {
         asset.sortOrder = Int16(min(all(household, includeArchived: true).count, Int(Int16.max)))
         asset.household = household
         record(value, on: date, for: asset, context: context, save: false)
-        try? context.save()
+        context.saveReporting()
         return asset
     }
 
@@ -46,7 +46,7 @@ enum AssetStore {
         entry.date = day
         entry.amount = value.number
         entry.asset = asset
-        if save { try? context.save() }
+        if save { context.saveReporting() }
         return entry
     }
 }

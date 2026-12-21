@@ -538,7 +538,7 @@ enum DemoData {
         car.category = categories["Car loan"]
         car.sortOrder = 2
         car.household = household
-        try? context.save()
+        context.saveReporting()
 
         // Subscriptions: Apple's two separated by amount (Music's price went
         // up), and a cancelled one that still runs for a few days.
@@ -561,7 +561,7 @@ enum DemoData {
            let flight = plan.entries.values.first(where: { $0.payee == "Lufthansa" }) {
             TripStore.addBookings([flight], to: italy, plan: plan, household: household, context: context)
         }
-        try? context.save()
+        context.saveReporting()
     }
 
     /// A simple logo on a white square, like the ones logo.dev returns.

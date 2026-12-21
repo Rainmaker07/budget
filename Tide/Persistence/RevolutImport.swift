@@ -154,7 +154,7 @@ enum RevolutImport {
             entry.date = started
             count += 1
         }
-        if count > 0 { try? context.save() }
+        if count > 0 { context.saveReporting() }
         return count
     }
 
@@ -259,7 +259,7 @@ enum RevolutImport {
             }
             count += 1
         }
-        try? context.save()
+        context.saveReporting()
         return count
     }
 

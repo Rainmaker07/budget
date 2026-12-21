@@ -135,7 +135,7 @@ struct TagEditorSheet: View {
             tag.name = cleaned
             tag.colorName = colorName
         }
-        try? context.save()
+        context.saveReporting()
         dismiss()
     }
 }
@@ -227,7 +227,7 @@ struct EntryTagsRow: View {
 
     private func create() {
         if let tag = OrganiseStore.findOrCreateTag(named: newName, in: model.household, context: context) {
-            try? context.save()
+            context.saveReporting()
             selection.insert(tag)
         }
         newName = ""

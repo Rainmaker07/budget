@@ -45,6 +45,7 @@ struct MacActivityView: View {
     /// the sorting changes, kept while switching tabs.
     @State private var page = 0
     @State private var editorMode: EntryEditorView.Mode?
+    @State private var editingExchange: LedgerEntry?
     @State private var deleting: NSManagedObjectID?
     @State private var quickLookURL: URL?
     @State private var timeFrame: TimeFrame = .any
@@ -109,6 +110,10 @@ struct MacActivityView: View {
         .sheet(item: $editorMode) { mode in
             EntryEditorView(mode: mode)
                 .frame(minWidth: 520, minHeight: 680)
+        }
+        .sheet(item: $editingExchange) { entry in
+            ExchangeEditorView(entry: entry)
+                .frame(minWidth: 480, minHeight: 520)
         }
         .confirmationDialog("Delete this transaction?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible) {
@@ -277,7 +282,7 @@ struct MacActivityView: View {
         MacTransactionList(rows: rows, columns: [.date, .payee, .category, .account, .amount], sort: $sort,
                            selection: $selection, page: $page,
                            emptyText: isFiltered || scopeTitle != nil ? "No transactions match" : "No transactions yet") { id in
-            if let entry = entry(id) { editorMode = .edit(entry) }
+            if let entry = entry(id) { edit(entry) }
         } onToggleVerified: { id in
             toggleVerified(id)
         } onDelete: { id in
@@ -293,7 +298,7 @@ struct MacActivityView: View {
             return .handled
         } menu: { id in
             if let entry = entry(id) {
-                Button("Edit…") { editorMode = .edit(entry) }
+                Button("Edit…") { edit(entry) }
                 Button("Duplicate…") { editorMode = .duplicate(entry) }
                 Button(entry.verified ? "Mark as Not Verified" : "Mark as Verified") { toggleVerified(id) }
                 Divider()
@@ -451,6 +456,10 @@ struct MacActivityView: View {
         return from ?? "—"
     }
 
+    private func edit(_ entry: LedgerEntry) {
+        if entry.isExchange { editingExchange = entry } else { editorMode = .edit(entry) }
+    }
+
     private func entry(_ id: NSManagedObjectID) -> LedgerEntry? {
         guard let entry = try? context.existingObject(with: id) as? LedgerEntry, !entry.isDeleted else { return nil }
         return entry
@@ -459,7 +468,7 @@ struct MacActivityView: View {
     private func toggleVerified(_ id: NSManagedObjectID) {
         guard let entry = entry(id) else { return }
         entry.setVerified(!entry.verified)
-        try? context.save()
+        context.saveReporting()
     }
 }
 /// Like a borderless button, drawn by SwiftUI (a borderless button is an

@@ -523,7 +523,7 @@ struct SubscriptionDetailView: View {
             SubscriptionDateSheet(title: subscription.isCancelled ? "Ends on" : "Renews on", date: renewal) { date in
                 if subscription.isCancelled {
                     subscription.endsOn = date
-                    try? context.save()
+                    context.saveReporting()
                 } else {
                     SubscriptionStore.setRenewal(date, for: subscription, context: context)
                 }
@@ -802,7 +802,7 @@ struct SubscriptionEditorView: View {
             let keep = subscription.renewsOn.map { Calendar.current.isDate($0, inSameDayAs: renewsOn) } ?? false
             SubscriptionStore.apply(to: subscription, name: name, place: place, amount: amount, cadence: cadence, interval: interval,
                                     renewsOn: keep ? subscription.renewsOn : date, category: category, account: account, payer: payer)
-            try? context.save()
+            context.saveReporting()
         } else {
             SubscriptionStore.add(name: name, place: place, amount: amount, cadence: cadence, interval: interval, renewsOn: date,
                                   category: category ?? place.flatMap { PlaceStore.mostUsedCategory(for: $0) }, account: account, payer: payer,

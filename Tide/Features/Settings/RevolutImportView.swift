@@ -125,13 +125,14 @@ struct RevolutImportView: View {
 
                 if undecided.isEmpty {
                     Section {
-                        ForEach(items.prefix(150)) { item in
+                        // Every possible duplicate is shown: each needs an answer.
+                        ForEach(items.enumerated().filter { $0.offset < 150 || isDuplicate($0.element) }.map(\.element)) { item in
                             row(item, duplicate: isDuplicate(item))
                         }
                     } header: {
                         Text("Preview")
                     } footer: {
-                        Text("\(toImport.count) to import · \(duplicates) look like ones you have\(awaiting.isEmpty ? "" : " (\(awaiting.count) need your answer: tap a row)") · \(skipped.count + parseSkipped.count) skipped\(items.count > 150 ? " · showing the first 150" : ""). Tap a row to change what it becomes.")
+                        Text("\(toImport.count) to import · \(duplicates) look like ones you have\(awaiting.isEmpty ? "" : " (\(awaiting.count) need your answer: tap a row)") · \(skipped.count + parseSkipped.count) skipped\(items.count > 150 ? " · showing the first 150 and every possible duplicate" : ""). Tap a row to change what it becomes.")
                     }
                 } else {
                     Section {

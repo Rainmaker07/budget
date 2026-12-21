@@ -58,6 +58,6 @@ extension SubscriptionStore {
     static func answer(_ subscription: Subscription, _ answer: CheckInAnswer, context: NSManagedObjectContext, now: Date = .now) {
         subscription.checkInAnswerRaw = answer.rawValue
         subscription.checkedInAt = now
-        try? context.save()
+        context.saveReporting()
     }
 }

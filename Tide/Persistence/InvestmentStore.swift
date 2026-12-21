@@ -75,7 +75,7 @@ enum InvestmentStore {
         trade.priceCurrency = account.currency.rawValue
         trade.amount = boughtFor.number
         trade.holding = holding
-        try? context.save()
+        context.saveReporting()
         return holding
     }
 
@@ -96,7 +96,7 @@ enum InvestmentStore {
                 point.holding = holding
             }
         }
-        try? context.save()
+        context.saveReporting()
     }
 
     /// Cash held in an investment account: its ledger flows minus buys plus sells.
@@ -232,22 +232,23 @@ enum InvestmentStore {
             point.close = price.number
             point.holding = holding
         }
-        try? context.save()
+        context.saveReporting()
     }
 
     @discardableResult
     static func addTrade(_ side: TradeRecord.Side, quantity: Decimal, price: Decimal, fees: Decimal, date: Date,
-                         holding: Holding, context: NSManagedObjectContext) -> Trade {
+                         value: Decimal? = nil, holding: Holding, context: NSManagedObjectContext) -> Trade {
         let trade = Trade(context: context)
         trade.side = side
         trade.date = date
         trade.quantity = quantity.number
         trade.price = price.number
         trade.priceCurrency = holding.currencyCode
-        let gross = (quantity * price).rounded(scale: 2)
+        // In the account's currency; fees are already in it.
+        let gross = value ?? (quantity * price).rounded(scale: 2)
         trade.amount = (side == .buy ? gross + fees : gross - fees).number
         trade.holding = holding
-        try? context.save()
+        context.saveReporting()
         return trade
     }
 
@@ -370,7 +371,7 @@ enum InvestmentStore {
             }
             count += 1
         }
-        try? context.save()
+        context.saveReporting()
         return count
     }
 }

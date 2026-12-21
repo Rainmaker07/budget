@@ -18,7 +18,7 @@ enum CategoryStore {
         category.household = household
         let siblings = parent?.allChildren ?? household.topCategories(kind, includeHidden: true)
         category.sortOrder = (siblings.filter { $0 != category }.map(\.sortOrder).max() ?? -1) + 1
-        try? context.save()
+        context.saveReporting()
         return category
     }
 
@@ -27,7 +27,7 @@ enum CategoryStore {
         for (index, category) in categories.enumerated() where category.sortOrder != Int16(index) {
             category.sortOrder = Int16(index)
         }
-        try? context.save()
+        context.saveReporting()
     }
 
     /// Moves a subcategory under another top-level category of the same kind.
@@ -36,19 +36,19 @@ enum CategoryStore {
         category.sortOrder = (newParent.allChildren.map(\.sortOrder).max() ?? -1) + 1
         category.parent = newParent
         category.colorName = newParent.colorName
-        try? context.save()
+        context.saveReporting()
     }
 
     /// Recolors a top-level category and its subcategories together.
     static func setColor(_ colorName: String, for category: BudgetCategory, context: NSManagedObjectContext) {
         category.colorName = colorName
         for child in category.allChildren { child.colorName = colorName }
-        try? context.save()
+        context.saveReporting()
     }
 
     static func setHidden(_ hidden: Bool, _ category: BudgetCategory, context: NSManagedObjectContext) {
         category.isHidden = hidden
-        try? context.save()
+        context.saveReporting()
     }
 
     /// Number of transactions filed under the category or its subcategories.

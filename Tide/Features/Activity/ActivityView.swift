@@ -193,7 +193,7 @@ struct ActivityView: View {
                 let allVerified = !chosen.isEmpty && chosen.allSatisfy(\.verified)
                 Button(allVerified ? "Unverify" : "Verify", systemImage: "checkmark.circle") {
                     for entry in chosen { entry.setVerified(!allVerified) }
-                    try? context.save()
+                    context.saveReporting()
                 }
                 .buttonStyle(.glass)
                 .disabled(chosen.isEmpty)

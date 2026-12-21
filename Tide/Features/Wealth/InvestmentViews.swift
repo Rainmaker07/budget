@@ -539,7 +539,7 @@ struct HoldingDetailView: View {
             TextField("Price", text: $priceText).tideKeyboard(.decimal)
             Button("Cancel", role: .cancel) {}
             Button("Save") {
-                if let price = AmountParser.parse(priceText), price > 0 {
+                if let price = AmountParser.parse(priceText, precise: true), price > 0 {
                     InvestmentStore.setManualPrice(price, for: holding, context: context)
                 }
             }
@@ -646,7 +646,7 @@ struct HoldingEditorView: View {
         target.symbol = symbol.isEmpty ? nil : symbol.uppercased()
         target.currencyCode = currency.rawValue
         target.manualPrice = manualPrice
-        try? context.save()
+        context.saveReporting()
         dismiss()
     }
 }
@@ -662,9 +662,17 @@ struct TradeEditorView: View {
     @State private var price: Decimal = 0
     @State private var fees: Decimal = 0
     @State private var date = Date.now
+    /// The value before fees in the account's currency, when the holding
+    /// trades in another one (0: use the ECB rate).
+    @State private var converted: Decimal = 0
 
     var body: some View {
         let currency = holding.account?.currency ?? .eur
+        let gross = (quantity * price).rounded(scale: 2)
+        let isForeign = holding.currency != currency
+        let automatic = isForeign ? ExchangeService.rate(from: holding.currency, to: currency, on: date)?
+            .convert(Money(gross, holding.currency)).amount : gross
+        let value: Decimal? = isForeign && converted > 0 ? converted : automatic
         NavigationStack {
             TideForm {
                 Section {
@@ -676,12 +684,18 @@ struct TradeEditorView: View {
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: 140)
                     }
-                    AmountTextField(title: "Price per share", value: $price, currency: holding.currency)
+                    AmountTextField(title: "Price per share", value: $price, currency: holding.currency, precise: true)
                     AmountTextField(title: "Fees", value: $fees, currency: currency)
+                    if isForeign {
+                        AmountTextField(title: "Value in \(currency.rawValue) (optional)", value: $converted, currency: currency)
+                    }
                     DatePicker("Date", selection: $date)
                 } footer: {
-                    let gross = (quantity * price).rounded(scale: 2)
-                    Text("\(side == .buy ? "Cost" : "Proceeds"): \(Money(side == .buy ? gross + fees : gross - fees, currency).formatted())")
+                    if let value {
+                        Text("\(side == .buy ? "Cost" : "Proceeds"): \(Money(side == .buy ? value + fees : value - fees, currency).formatted())\(isForeign && converted == 0 ? " at the ECB rate" : "")")
+                    } else {
+                        Text("Enter the value in \(currency.rawValue): there's no exchange rate for that date.")
+                    }
                 }
             }
             .navigationTitle(side == .buy ? "Buy \(holding.ticker)" : "Sell \(holding.ticker)")
@@ -691,10 +705,10 @@ struct TradeEditorView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", systemImage: "checkmark") {
                         InvestmentStore.addTrade(side, quantity: quantity, price: price, fees: fees, date: date,
-                                                 holding: holding, context: context)
+                                                 value: value, holding: holding, context: context)
                         dismiss()
                     }
-                    .disabled(quantity <= 0 || price <= 0 || (side == .sell && quantity > holding.position.quantity))
+                    .disabled(quantity <= 0 || price <= 0 || value == nil || (side == .sell && quantity > holding.position.quantity))
                 }
             }
             .onAppear { price = InvestmentStore.price(of: holding) ?? 0 }
@@ -711,6 +725,8 @@ struct Trading212ImportView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var result: String?
+    /// You confirmed leaving out the ones imported before.
+    @State private var leavesOutKnown = false
 
     var body: some View {
         let plan = InvestmentStore.plan(table, into: account, context: context)
@@ -723,7 +739,8 @@ struct Trading212ImportView: View {
                     LabeledContent("Interest", value: "\(plan.count(.interest))")
                     LabeledContent("Deposits & withdrawals", value: "\(plan.count(.deposit) + plan.count(.withdrawal))")
                     if !plan.duplicates.isEmpty {
-                        LabeledContent("Already imported (skipped)", value: "\(plan.duplicates.count)")
+                        LabeledContent("Already imported", value: "\(plan.duplicates.count)")
+                        Toggle("Leave these out", isOn: $leavesOutKnown)
                     }
                 }
                 if !plan.newHoldings.isEmpty {
@@ -752,7 +769,7 @@ struct Trading212ImportView: View {
                         result = "Imported \(count) items."
                         Task { await MarketData.shared.refresh(model.household, context: context) }
                     }
-                    .disabled(plan.importable == 0)
+                    .disabled(plan.importable == 0 || (!plan.duplicates.isEmpty && !leavesOutKnown))
                 }
             }
             .alert(result ?? "", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil; dismiss() } })) {

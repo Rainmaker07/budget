@@ -6,7 +6,8 @@ import TideKit
 @MainActor
 enum CSVService {
     static let tideHeader = ["Date", "Type", "Amount", "Currency", "Original amount", "Original currency", "Place",
-                             "Category", "Account", "Paid by", "Country", "Note", "Transaction ID", "Part"]
+                             "Category", "Account", "Paid by", "Country", "Note", "Transaction ID", "Part",
+                             "To account", "Received amount", "Received currency"]
 
     // MARK: - Export
 
@@ -47,6 +48,9 @@ enum CSVService {
                     parts.count > 1 ? (entry.splitList[index].note ?? entry.note ?? "") : (entry.note ?? ""),
                     entry.id?.uuidString ?? "",
                     parts.count > 1 ? "\(index + 1)/\(parts.count)" : "",
+                    entry.toAccount?.shortLabel ?? "",
+                    entry.exchangeReceived.map { plain($0.amount) } ?? "",
+                    entry.exchangeReceived?.currency.rawValue ?? "",
                 ])
             }
         }
@@ -96,6 +100,14 @@ enum CSVService {
         var categoryPath: String?
         var note: String?
         var currency: CurrencyCode
+        /// The amount in your main currency; nil when no exchange rate is
+        /// known, so you're asked for one.
+        var home: Decimal?
+        /// Tide's own export: where it was, and what an exchange got.
+        var accountName: String?
+        var toAccountName: String?
+        var payerName: String?
+        var received: Money?
         var externalID: String?
         var isDuplicate = false
         /// A duplicate because it looks like a transaction you entered by hand
@@ -164,27 +176,53 @@ enum CSVService {
                 let inflow = table.value(row, mapping.credit).flatMap(CSVValue.amount).map { abs($0) } ?? 0
                 if out != 0 || inflow != 0 { signed = out + inflow }
             }
-            guard let signed, signed != 0 else { continue }
+            guard var signed, signed != 0 else { continue }
             let description = table.value(row, mapping.description) ?? ""
             let categoryPath = table.value(row, mapping.category)
             let isTransferCategory = categoryPath.map { path in
                 household.categoryList.contains { $0.path == path && $0.kind.isBalanceBacked }
             } ?? false
-            let kind: EntryKind = isTransferCategory ? .transfer : (signed < 0 ? .expense : .income)
+            var kind: EntryKind = isTransferCategory ? .transfer : (signed < 0 ? .expense : .income)
+            var currency = table.value(row, mapping.currency).map(currencyCode) ?? household.currency
+            var home: Decimal?
+            var accountName: String?, toAccountName: String?, payerName: String?
+            var received: Money?
+            if isTideExport(table) {
+                func text(_ name: String) -> String? { table.value(row, table.column(name)) }
+                if let type = text("Type"), let named = EntryKind.allCases.first(where: { $0.title == type }) { kind = named }
+                accountName = text("Account")
+                toAccountName = text("To account")
+                payerName = text("Paid by")
+                if let amount = text("Received amount").flatMap(CSVValue.plainDecimal), let code = text("Received currency") {
+                    received = Money(amount, CurrencyCode(code))
+                }
+                // "Amount" is in the main currency, the original is beside it.
+                home = abs(signed)
+                if let original = text("Original amount").flatMap(CSVValue.plainDecimal), let code = text("Original currency") {
+                    currency = CurrencyCode(code)
+                    signed = signed < 0 ? -abs(original) : abs(original)
+                }
+            } else if currency == household.currency {
+                home = abs(signed)
+            } else if let rate = ExchangeService.rate(from: currency, to: household.currency, on: date) {
+                home = rate.convert(Money(abs(signed), currency)).amount
+            }
             var externalID = table.value(row, mapping.id)
             if let id = externalID, isTideExport(table) {
                 tideParts[id, default: 0] += 1
                 externalID = "\(id)#part\(tideParts[id]!)"
             }
             let key = externalID ?? dedupeKey(date: date, amount: abs(signed), description: description)
+            let compared = home ?? abs(signed)
             if externalID == nil {
                 undecided.append(result.count)
-                candidates.append(DuplicateCandidate(day: DuplicateCandidate.day(of: date), amount: abs(signed),
+                candidates.append(DuplicateCandidate(day: DuplicateCandidate.day(of: date), amount: compared,
                                                      place: PlaceName.key(description)))
             }
             result.append(Row(id: index, date: date, amount: abs(signed), kind: kind, description: description,
                               categoryPath: categoryPath, note: table.value(row, mapping.note),
-                              currency: table.value(row, mapping.currency).map { CurrencyCode($0) } ?? household.currency,
+                              currency: currency, home: home, accountName: accountName, toAccountName: toAccountName,
+                              payerName: payerName, received: received,
                               externalID: externalID ?? key, isDuplicate: externalID.map(existing.ids.contains) ?? false))
         }
         // Each transaction already in Tide matches one row, so two real
@@ -234,44 +272,76 @@ enum CSVService {
         return (ids, candidates)
     }
 
+    static func currencyCode(_ text: String) -> CurrencyCode {
+        switch text.trimmingCharacters(in: .whitespaces) {
+        case "€": .eur
+        case "$": .usd
+        case "£": .gbp
+        case let code: CurrencyCode(code.uppercased())
+        }
+    }
+
     /// Creates transactions for the included rows. Categories come from the
     /// file (Tide exports), else the place's usual category, else "Other".
     @discardableResult
-    static func importRows(_ rows: [Row], into account: Account?, household: Household, context: NSManagedObjectContext) -> Int {
+    static func importRows(_ rows: [Row], into account: Account?, household: Household, context: NSManagedObjectContext,
+                           rates: [CurrencyCode: Decimal] = [:]) -> Int {
         var count = 0
         var merged: [String: LedgerEntry] = [:]
         for row in rows where row.include && (!row.isDuplicate || row.keepDuplicate) {
             // Tide exports write split transactions as several rows; join them.
             if let external = row.externalID, external.contains("#part"), let entry = merged[baseID(external)] {
-                addSplit(row, to: entry, household: household, context: context)
+                if let value = homeValue(row, rates: rates) {
+                    addSplit(row, value: value, to: entry, household: household, context: context)
+                }
                 continue
             }
+            // Without a rate it isn't imported (the preview asks for one first).
+            guard let value = homeValue(row, rates: rates) else { continue }
             let entry = LedgerEntry(context: context)
             entry.kind = row.kind
             entry.date = row.date
-            entry.baseAmount = row.amount.number
+            entry.baseAmount = value.number
             entry.originalAmount = row.amount.number
             entry.originalCurrency = row.currency.rawValue
-            entry.account = account
-            entry.payer = account?.defaultForMembersList.first ?? household.memberList.first
+            func named(_ name: String?) -> Account? {
+                guard let name else { return nil }
+                return household.accountList.first { $0.shortLabel == name }
+            }
+            // A transfer with an empty side (a deposit) keeps it empty.
+            entry.account = named(row.accountName) ?? (row.kind == .transfer && row.accountName == nil && row.toAccountName != nil ? nil : account)
+            if row.kind == .transfer { entry.toAccount = named(row.toAccountName) }
+            if let received = row.received {
+                entry.toAccount = entry.account
+                entry.exchangeAmount = received.amount.number
+                entry.exchangeCurrency = received.currency.rawValue
+            }
+            entry.payer = household.memberList.first { $0.displayName == row.payerName }
+                ?? entry.account?.defaultForMembersList.first ?? household.memberList.first
             entry.household = household
             entry.sourceRaw = EntrySource.bankImport.rawValue
             entry.externalID = row.externalID
             entry.note = row.note
             entry.place = PlaceStore.findOrCreate(named: row.description, in: household, context: context)
             entry.payee = entry.place?.name
-            entry.category = category(for: row, place: entry.place, household: household)
+            entry.category = row.kind == .transfer && row.categoryPath == nil ? nil
+                : category(for: row, place: entry.place, household: household)
             entry.countryCode = entry.place?.countryCode ?? Country.forCurrency(row.currency).flatMap { row.currency == household.currency ? nil : $0 }
             if let external = row.externalID, external.contains("#part") {
                 merged[baseID(external)] = entry
             }
             count += 1
         }
-        try? context.save()
+        context.saveReporting()
         return count
     }
 
-    private static func addSplit(_ row: Row, to entry: LedgerEntry, household: Household, context: NSManagedObjectContext) {
+    private static func homeValue(_ row: Row, rates: [CurrencyCode: Decimal]) -> Decimal? {
+        row.home ?? rates[row.currency].flatMap { $0 > 0 ? (row.amount * $0).rounded(scale: 2) : nil }
+    }
+
+    private static func addSplit(_ row: Row, value: Decimal, to entry: LedgerEntry, household: Household,
+                                 context: NSManagedObjectContext) {
         if entry.splitList.isEmpty {
             let first = EntrySplit(context: context)
             first.amount = entry.baseAmount
@@ -280,13 +350,13 @@ enum CSVService {
             first.entry = entry
         }
         let split = EntrySplit(context: context)
-        split.amount = row.amount.number
+        split.amount = value.number
         split.category = category(for: row, place: entry.place, household: household)
         split.note = row.note
         split.sortOrder = Int16(entry.splitList.count)
         split.entry = entry
-        entry.baseAmount = (entry.base + row.amount).number
-        entry.originalAmount = entry.baseAmount
+        entry.baseAmount = (entry.base + value).number
+        entry.originalAmount = NSDecimalNumber(decimal: (entry.originalAmount?.decimalValue ?? 0) + row.amount)
     }
 
     private static func category(for row: Row, place: Place?, household: Household) -> BudgetCategory? {

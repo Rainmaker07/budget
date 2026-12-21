@@ -64,11 +64,15 @@ enum ReimbursementStore {
     static func settle(_ expenses: [LedgerEntry], with refund: LedgerEntry) {
         let total = expenses.reduce(Decimal(0)) { $0 + $1.base }
         let shortfall = max(0, total - refund.base)
-        for expense in expenses {
+        var left = shortfall
+        for (index, expense) in expenses.enumerated() {
             expense.reimbursement = .settled
             expense.settledBy = refund
             let share = total > 0 ? expense.base / total : 0
-            expense.countedAmount = shortfall > 0 ? (shortfall * share).rounded(scale: 2).number : nil
+            // The last one takes the rounding, so the parts add up to the cent.
+            let part = index == expenses.count - 1 ? left : (shortfall * share).rounded(scale: 2)
+            left -= part
+            expense.countedAmount = shortfall > 0 ? part.number : nil
         }
         refund.countedAmount = max(0, refund.base - total).number
         refund.reimbursement = .settled

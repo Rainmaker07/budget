@@ -33,7 +33,7 @@ enum RecurringStore {
                 rule.nextDate = recurrence.next(after: now) ?? recurrence.start
             }
         }
-        if context.hasChanges { try? context.save() }
+        if context.hasChanges { context.saveReporting() }
         return created
     }
 
@@ -58,7 +58,20 @@ enum RecurringStore {
         if rule.kind == .transfer, let category = rule.category {
             entry.toAccount = (category.accounts as? Set<Account>)?.first ?? (category.parent?.accounts as? Set<Account>)?.first
         }
+        // Where it went last time wins over the category's account.
+        if rule.kind == .transfer,
+           let previous = ((rule.entries as? Set<LedgerEntry>) ?? [])
+            .filter({ $0 != entry && $0.toAccount != nil })
+            .max(by: { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }) {
+            entry.toAccount = previous.toAccount
+        }
         return entry
+    }
+
+    /// Occurrences a paused item would have added before today.
+    static func missed(_ rule: RecurringRule, recurrence: Recurrence, now: Date = .now) -> [Date] {
+        let yesterday = Calendar.current.startOfDay(for: now).addingTimeInterval(-1)
+        return recurrence.occurrences(from: rule.nextDate ?? recurrence.start, through: yesterday)
     }
 
     /// Transactions created by recurring items that wait for confirmation.
@@ -71,13 +84,13 @@ enum RecurringStore {
 
     static func confirm(_ entry: LedgerEntry, context: NSManagedObjectContext) {
         entry.isPending = false
-        try? context.save()
+        context.saveReporting()
     }
 
     /// Skips a pending occurrence (deletes it; the schedule moves on).
     static func skip(_ entry: LedgerEntry, context: NSManagedObjectContext) {
         context.delete(entry)
-        try? context.save()
+        context.saveReporting()
     }
 
     /// Expense amounts still expected in the rest of `month`: pending
@@ -147,7 +160,7 @@ enum RecurringStore {
         rule.household = entry.household
         entry.recurringRule = rule
         rule.nextDate = rule.recurrence?.next(after: entry.date ?? .now)
-        try? context.save()
+        context.saveReporting()
         return rule
     }
 }

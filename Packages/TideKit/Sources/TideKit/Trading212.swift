@@ -81,14 +81,14 @@ public enum Trading212 {
                 skipped.append(Skipped(row: index + 2, action: actionText, reason: "Missing date"))
                 continue
             }
-            let netTotal = table.value(row, net).flatMap(CSVValue.amount)
-            let grossTotal = table.value(row, gross).flatMap(CSVValue.amount)
+            let netTotal = table.value(row, net).flatMap(CSVValue.plainDecimal)
+            let grossTotal = table.value(row, gross).flatMap(CSVValue.plainDecimal)
             guard let total = netTotal ?? grossTotal else {
                 skipped.append(Skipped(row: index + 2, action: actionText, reason: "Missing amount"))
                 continue
             }
             let currency = (netTotal != nil ? table.value(row, netCurrency) : nil) ?? table.value(row, grossCurrency) ?? "EUR"
-            let quantity = table.value(row, shares).flatMap(CSVValue.amount)
+            let quantity = table.value(row, shares).flatMap(CSVValue.plainDecimal)
             if kind == .buy || kind == .sell, (quantity ?? 0) <= 0 {
                 skipped.append(Skipped(row: index + 2, action: actionText, reason: "Missing number of shares"))
                 continue
@@ -98,10 +98,10 @@ public enum Trading212 {
                 id: rowID, kind: kind, date: date,
                 isin: table.value(row, isin), ticker: table.value(row, ticker), name: table.value(row, name),
                 quantity: quantity.map(abs),
-                pricePerShare: table.value(row, price).flatMap(CSVValue.amount).map(abs),
+                pricePerShare: table.value(row, price).flatMap(CSVValue.plainDecimal).map(abs),
                 priceCurrency: table.value(row, priceCurrency).map { CurrencyCode($0) },
                 total: abs(total), currency: CurrencyCode(currency),
-                taxes: table.value(row, taxes).flatMap(CSVValue.amount).map(abs).flatMap { $0 > 0 ? $0 : nil },
+                taxes: table.value(row, taxes).flatMap(CSVValue.plainDecimal).map(abs).flatMap { $0 > 0 ? $0 : nil },
                 note: table.value(row, notes)
             ))
         }

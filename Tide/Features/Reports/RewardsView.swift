@@ -283,7 +283,7 @@ struct RewardShopEditor: View {
                     Button("Save", systemImage: "checkmark") {
                         RewardStore.save(shop, name: name, pointsPerEuro: RevPoints.parse(rateText) ?? RevRewards.defaultPointsPerEuro,
                                          amounts: amounts, household: model.household, context: context)
-                        try? context.save()
+                        context.saveReporting()
                         dismiss()
                     }
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || amounts.isEmpty || (RevPoints.parse(rateText) ?? 0) <= 0)

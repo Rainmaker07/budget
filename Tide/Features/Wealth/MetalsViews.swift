@@ -283,7 +283,7 @@ struct MetalItemEditor: View {
                 trade.price = (pieces > 0 ? (boughtFor / pieces).rounded(scale: 4) : 0).number
                 trade.date = date
             }
-            try? context.save()
+            context.saveReporting()
         } else {
             InvestmentStore.addMetal(metal, name: title, unitGrams: unit.grams(weight), fineness: fineness, pieces: pieces,
                                      boughtFor: boughtFor, on: date, to: account, context: context)

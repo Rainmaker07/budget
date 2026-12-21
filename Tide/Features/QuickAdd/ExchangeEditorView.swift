@@ -18,23 +18,25 @@ enum ExchangeStore {
     }
 
     /// The value of `from` in the household currency.
-    static func baseValue(from: Money, to: Money, home: CurrencyCode, on date: Date) -> Decimal {
+    static func baseValue(from: Money, to: Money, home: CurrencyCode, on date: Date) -> Decimal? {
         if from.currency == home { return from.amount }
         if to.currency == home, to.amount > 0 { return to.amount }
         if let rate = ExchangeService.rate(from: from.currency, to: home, on: date) {
             return rate.convert(from).amount
         }
-        return from.amount
+        return nil
     }
 
     /// Makes `entry` an exchange within its account.
-    static func makeExchange(_ entry: LedgerEntry, from: Money, to: Money) {
+    static func makeExchange(_ entry: LedgerEntry, from: Money, to: Money, value: Decimal? = nil) {
         let home = entry.household?.currency ?? .eur
         entry.kind = .transfer
         entry.toAccount = entry.account
         entry.originalAmount = from.amount.number
         entry.originalCurrency = from.currency.rawValue
-        entry.baseAmount = baseValue(from: from, to: to, home: home, on: entry.date ?? .now).number
+        // Imports without a known rate keep 1:1; "Check my data" lists them.
+        entry.baseAmount = (value ?? baseValue(from: from, to: to, home: home, on: entry.date ?? .now) ?? from.amount).number
+        entry.toPocket = nil
         entry.exchangeAmount = to.amount.number
         entry.exchangeCurrency = to.currency.rawValue
         entry.category = nil
@@ -52,7 +54,16 @@ enum ExchangeStore {
             entry.toAccount = nil
         }
         entry.kind = kind
-        if kind != .transfer { entry.toAccount = nil }
+        if kind != .transfer {
+            entry.toAccount = nil
+            entry.toPocket = nil
+            entry.principalAmount = nil
+            entry.interestAmount = nil
+        }
+        // Parts in categories of the other type can't stay.
+        if entry.splitList.contains(where: { $0.category.map { !kind.categoryKinds.contains($0.kind) } ?? false }) {
+            for split in entry.splitList { entry.managedObjectContext?.delete(split) }
+        }
         if let category = entry.category, !kind.categoryKinds.contains(category.kind) {
             entry.category = entry.place.flatMap { PlaceStore.usualCategory(for: $0, kind: kind) }
         }
@@ -85,10 +96,18 @@ struct ExchangeEditorView: View {
     @State private var date = Date.now
     @State private var picking: Side?
     @State private var loaded = false
+    /// The worth in your main currency, when no rate is known.
+    @State private var homeValue: Decimal = 0
 
     private enum Side: String, Identifiable {
         case from, to
         var id: String { rawValue }
+    }
+
+    /// Neither side is your main currency and there's no rate for the day.
+    private var needsValue: Bool {
+        fromCurrency != model.currency && toCurrency != model.currency
+            && ExchangeService.rate(from: fromCurrency, to: model.currency, on: date) == nil
     }
 
     var body: some View {
@@ -112,6 +131,13 @@ struct ExchangeEditorView: View {
                         .disabled(fromAmount == 0 || ExchangeService.rate(from: fromCurrency, to: toCurrency, on: date) == nil)
                     }
                 }
+                if needsValue {
+                    Section {
+                        AmountTextField(title: "Worth", value: $homeValue, currency: model.currency)
+                    } footer: {
+                        Text("Tide has no exchange rate for that date. Enter what it was worth.")
+                    }
+                }
                 Section {
                     Picker("Account", selection: $account) {
                         Text("Choose").tag(Account?.none)
@@ -132,7 +158,8 @@ struct ExchangeEditorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", systemImage: "checkmark", action: save)
-                        .disabled(fromAmount <= 0 || toAmount <= 0 || fromCurrency == toCurrency || account == nil)
+                        .disabled(fromAmount <= 0 || toAmount <= 0 || fromCurrency == toCurrency || account == nil
+                                  || (needsValue && homeValue <= 0))
                 }
             }
             .sheet(item: $picking) { side in
@@ -168,6 +195,7 @@ struct ExchangeEditorView: View {
         if suggestion.to.currency != suggestion.from.currency { toCurrency = suggestion.to.currency }
         account = entry.account?.balanceAccount ?? account
         date = entry.date ?? .now
+        homeValue = entry.base
     }
 
     private func save() {
@@ -180,8 +208,9 @@ struct ExchangeEditorView: View {
         }()
         target.account = account
         target.date = date
-        ExchangeStore.makeExchange(target, from: Money(fromAmount, fromCurrency), to: Money(toAmount, toCurrency))
-        try? context.save()
+        ExchangeStore.makeExchange(target, from: Money(fromAmount, fromCurrency), to: Money(toAmount, toCurrency),
+                                   value: needsValue ? homeValue : nil)
+        context.saveReporting()
         onSaved()
         dismiss()
     }

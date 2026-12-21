@@ -49,7 +49,7 @@ struct RulesScreen: View {
                     .contextMenu {
                         Button(rule.isPaused ? "Resume" : "Pause", systemImage: rule.isPaused ? "play" : "pause") {
                             rule.isPaused.toggle()
-                            try? context.save()
+                            context.saveReporting()
                         }
                         Button("Delete", systemImage: "trash", role: .destructive) { delete(rule) }
                     }
@@ -181,7 +181,7 @@ struct RuleEditorSheet: View {
         rule.renameTo = rename.isEmpty ? nil : rename
         rule.category = category
         rule.tag = tag
-        try? context.save()
+        context.saveReporting()
         dismiss()
     }
 }

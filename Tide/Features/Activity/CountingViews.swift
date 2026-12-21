@@ -53,7 +53,7 @@ struct CountingSheet: View {
                         LabeledContent("By", value: "\(refund.title) · \(model.money(refund.base).formatted())")
                         Button("Undo settlement", role: .destructive) {
                             ReimbursementStore.unsettle(refund)
-                            try? context.save()
+                            context.saveReporting()
                             dismiss()
                         }
                     }
@@ -68,7 +68,7 @@ struct CountingSheet: View {
                             }
                             Button("Undo settlement", role: .destructive) {
                                 ReimbursementStore.unsettle(entry)
-                                try? context.save()
+                                context.saveReporting()
                                 dismiss()
                             }
                         }
@@ -96,7 +96,7 @@ struct CountingSheet: View {
                             Button("Settle \(selected.count) with this payment") {
                                 let expenses = open.filter { selected.contains($0.objectID) }
                                 ReimbursementStore.settle(expenses, with: entry)
-                                try? context.save()
+                                context.saveReporting()
                                 dismiss()
                             }
                             .disabled(selected.isEmpty)
@@ -115,7 +115,9 @@ struct CountingSheet: View {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
+                    // An unreadable part mustn't turn into "all of it".
                     Button("Save", systemImage: "checkmark", action: save)
+                        .disabled(choice == .partly && ReimbursementStore.parsePart(partText, of: entry.base) == nil)
                 }
             }
             .onAppear(perform: load)
@@ -156,7 +158,7 @@ struct CountingSheet: View {
             case .reimbursed: ReimbursementStore.set(.reimbursed, for: entry)
             }
         }
-        try? context.save()
+        context.saveReporting()
         dismiss()
     }
 }
@@ -210,7 +212,7 @@ struct OwedCard: View {
                                     .buttonStyle(.glass)
                                     Button("Settle") {
                                         ReimbursementStore.settle(suggestion.expenses, with: suggestion.refund)
-                                        try? context.save()
+                                        context.saveReporting()
                                     }
                                     .buttonStyle(.glassProminent)
                                 }

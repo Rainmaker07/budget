@@ -267,6 +267,11 @@ struct SettingsView: View {
                         Label("Export, import & backups", systemImage: "externaldrive.fill")
                     }
                     NavigationLink {
+                        DataCheckView()
+                    } label: {
+                        Label("Check my data", systemImage: "checklist")
+                    }
+                    NavigationLink {
                         ConnectionsView()
                     } label: {
                         Label("Connections", systemImage: "link")
@@ -363,17 +368,17 @@ struct SettingsView: View {
             .tideToolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", systemImage: "checkmark") {
-                        try? context.save()
+                        context.saveReporting()
                         dismiss()
                     }
                 }
             }
         }
-        .onDisappear { try? context.save() }
+        .onDisappear { context.saveReporting() }
         .sheet(isPresented: $pickingCountry) {
             CountryPicker(selection: Binding(
                 get: { model.household.home },
-                set: { model.household.homeCountry = $0; try? context.save() }
+                set: { model.household.homeCountry = $0; context.saveReporting() }
             ), home: model.household.home)
         }
     }
@@ -389,7 +394,7 @@ struct SettingsView: View {
         member.colorName = TidePalette.names[(members.count * 3 + 3) % TidePalette.names.count]
         member.sortOrder = Int16(members.count)
         member.household = model.household
-        try? context.save()
+        context.saveReporting()
     }
 
     private func deleteMembers(at offsets: IndexSet) {
@@ -421,7 +426,7 @@ private struct MemberRow: View {
                 ForEach(TidePalette.names, id: \.self) { name in
                     Button(name.capitalized) {
                         member.colorName = name
-                        try? context.save()
+                        context.saveReporting()
                     }
                 }
             } label: {
@@ -432,7 +437,7 @@ private struct MemberRow: View {
                 set: { member.name = $0 }
             ))
             .submitLabel(.done)
-            .onSubmit { try? context.save() }
+            .onSubmit { context.saveReporting() }
         }
     }
 }
