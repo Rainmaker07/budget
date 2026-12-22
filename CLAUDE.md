@@ -1,5 +1,9 @@
 # Working on Tide
 
+The app is called **Tides** since 0.9.1 (all visible text). Bundle IDs, the
+iCloud container, targets, the module, data and sync file names stay `Tide`:
+renaming them would lose or orphan data.
+
 ## How we work
 
 - **Plan first, build only on "run".** When the owner asks for features or

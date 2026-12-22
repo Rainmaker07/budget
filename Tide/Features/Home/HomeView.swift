@@ -82,7 +82,7 @@ struct HomeView: View {
                         GlassCard(padding: 14, tint: TidePalette.accent(for: .watch)) {
                             Label {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Reinstall Tide by \(expiry.formatted(.dateTime.weekday(.wide).hour().minute()))")
+                                    Text("Reinstall Tides by \(expiry.formatted(.dateTime.weekday(.wide).hour().minute()))")
                                         .font(.subheadline.weight(.semibold))
                                     Text("Apps from Xcode with a free Apple ID stop opening after 7 days. Your data stays.")
                                         .font(.caption)
@@ -457,7 +457,7 @@ private struct BudgetSetupCard: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Set up your budgets")
                             .font(.headline)
-                        Text("Give each category a monthly budget and Tide shows what's safe to spend.")
+                        Text("Give each category a monthly budget and Tides shows what's safe to spend.")
                             .font(.subheadline)
                             .foregroundStyle(TidePalette.secondaryText)
                     }

@@ -21,7 +21,7 @@ struct WalletSetupScreen: View {
     var body: some View {
         Form {
             Section {
-                Text("Adding a card to Apple Wallet needs a pass signed with your Pass Type ID certificate, which comes with a paid Apple Developer account. Without it, cards are shown inside Tide.")
+                Text("Adding a card to Apple Wallet needs a pass signed with your Pass Type ID certificate, which comes with a paid Apple Developer account. Without it, cards are shown inside Tides.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

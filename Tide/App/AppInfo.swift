@@ -12,5 +12,5 @@ enum AppInfo {
     }
 
     /// "Tide 0.1.1 (2)"
-    static var fullVersion: String { "Tide \(version) (\(build))" }
+    static var fullVersion: String { "Tides \(version) (\(build))" }
 }

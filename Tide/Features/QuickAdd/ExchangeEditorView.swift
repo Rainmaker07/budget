@@ -141,7 +141,7 @@ struct ExchangeEditorView: View {
                     Section {
                         AmountTextField(title: "Worth", value: $homeValue, currency: model.currency)
                     } footer: {
-                        Text("Tide has no exchange rate for that date. Enter what it was worth.")
+                        Text("Tides has no exchange rate for that date. Enter what it was worth.")
                     }
                 }
                 Section {

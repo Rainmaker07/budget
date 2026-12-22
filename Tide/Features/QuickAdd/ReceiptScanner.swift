@@ -105,7 +105,7 @@ struct ReceiptScanSheet: View {
                     .foregroundStyle(TidePalette.accent(for: .calm))
                     .padding(.top, 24)
                 Text("Scan a receipt").font(.title2.weight(.bold))
-                Text("Tide reads the total, date and shop on your iPhone and fills them in. The photo is kept with the transaction.")
+                Text("Tides reads the total, date and shop on your iPhone and fills them in. The photo is kept with the transaction.")
                     .font(.subheadline)
                     .foregroundStyle(TidePalette.secondaryText)
                     .multilineTextAlignment(.center)

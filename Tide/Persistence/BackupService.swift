@@ -16,8 +16,8 @@ enum BackupService {
 
         var errorDescription: String? {
             switch self {
-            case .notABackup: "This file isn't a Tide backup."
-            case .newerSchema(let version): "This backup was made by a newer version of Tide (data version \(version)). Update Tide first."
+            case .notABackup: "This file isn't a Tides backup."
+            case .newerSchema(let version): "This backup was made by a newer version of Tides (data version \(version)). Update Tides first."
             }
         }
     }
@@ -70,7 +70,7 @@ enum BackupService {
     }
 
     static func fileName(date: Date = .now) -> String {
-        "Tide Backup \(date.formatted(.iso8601.year().month().day())).\(fileExtension)"
+        "Tides Backup \(date.formatted(.iso8601.year().month().day())).\(fileExtension)"
     }
 
     nonisolated private static func record(for object: NSManagedObject, entity: NSEntityDescription) -> [String: Any]? {
@@ -328,7 +328,7 @@ enum AutoBackup {
         let stamp = Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
             .replacingOccurrences(of: ":", with: "-")
         let suffix = reason.map { " (\($0))" } ?? ""
-        let url = folder.appendingPathComponent("Tide Backup \(stamp)\(suffix).\(BackupService.fileExtension)")
+        let url = folder.appendingPathComponent("Tides Backup \(stamp)\(suffix).\(BackupService.fileExtension)")
         #if os(iOS)
         try data.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
         #else

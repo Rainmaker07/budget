@@ -56,7 +56,7 @@ def show(counter, filt, n):
             n -= 1
             if n == 0: break
 if mode == "tide":
-    print("== inclusive, Tide code"); show(incl, lambda s: "(in Tide)" in s, 70)
+    print("== inclusive, Tide code"); show(incl, lambda s: "(in Tides)" in s, 70)
 elif mode == "all":
     print("== inclusive, all"); show(incl, lambda s: True, 120)
 elif mode == "self":
@@ -78,7 +78,7 @@ if mode == "phases":
         best = max(((c, s) for s, c in incl.items() if k in s), default=(0, ""))
         print(f"{best[0]:7d}  {k}   [{best[1][:110]}]")
     print("== view bodies (inclusive)")
-    show(incl, lambda s: "body.getter" in s and "(in Tide)" in s and not s.startswith("closure") and "protocol witness" not in s, 40)
+    show(incl, lambda s: "body.getter" in s and "(in Tides)" in s and not s.startswith("closure") and "protocol witness" not in s, 40)
 
 if mode.startswith("under:"):
     key = mode[6:]

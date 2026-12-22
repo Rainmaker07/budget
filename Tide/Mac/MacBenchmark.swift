@@ -30,7 +30,7 @@ enum MacBenchmark {
             lines.append("Average: \(Int(averageFreeze.rounded())) ms")
             lines.append("")
             if pause > 0 {
-                lines.append("The longest pause after switching to each tab when Tide had been left alone for \(Int(pause)) seconds before, averaged over two rounds (the first round isn't counted).")
+                lines.append("The longest pause after switching to each tab when Tides had been left alone for \(Int(pause)) seconds before, averaged over two rounds (the first round isn't counted).")
             } else {
                 lines.append("The longest pause after switching to each tab, averaged over three rounds (the first round, which opens each tab, isn't counted).")
             }

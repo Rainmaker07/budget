@@ -76,7 +76,7 @@ struct DataView: View {
             } header: {
                 Text("Backups")
             } footer: {
-                Text("Kept in Files → On My iPhone → Tide → Backups. The last \(AutoBackup.keep) are kept.")
+                Text("Kept in Files → On My iPhone → Tides → Backups. The last \(AutoBackup.keep) are kept.")
             }
 
             Section {
@@ -101,7 +101,7 @@ struct DataView: View {
             } header: {
                 Text("Sync folder")
             } footer: {
-                Text("Pick a folder your cloud app keeps in step (Proton Drive, Dropbox, …) on this device and the others. Each device saves its own backup there and Tide asks before restoring or merging a newer one from another device. Use one device at a time and let the cloud app finish uploading before switching.")
+                Text("Pick a folder your cloud app keeps in step (Proton Drive, Dropbox, …) on this device and the others. Each device saves its own backup there and Tides asks before restoring or merging a newer one from another device. Use one device at a time and let the cloud app finish uploading before switching.")
             }
 
             Section {
@@ -116,7 +116,7 @@ struct DataView: View {
             } header: {
                 Text("Import")
             } footer: {
-                Text("Works with Tide's own CSV, Revolut, Sparkasse and comdirect exports (recognized automatically) and exports from any bank. Possible duplicates are shown first and you decide each one.")
+                Text("Works with Tides' own CSV, Revolut, Sparkasse and comdirect exports (recognized automatically) and exports from any bank. Possible duplicates are shown first and you decide each one.")
             }
 
             Section {
@@ -184,7 +184,7 @@ struct DataView: View {
         do {
             let text = try readText(url)
             guard let table = CSVTable.parse(text), !table.rows.isEmpty else {
-                error = "This file has no rows Tide can read."
+                error = "This file has no rows Tides can read."
                 return
             }
             let request = CSVImportRequest(name: url.lastPathComponent, table: table)
@@ -262,7 +262,7 @@ struct BackupListView: View {
         .overlay {
             if files.isEmpty {
                 ContentUnavailableView("No backups yet", systemImage: "externaldrive",
-                                       description: Text("Tap Back up now, or Tide makes one each week."))
+                                       description: Text("Tap Back up now, or Tides makes one each week."))
             }
         }
         .navigationTitle("Saved backups")
@@ -300,7 +300,7 @@ struct RestoreView: View {
                         LabeledContent("Made", value: date.formatted(date: .abbreviated, time: .shortened))
                     }
                     if let version = summary.appVersion {
-                        LabeledContent("Tide version", value: version)
+                        LabeledContent("Tides version", value: version)
                     }
                 }
                 Section {
@@ -309,7 +309,7 @@ struct RestoreView: View {
                     }
                     Button("Merge into my data", systemImage: "arrow.triangle.merge") { run(.merge) }
                 } footer: {
-                    Text("Replace makes Tide exactly like the backup. Merge adds what's missing and keeps everything you have; people, categories, accounts and places with the same name are combined. Your current data is backed up first either way.")
+                    Text("Replace makes Tides exactly like the backup. Merge adds what's missing and keeps everything you have; people, categories, accounts and places with the same name are combined. Your current data is backed up first either way.")
                 }
             }
             .navigationTitle("Restore backup")
@@ -384,7 +384,7 @@ struct CSVImportView: View {
                 Section {
                     LabeledContent("File", value: request.name)
                     LabeledContent("Rows", value: "\(table.rows.count)")
-                    if isTide { Label("Tide export recognised", systemImage: "checkmark.seal.fill").foregroundStyle(TidePalette.income) }
+                    if isTide { Label("Tides export recognised", systemImage: "checkmark.seal.fill").foregroundStyle(TidePalette.income) }
                 }
 
                 if !isTide {
@@ -406,7 +406,7 @@ struct CSVImportView: View {
                     } header: {
                         Text("Columns")
                     } footer: {
-                        Text("Tide remembers this for files with the same columns.")
+                        Text("Tides remembers this for files with the same columns.")
                     }
                 }
 
@@ -427,7 +427,7 @@ struct CSVImportView: View {
                     } header: {
                         Text("Exchange rates")
                     } footer: {
-                        Text("Tide has no rate for these dates (the ECB list covers 90 days). Enter one so the amounts count correctly.")
+                        Text("Tides has no rate for these dates (the ECB list covers 90 days). Enter one so the amounts count correctly.")
                     }
                 }
 
@@ -447,7 +447,7 @@ struct CSVImportView: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(row.description.isEmpty ? "—" : row.description).lineLimit(1)
-                                    Text("\(row.date.formatted(date: .abbreviated, time: .omitted)) · \(row.kind.title)\(row.isDuplicate ? (row.looksLikeManualEntry ? " · looks like one you entered" : " · already in Tide") : "")")
+                                    Text("\(row.date.formatted(date: .abbreviated, time: .omitted)) · \(row.kind.title)\(row.isDuplicate ? (row.looksLikeManualEntry ? " · looks like one you entered" : " · already in Tides") : "")")
                                         .font(.caption)
                                         .foregroundStyle(TidePalette.secondaryText)
                                 }

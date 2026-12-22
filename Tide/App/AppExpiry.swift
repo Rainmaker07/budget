@@ -35,7 +35,7 @@ enum AppExpiry {
     static func note(now: Date = .now) -> String {
         let days = daysLeft(now: now) ?? 0
         let left = days == 0 ? "Less than a day left." : (days == 1 ? "1 day left." : "\(days) days left.")
-        return "\(left) Reinstall from Xcode before then; your data stays. Tide reminds you a day and 3 hours before."
+        return "\(left) Reinstall from Xcode before then; your data stays. Tides reminds you a day and 3 hours before."
     }
 
     /// Show a warning in the last two days.
@@ -49,9 +49,9 @@ enum AppExpiry {
         let time = expiry.formatted(date: .omitted, time: .shortened)
         return [
             ("tide.expiry.day", expiry.addingTimeInterval(-86_400),
-             "Tide expires tomorrow at \(time). Reinstall it from Xcode to keep using it; your data stays."),
+             "Tides expires tomorrow at \(time). Reinstall it from Xcode to keep using it; your data stays."),
             ("tide.expiry.hours", expiry.addingTimeInterval(-3 * 3_600),
-             "Tide expires today at \(time). Reinstall it from Xcode now; your data stays."),
+             "Tides expires today at \(time). Reinstall it from Xcode now; your data stays."),
         ].filter { $0.1 > now }
     }
 
@@ -65,7 +65,7 @@ enum AppExpiry {
         center.removePendingNotificationRequests(withIdentifiers: ["tide.expiry.day", "tide.expiry.hours"])
         for reminder in reminders {
             let content = UNMutableNotificationContent()
-            content.title = "Reinstall Tide"
+            content.title = "Reinstall Tides"
             content.body = reminder.text
             content.sound = .default
             let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: reminder.date)

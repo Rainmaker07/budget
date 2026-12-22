@@ -1,4 +1,4 @@
-# Tide — product plan
+# Tides — product plan
 
 A native iOS 27 budget app with a heavy Apple / Liquid Glass aesthetic,
 built for couples sharing one budget.
@@ -236,6 +236,10 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
+
+### ✅ v0.9.1 — Tides
+The app is now called Tides, with the Moonset icon. Identifiers, the iCloud
+container and data file names keep "Tide".
 
 ### ✅ v0.9.0 — Faster
 Backups and imports, Activity, charts, reports, logos, Mac window switching; transactions indexed by date.

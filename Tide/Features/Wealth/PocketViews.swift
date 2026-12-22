@@ -371,7 +371,7 @@ struct ConvertToPocketSheet: View {
                             onDone()
                         }
                     } footer: {
-                        Text("Tide saves a backup first (Settings → Backups).")
+                        Text("Tides saves a backup first (Settings → Backups).")
                     }
                 }
             }

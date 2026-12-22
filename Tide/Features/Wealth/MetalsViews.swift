@@ -51,7 +51,7 @@ struct MetalsSection: View {
                             .font(.caption)
                             .foregroundStyle(TidePalette.accent(for: .watch))
                     }
-                    Text("Prices update after Xetra opens (9:00) and closes (17:30), the first time Tide is open after each.")
+                    Text("Prices update after Xetra opens (9:00) and closes (17:30), the first time Tides is open after each.")
                         .font(.caption)
                         .foregroundStyle(TidePalette.secondaryText)
                 }
@@ -219,7 +219,7 @@ struct MetalItemEditor: View {
                     AmountTextField(title: "Bought for (optional)", value: $boughtFor, currency: account.currency)
                     DatePicker("Bought on", selection: $date, displayedComponents: .date)
                 } footer: {
-                    Text("With a purchase price Tide shows your gain or loss.")
+                    Text("With a purchase price Tides shows your gain or loss.")
                 }
                 if item != nil {
                     Section {

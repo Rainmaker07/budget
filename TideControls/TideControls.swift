@@ -22,7 +22,7 @@ struct AddTransactionControl: ControlWidget {
             }
         }
         .displayName("Add transaction")
-        .description("Opens Quick Add in Tide.")
+        .description("Opens Quick Add in Tides.")
     }
 }
 
@@ -34,7 +34,7 @@ struct ScanReceiptControl: ControlWidget {
             }
         }
         .displayName("Scan receipt")
-        .description("Scans a receipt into a new transaction in Tide.")
+        .description("Scans a receipt into a new transaction in Tides.")
     }
 }
 

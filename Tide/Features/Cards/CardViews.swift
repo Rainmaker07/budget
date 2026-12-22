@@ -38,7 +38,7 @@ struct CardsScreen: View {
                 }
                 .buttonStyle(.plain)
             } footer: {
-                Text("Shop and membership cards. Tap one to show its code full screen, brighter, at the till. Cards stay on this device and in your Tide backups.")
+                Text("Shop and membership cards. Tap one to show its code full screen, brighter, at the till. Cards stay on this device and in your Tides backups.")
             }
             Section {
                 NavigationLink {
@@ -47,7 +47,7 @@ struct CardsScreen: View {
                     Label("Apple Wallet", systemImage: "wallet.pass.fill")
                 }
             } footer: {
-                Text("Needs a paid Apple Developer account. Until it is set up, cards are shown inside Tide.")
+                Text("Needs a paid Apple Developer account. Until it is set up, cards are shown inside Tides.")
             }
         }
         .navigationTitle("Loyalty cards")

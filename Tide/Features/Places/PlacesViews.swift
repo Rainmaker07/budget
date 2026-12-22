@@ -274,7 +274,7 @@ struct PlaceDetailView: View {
                 Task { await LogoService.refetch(place, context: context) }
             }
         } message: {
-            Text("Tide uses the website to find the right logo.")
+            Text("Tides uses the website to find the right logo.")
         }
         .sheet(isPresented: $choosingCountry) {
             CountryPicker(selection: Binding(

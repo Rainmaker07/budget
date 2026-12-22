@@ -24,7 +24,7 @@ struct StorageView: View {
             Section {
                 Button("Clear cache", systemImage: "trash", role: .destructive) { confirming = true }
             } footer: {
-                Text(cleared ? "Cleared. Tide rebuilds what it needs as you go."
+                Text(cleared ? "Cleared. Tides rebuilds what it needs as you go."
                      : "Safe at any time: nothing of yours is deleted. The first visit to each screen afterwards is a little slower.")
             }
         }

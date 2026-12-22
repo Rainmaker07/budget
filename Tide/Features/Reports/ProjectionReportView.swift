@@ -95,7 +95,7 @@ struct ProjectionReportView: View {
         }
 
         Text(result.basedOnMonths == 0
-             ? "Not enough history yet: once you have a full month of income and spending, Tide projects from it."
+             ? "Not enough history yet: once you have a full month of income and spending, Tides projects from it."
              : "A straight line from the average of income minus spending over the last \(result.basedOnMonths == 1 ? "month" : "\(result.basedOnMonths) months"). It doesn't include investment growth, price changes, interest or one-off events; the range widens with how much months usually differ.")
             .font(.caption)
             .foregroundStyle(TidePalette.secondaryText)

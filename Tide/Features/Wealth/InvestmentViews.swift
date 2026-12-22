@@ -849,7 +849,7 @@ struct InvestmentChartCard: View {
                 .frame(height: 190)
                 .overlay {
                     if data.points.count < 2 {
-                        Text(range == .day ? "Prices from today appear as Tide updates them." : "Not enough history yet.")
+                        Text(range == .day ? "Prices from today appear as Tides updates them." : "Not enough history yet.")
                             .font(.caption)
                             .foregroundStyle(TidePalette.secondaryText)
                     }

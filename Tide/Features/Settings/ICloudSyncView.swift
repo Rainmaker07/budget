@@ -22,12 +22,12 @@ struct ICloudSyncView: View {
                     if newValue { confirming = true } else { isOn = false; ICloudSync.set(false) }
                 }))
             } footer: {
-                Text("Keeps your budget, accounts, transactions and settings the same on your devices, through your private iCloud (nobody else can see it). Turn it on first on the device that has your data (your Mac, if that is where it is). On another device, install Tide fresh and turn it on before adding anything.")
+                Text("Keeps your budget, accounts, transactions and settings the same on your devices, through your private iCloud (nobody else can see it). Turn it on first on the device that has your data (your Mac, if that is where it is). On another device, install Tides fresh and turn it on before adding anything.")
             }
 
             if isOn != ICloudSync.activeThisLaunch {
                 Section {
-                    Label(isOn ? "Close and open Tide again to start syncing." : "Close and open Tide again to stop syncing.",
+                    Label(isOn ? "Close and open Tides again to start syncing." : "Close and open Tides again to stop syncing.",
                           systemImage: "arrow.clockwise")
                 }
             }
@@ -43,7 +43,7 @@ struct ICloudSyncView: View {
             }
             if let error = status.startupError {
                 Section {
-                    Text("iCloud couldn't start, so Tide is running without it: \(error)")
+                    Text("iCloud couldn't start, so Tides is running without it: \(error)")
                         .font(.footnote)
                         .foregroundStyle(.red)
                 } footer: {
@@ -71,12 +71,12 @@ struct ICloudSyncView: View {
                 } footer: {
                     Text(ICloudSync.isParticipant
                          ? "You are using a budget shared with you. Manage sharing shows who has access and lets you leave."
-                         : "Your partner gets a link; when they open it in Tide, you both see and edit the same budget, with the same iCloud encryption. They need Tide installed and shouldn't add anything before joining. You can stop sharing at any time.")
+                         : "Your partner gets a link; when they open it in Tides, you both see and edit the same budget, with the same iCloud encryption. They need Tides installed and shouldn't add anything before joining. You can stop sharing at any time.")
                 }
             }
             if sharingService.needsRestart {
                 Section {
-                    Label("Close and open Tide again to open the shared budget.", systemImage: "arrow.clockwise")
+                    Label("Close and open Tides again to open the shared budget.", systemImage: "arrow.clockwise")
                         .foregroundStyle(.orange)
                 }
             }
@@ -85,7 +85,7 @@ struct ICloudSyncView: View {
                     Label("There are \(ICloudSync.householdCount(context)) budgets in this store", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                 } footer: {
-                    Text("Two devices each started their own budget before they met. Tide shows the older one and leaves the other untouched; nothing is merged or deleted without you. To combine them, restore a backup of one of them into the other (Settings ▸ Data ▸ Restore from backup ▸ Merge), then tell me and I'll help clean up.")
+                    Text("Two devices each started their own budget before they met. Tides shows the older one and leaves the other untouched; nothing is merged or deleted without you. To combine them, restore a backup of one of them into the other (Settings ▸ Data ▸ Restore from backup ▸ Merge), then tell me and I'll help clean up.")
                 }
             }
         }
@@ -105,7 +105,7 @@ struct ICloudSyncView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Tide saves a backup first. Everything on this device is then copied to your iCloud. If another device already uses Tide with its own data, turn sync on there only after deleting the app and installing it fresh, or you will get two budgets.")
+            Text("Tides saves a backup first. Everything on this device is then copied to your iCloud. If another device already uses Tides with its own data, turn sync on there only after deleting the app and installing it fresh, or you will get two budgets.")
         }
     }
 

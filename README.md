@@ -1,6 +1,6 @@
-# Tide
+# Tides
 
-**Version 0.9.0** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
+**Version 0.9.1** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
 
 A calm, Liquid Glass budget app for couples, for iOS 27 and macOS 27.
 
@@ -62,10 +62,10 @@ Screenshots from every CI build are on the
 3. Plug in your iPhone (or pick it over Wi-Fi), select it as the run
    destination, and press **Run**.
 
-Updating from an older version keeps your data: Tide upgrades its database
+Updating from an older version keeps your data: Tides upgrades its database
 automatically on first launch.
 
-With a free Apple ID the app stops opening 7 days after installing. Tide
+With a free Apple ID the app stops opening 7 days after installing. Tides
 shows the exact time in Settings → About and reminds you a day and 3 hours
 before; just press **Run** in Xcode again (your data stays).
 

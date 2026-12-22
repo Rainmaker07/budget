@@ -17,6 +17,17 @@ final class PersistenceController {
 
     var viewContext: NSManagedObjectContext { container.viewContext }
 
+    /// The Mac app isn't sandboxed, so its default data folder can follow the
+    /// app's name. It stays in "Tide" after the rename to Tides, or the app
+    /// would open an empty budget.
+    nonisolated static func keepingDataFolder(_ url: URL) -> URL {
+        let folder = url.deletingLastPathComponent()
+        guard folder.lastPathComponent == "Tides" else { return url }
+        return folder.deletingLastPathComponent()
+            .appendingPathComponent("Tide", isDirectory: true)
+            .appendingPathComponent(url.lastPathComponent)
+    }
+
     /// - Parameters:
     ///   - inMemory: use a throwaway store (demo data, previews, tests).
     ///   - storeURL: a specific SQLite file (tests); defaults to the app's store.
@@ -28,6 +39,10 @@ final class PersistenceController {
             description.url = URL(fileURLWithPath: "/dev/null")
         } else if let storeURL {
             description.url = storeURL
+        } else if let url = description.url {
+            #if os(macOS)
+            description.url = Self.keepingDataFolder(url)
+            #endif
         }
         // iCloud only for the real store, when switched on in Settings (never
         // in demo mode, previews or tests).
@@ -73,7 +88,7 @@ final class PersistenceController {
             do {
                 try StoreMigrator.migrateIfNeeded(storeAt: url)
             } catch {
-                fatalError("Tide could not upgrade its data store: \(error)")
+                fatalError("Tides could not upgrade its data store: \(error)")
             }
         }
 
@@ -87,12 +102,12 @@ final class PersistenceController {
             container.persistentStoreDescriptions = [plain]
             nonisolated(unsafe) var retryError: Error?
             container.loadPersistentStores { _, error in retryError = error }
-            if let retryError { fatalError("Tide could not open its data store: \(retryError)") }
+            if let retryError { fatalError("Tides could not open its data store: \(retryError)") }
             let message = loadError.localizedDescription
             Task { @MainActor in ICloudStatus.shared.startupError = message }
         } else if let loadError {
             // A store that can't open is unrecoverable at this stage.
-            fatalError("Tide could not open its data store: \(loadError)")
+            fatalError("Tides could not open its data store: \(loadError)")
         } else if usesCloud {
             ICloudSync.activeThisLaunch = true
             if let sharedURL { sharedStore = container.persistentStoreCoordinator.persistentStore(for: sharedURL) }

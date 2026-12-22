@@ -290,7 +290,7 @@ public enum Revolut {
                 }
                 item.payee = "\(item.currency.rawValue) → \(item.toCurrency?.rawValue ?? "?")"
                 if other == nil || other == row.currency {
-                    item.note = "Other currency unknown; change it in Tide after importing"
+                    item.note = "Other currency unknown; change it in Tides after importing"
                 }
             } else if row.typeKey == "interest" {
                 item.kind = row.amount < 0 ? .expense : .income

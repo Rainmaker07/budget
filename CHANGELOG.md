@@ -1,7 +1,13 @@
 # Changelog
 
-All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
+All notable changes to Tides. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
+
+## 0.9.1
+
+- **New name: Tides.** Shown under the icon, on the Mac, and throughout the app, reports and new export file names. Your data carries over: the internal identifiers, the iCloud container, the database and the sync folder file names are unchanged, and older backups still open.
+- **New main icon, Moonset.** The same glass style as before, with the moon now setting behind the waves instead of sitting in front of them, plus dark and tinted versions. The other icon choices are unchanged.
+- **Mac:** the built app is now `Tides.app`. It keeps reading the same data folder as before. If an old `Tide.app` is still around, you can delete the app itself; your data stays.
 
 ## 0.9.0 — Faster
 

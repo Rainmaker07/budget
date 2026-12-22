@@ -108,7 +108,7 @@ final class MarketData {
             case .limit: "EODHD's daily limit is used up. Prices update again tomorrow."
             case .http(let code): "EODHD answered with error \(code)."
             case .noData: "EODHD has no price for this symbol."
-            case .budget: "Tide's daily price budget is used up (it keeps 2 of 20 requests in reserve)."
+            case .budget: "Tides' daily price budget is used up (it keeps 2 of 20 requests in reserve)."
             }
         }
     }

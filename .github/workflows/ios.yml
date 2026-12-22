@@ -287,11 +287,11 @@ jobs:
           # "[mac-profile]" rounds compare setups; a release times the app once.
           COMPARE: ${{ contains(github.event.head_commit.message, '[mac-profile]') }}
         run: |
-          APP=build-release/Build/Products/Release/Tide.app
+          APP=build-release/Build/Products/Release/Tides.app
           mkdir -p profile
           run_timing() {
             NAME=$1; shift
-            "$APP/Contents/MacOS/Tide" -demo YES -benchmark YES "$@" > "tab-timing-$NAME.log" 2>&1 &
+            "$APP/Contents/MacOS/Tides" -demo YES -benchmark YES "$@" > "tab-timing-$NAME.log" 2>&1 &
             PID=$!
             # CPU profile of the switches: the main thread's call tree, sampled every 1 ms.
             # Rounds 2 to 4 only: by then every tab has been built once.
@@ -364,10 +364,10 @@ jobs:
       - name: Screenshot the Mac app
         continue-on-error: true
         run: |
-          APP=build/Build/Products/Debug/Tide.app
+          APP=build/Build/Products/Debug/Tides.app
           mkdir -p mac-screenshots
           for tab in home activity plan wealth reports; do
-            "$APP/Contents/MacOS/Tide" -demo YES -tab "$tab" &
+            "$APP/Contents/MacOS/Tides" -demo YES -tab "$tab" &
             PID=$!
             sleep 10
             screencapture -x "mac-screenshots/mac-$tab.png" || true

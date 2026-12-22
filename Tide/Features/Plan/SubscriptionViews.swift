@@ -60,7 +60,7 @@ struct SubscriptionsView: View {
                 GlassCard(padding: 4) {
                     VStack(spacing: 0) {
                         if active.isEmpty {
-                            Text("Add subscriptions with +, or confirm the ones Tide finds in your charges. Places with several (like Apple) can be separated by amount.")
+                            Text("Add subscriptions with +, or confirm the ones Tides finds in your charges. Places with several (like Apple) can be separated by amount.")
                                 .font(.subheadline).foregroundStyle(TidePalette.secondaryText).padding(14)
                         }
                         ForEach(active, id: \.objectID) { subscription in link(subscription) }
@@ -192,7 +192,7 @@ struct SubscriptionsView: View {
                     }
                 }
             }
-            Text("Tide only sees the charges, not whether you use it. Change how often it asks, or turn it off, in Settings.")
+            Text("Tides only sees the charges, not whether you use it. Change how often it asks, or turn it off, in Settings.")
                 .font(.caption)
                 .foregroundStyle(TidePalette.secondaryText)
                 .padding(.horizontal, 4)
@@ -681,7 +681,7 @@ private struct SubscriptionCancelSheet: View {
                 Section {
                     DatePicker("Access ends", selection: $endsOn, displayedComponents: .date)
                 } footer: {
-                    Text("Usually the end of the period you've paid for. It stays in the list until then, without counting as an upcoming charge. If it's charged again anyway, Tide flags it.")
+                    Text("Usually the end of the period you've paid for. It stays in the list until then, without counting as an upcoming charge. If it's charged again anyway, Tides flags it.")
                 }
             }
             .navigationTitle("Cancelled")

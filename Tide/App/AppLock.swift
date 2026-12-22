@@ -68,7 +68,7 @@ final class AppLock {
     /// Turning the lock on asks once, so you know it works.
     static func enable() async -> Bool {
         let context = LAContext()
-        let ok = (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Turn on the lock for Tide")) ?? false
+        let ok = (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Turn on the lock for Tides")) ?? false
         if ok { AppLock.isEnabled = true }
         return ok
     }
@@ -85,7 +85,7 @@ struct LockScreen: View {
                 Image(systemName: "lock.fill")
                     .font(.system(size: 44, weight: .semibold))
                     .foregroundStyle(TidePalette.accent(for: .calm))
-                Text("Tide is locked").font(.title2.weight(.bold))
+                Text("Tides is locked").font(.title2.weight(.bold))
                 Button {
                     Task { await lock.unlock() }
                 } label: {

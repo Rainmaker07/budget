@@ -139,22 +139,22 @@ struct ReinstallSheet: View {
                     Text(AppExpiry.note()).font(.footnote).foregroundStyle(TidePalette.secondaryText)
                 }
                 Section("Reinstall") {
-                    Text("1. Connect your iPhone to your Mac and open Tide in Xcode.")
-                    Text("2. Press Run (⌘R). Tide is installed over the old one; your data stays.")
+                    Text("1. Connect your iPhone to your Mac and open Tides in Xcode.")
+                    Text("2. Press Run (⌘R). Tides is installed over the old one; your data stays.")
                 }
                 Section {
                     Text("A new build keeps the same date: Xcode reuses its signing profile until it runs out. To get a fresh 7 days early:")
                     Text("1. On your Mac, open ~/Library/Developer/Xcode/UserData/Provisioning Profiles (Finder → Go → Go to Folder…).")
-                    Text("2. Delete Tide's profile (or all of them; Xcode makes what it needs).")
-                    Text("3. Run Tide again. Xcode makes a new profile valid for 7 days, and this date moves.")
+                    Text("2. Delete Tides' profile (or all of them; Xcode makes what it needs).")
+                    Text("3. Run Tides again. Xcode makes a new profile valid for 7 days, and this date moves.")
                 } header: {
                     Text("Why the date didn't move")
                 } footer: {
-                    Text("Don't delete Tide from the iPhone: that deletes its data. Make a backup first in Settings → Export, import & backups if you're unsure.")
+                    Text("Don't delete Tides from the iPhone: that deletes its data. Make a backup first in Settings → Export, import & backups if you're unsure.")
                 }
             }
             .font(.subheadline)
-            .navigationTitle("Reinstall Tide")
+            .navigationTitle("Reinstall Tides")
             .inlineTitle()
             .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {

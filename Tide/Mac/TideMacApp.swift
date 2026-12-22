@@ -29,7 +29,7 @@ struct TideMacApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("Tide", id: "main") {
+        WindowGroup("Tides", id: "main") {
             if let model {
                 MacWindowRoot(primary: model, lock: lock)
             } else {
@@ -55,7 +55,7 @@ struct TideMacApp: App {
             }
         }
 
-        MenuBarExtra("Tide", systemImage: "drop.fill") {
+        MenuBarExtra("Tides", systemImage: "drop.fill") {
             Button("Add Transaction…") {
                 NSApp.activate(ignoringOtherApps: true)
                 if NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) {
@@ -69,9 +69,9 @@ struct TideMacApp: App {
                 NSApp.activate(ignoringOtherApps: true)
                 openWindow(id: "main")
             }
-            Button("Open Tide") { NSApp.activate(ignoringOtherApps: true) }
+            Button("Open Tides") { NSApp.activate(ignoringOtherApps: true) }
             Divider()
-            Button("Quit Tide") { NSApp.terminate(nil) }
+            Button("Quit Tides") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
         }
 

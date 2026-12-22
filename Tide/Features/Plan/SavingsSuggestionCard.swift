@@ -52,7 +52,7 @@ struct SavingsSuggestionCard: View {
                         .font(.caption)
                         .foregroundStyle(TidePalette.secondaryText)
                 }
-                Text("Planning it sets this month's budget for the goal's category. Tide never moves money for you.")
+                Text("Planning it sets this month's budget for the goal's category. Tides never moves money for you.")
                     .font(.caption)
                     .foregroundStyle(TidePalette.secondaryText)
                 HStack {

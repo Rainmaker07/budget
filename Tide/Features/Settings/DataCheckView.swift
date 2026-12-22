@@ -16,7 +16,7 @@ struct DataCheckView: View {
     var body: some View {
         TideForm {
             Section {} footer: {
-                Text("Tide looks for values that older versions may have saved wrongly, and for duplicates. Nothing changes until you choose it. A backup is saved before the first change.")
+                Text("Tides looks for values that older versions may have saved wrongly, and for duplicates. Nothing changes until you choose it. A backup is saved before the first change.")
             }
             if let issues {
                 if issues.isEmpty {

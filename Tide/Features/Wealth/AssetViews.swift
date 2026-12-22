@@ -149,7 +149,7 @@ struct AssetEditorSheet: View {
                         AmountTextField(title: "Worth", value: $value, currency: model.currency)
                         DatePicker("As of", selection: $date, in: ...Date.now, displayedComponents: .date)
                     } footer: {
-                        Text("You update the value yourself later, as often as you like; Tide keeps the history.")
+                        Text("You update the value yourself later, as often as you like; Tides keeps the history.")
                     }
                 }
             }

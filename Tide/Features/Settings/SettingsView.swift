@@ -257,7 +257,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Subscription check-in")
                 } footer: {
-                    Text("Tide can't tell whether you use a subscription, so now and then it asks in Plan → Subscriptions: Yes, Not sure or Cancel.")
+                    Text("Tides can't tell whether you use a subscription, so now and then it asks in Plan → Subscriptions: Yes, Not sure or Cancel.")
                 }
 
                 Section {
@@ -310,8 +310,8 @@ struct SettingsView: View {
                     Text("Privacy")
                 } footer: {
                     Text(lockEnabled
-                         ? "Tide asks for \(AppLock.biometryName) when it opens and after being away. Your passcode works too. Balances are hidden in the app switcher."
-                         : "Ask for \(AppLock.biometryName) when Tide opens.")
+                         ? "Tides asks for \(AppLock.biometryName) when it opens and after being away. Your passcode works too. Balances are hidden in the app switcher."
+                         : "Ask for \(AppLock.biometryName) when Tides opens.")
                 }
 
                 #if os(macOS)

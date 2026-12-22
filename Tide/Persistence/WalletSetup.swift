@@ -62,7 +62,7 @@ struct WalletSetup {
 
         var errorDescription: String? {
             switch self {
-            case .badCertificate: "That file isn't a certificate Tide can read. Use the .cer file from Apple."
+            case .badCertificate: "That file isn't a certificate Tides can read. Use the .cer file from Apple."
             case .noIdentity: "The .p12 file didn't open. Check its password."
             case .signingFailed: "The pass couldn't be signed with this certificate."
             case .notSetUp: "Apple Wallet isn't set up yet (Settings ▸ Apple Wallet)."

@@ -17,12 +17,12 @@ Needs the paid Apple Developer account.
    (icloud.developer.apple.com) ▸ the container ▸ **Deploy Schema Changes to
    Production**. TestFlight and App Store builds use the Production
    environment, which stays empty until you deploy.
-6. **Your data is on the Mac:** turn sync on first on the Mac (Settings ▸ iCloud sync, then quit and reopen Tide). Wait until Settings shows a "Last synced" time.
-7. **Second device:** install Tide fresh, sign in to the same iCloud, turn
-   sync on before adding anything. Tide waits up to 10 seconds on its first
+6. **Your data is on the Mac:** turn sync on first on the Mac (Settings ▸ iCloud sync, then quit and reopen Tides). Wait until Settings shows a "Last synced" time.
+7. **Second device:** install Tides fresh, sign in to the same iCloud, turn
+   sync on before adding anything. Tides waits up to 10 seconds on its first
    start for the budget to arrive.
 
-If two devices are both offline when a bill is due, each adds it; Tide lists
+If two devices are both offline when a bill is due, each adds it; Tides lists
 the pair in Settings ▸ Check my data.
 
 Every new schema version (a new field or table) needs steps 4 and 5 again.
@@ -34,11 +34,11 @@ failed record.
 
 ## Sharing with your partner
 
-- Your partner needs Tide (same TestFlight build or newer), signed in to their
+- Your partner needs Tides (same TestFlight build or newer), signed in to their
   own iCloud, with no data of their own yet.
 - You: Settings ▸ iCloud sync ▸ Invite your partner… (sync must be on and
-  Tide restarted since turning it on). Send the link.
-- Partner: open the link; Tide asks to restart; after that the shared budget
+  Tides restarted since turning it on). Send the link.
+- Partner: open the link; Tides asks to restart; after that the shared budget
   opens. New data they add goes into the shared budget.
 - The sharing records live in your private iCloud zone; the CloudKit schema
   needs deploying to Production as for sync (step 5).

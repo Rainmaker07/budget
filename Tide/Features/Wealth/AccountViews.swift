@@ -122,7 +122,7 @@ struct AccountEditorView: View {
                     } footer: {
                         Text(kind == .cash && !cashFollowsTransactions
                              ? "The cash you have. It stays at this until you change it with Set balance… or a month-end check-in."
-                             : "Tide adds and subtracts transactions from this. Correct it any time with a month-end check-in.")
+                             : "Tides adds and subtracts transactions from this. Correct it any time with a month-end check-in.")
                     }
                 }
 
@@ -672,8 +672,8 @@ struct AccountDetailView: View {
             }
         } message: {
             Text(account.kind.isLiability
-                 ? "Enter what you owe right now. Tide adjusts the starting point; no transaction is added."
-                 : "Enter the balance right now. Tide adjusts the starting point; no transaction is added.")
+                 ? "Enter what you owe right now. Tides adjusts the starting point; no transaction is added."
+                 : "Enter the balance right now. Tides adjusts the starting point; no transaction is added.")
         }
         .alert("Correct cash", isPresented: $correctingCash) {
             TextField(Money(InvestmentStore.portfolio(account).cash, account.currency).formatted(), text: $cashText)
@@ -688,7 +688,7 @@ struct AccountDetailView: View {
                 }
             }
         } message: {
-            Text("Enter the cash your broker shows. Tide is \(Money(InvestmentStore.portfolio(account).cash, account.currency).formatted()) now; the difference is kept out of your returns.")
+            Text("Enter the cash your broker shows. Tides is \(Money(InvestmentStore.portfolio(account).cash, account.currency).formatted()) now; the difference is kept out of your returns.")
         }
         .sheet(isPresented: $settingMetalPrice) { MetalPriceSheet() }
         .sheet(item: $t212Table) { request in Trading212ImportView(account: account, table: request.table) }
@@ -740,7 +740,7 @@ struct CheckInView: View {
                             Text((saved != nil && saved != computed
                                   ? "Confirmed before: \(Money(display(start, account), account.currency).formatted()) · "
                                   : "")
-                                 + "Tide calculated \(Money(display(computed, account), account.currency).formatted())\(account.kind.isLiability ? " owed" : "")")
+                                 + "Tides calculated \(Money(display(computed, account), account.currency).formatted())\(account.kind.isLiability ? " owed" : "")")
                                 .font(.caption)
                                 .foregroundStyle(TidePalette.secondaryText)
                         }

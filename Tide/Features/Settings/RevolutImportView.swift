@@ -101,10 +101,10 @@ struct RevolutImportView: View {
                     Text("\(bank) accounts in this file")
                 } footer: {
                     Text(isSparkasse
-                         ? "Choose the Tide account for your Sparkasse account (by its IBAN). Tide remembers it."
+                         ? "Choose the Tides account for your Sparkasse account (by its IBAN). Tides remembers it."
                          : isComdirect
-                         ? "Choose the Tide account for each comdirect account in the file. Tide asks once and remembers it."
-                         : "Revolut lists each of its accounts (\"products\") separately. Choose the Tide account for each one, or a pocket inside an account.")
+                         ? "Choose the Tides account for each comdirect account in the file. Tides asks once and remembers it."
+                         : "Revolut lists each of its accounts (\"products\") separately. Choose the Tides account for each one, or a pocket inside an account.")
                 }
 
                 if !names.isEmpty {
@@ -128,7 +128,7 @@ struct RevolutImportView: View {
                     } header: {
                         Text("Money from people")
                     } footer: {
-                        Text("What should money received from these senders be? Income counts in your budget; “Paid by” only adds to the account, like a gift. Tide asks every time.")
+                        Text("What should money received from these senders be? Income counts in your budget; “Paid by” only adds to the account, like a gift. Tides asks every time.")
                     }
                 }
 
@@ -490,7 +490,7 @@ struct RevolutImportView: View {
 
     private func detail(_ item: Revolut.Item, duplicate: Bool) -> String {
         let date = item.date.formatted(date: .abbreviated, time: .shortened)
-        if duplicate { return "\(date) · already in Tide" }
+        if duplicate { return "\(date) · already in Tides" }
         switch item.kind {
         case .skip: return "\(date) · skipped: \(item.note ?? "")"
         case .transfer:
@@ -650,7 +650,7 @@ struct BankCSVImporter: ViewModifier {
                     let data = try Data(contentsOf: url)
                     let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
                     guard let table = CSVTable.parse(text), !table.rows.isEmpty else {
-                        error = "This file has no rows Tide can read."
+                        error = "This file has no rows Tides can read."
                         return
                     }
                     let request = CSVImportRequest(name: url.lastPathComponent, table: table)

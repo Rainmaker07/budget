@@ -38,7 +38,7 @@ final class SharingService {
         return try await withCheckedThrowingContinuation { continuation in
             container.share([household], to: nil) { _, share, ckContainer, error in
                 if let share, let ckContainer {
-                    share[CKShare.SystemFieldKey.title] = "Our Budget (Tide)" as CKRecordValue
+                    share[CKShare.SystemFieldKey.title] = "Our Budget (Tides)" as CKRecordValue
                     continuation.resume(returning: Prepared(share: share, container: ckContainer))
                 } else {
                     continuation.resume(throwing: error ?? CKError(.internalError))
@@ -92,7 +92,7 @@ final class SharingService {
         let own = NSFetchRequest<NSManagedObject>(entityName: "LedgerEntry")
         own.affectedStores = persistence.container.persistentStoreCoordinator.persistentStores.filter { $0 != shared }
         guard ((try? persistence.viewContext.count(for: own)) ?? 0) == 0 else {
-            SharingService.shared.message = "A budget shared with you arrived, but this device has transactions of its own, so Tide keeps showing them. Open the invitation link here to switch."
+            SharingService.shared.message = "A budget shared with you arrived, but this device has transactions of its own, so Tides keeps showing them. Open the invitation link here to switch."
             return
         }
         ICloudSync.becomeParticipant()
@@ -127,7 +127,7 @@ struct CloudSharingView: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     final class Coordinator: NSObject, UICloudSharingControllerDelegate {
-        func itemTitle(for csc: UICloudSharingController) -> String? { "Our Budget (Tide)" }
+        func itemTitle(for csc: UICloudSharingController) -> String? { "Our Budget (Tides)" }
         func cloudSharingController(_ csc: UICloudSharingController, failedToSaveShareWithError error: Error) {
             Task { @MainActor in SharingService.shared.message = "Sharing failed: \(error.localizedDescription)" }
         }

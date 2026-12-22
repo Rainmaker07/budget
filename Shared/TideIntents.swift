@@ -33,7 +33,7 @@ extension Notification.Name {
 /// `openAppWhenRun` makes iOS launch Tide and run it there.
 struct AddTransactionIntent: AppIntent {
     static let title: LocalizedStringResource = "Add transaction"
-    static let description = IntentDescription("Opens Quick Add in Tide.")
+    static let description = IntentDescription("Opens Quick Add in Tides.")
     static let openAppWhenRun = true
 
     @MainActor
@@ -46,7 +46,7 @@ struct AddTransactionIntent: AppIntent {
 /// Opens Quick Add with the receipt scanner.
 struct ScanReceiptIntent: AppIntent {
     static let title: LocalizedStringResource = "Scan receipt"
-    static let description = IntentDescription("Opens Tide's receipt scanner.")
+    static let description = IntentDescription("Opens Tides' receipt scanner.")
     static let openAppWhenRun = true
 
     @MainActor

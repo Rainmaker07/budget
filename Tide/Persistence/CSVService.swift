@@ -61,7 +61,7 @@ enum CSVService {
                             context: NSManagedObjectContext) throws -> URL {
         let label = tag.map { " \(($0.name ?? "tag").replacingOccurrences(of: "/", with: "-"))" } ?? ""
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Tide Transactions\(label) \(Date.now.formatted(.iso8601.year().month().day())).csv")
+            .appendingPathComponent("Tides Transactions\(label) \(Date.now.formatted(.iso8601.year().month().day())).csv")
         try export(household, from: start, to: end, tag: tag, context: context).write(to: url, atomically: true, encoding: .utf8)
         return url
     }

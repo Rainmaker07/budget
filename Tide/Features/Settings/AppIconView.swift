@@ -14,7 +14,7 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
     /// The alternate icon's asset name (nil for the default).
     var iconName: String? { self == .standard ? nil : "AppIcon-\(rawValue)" }
     var preview: String { "IconPreview-\(rawValue)" }
-    var title: String { self == .standard ? "Tide" : rawValue }
+    var title: String { self == .standard ? "Tides" : rawValue }
 
     static var current: AppIconChoice {
         #if os(iOS)

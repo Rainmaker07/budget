@@ -16,7 +16,7 @@ enum StoreMigrator {
         case unknownModel
 
         var errorDescription: String? {
-            "This data was made by a newer or unknown version of Tide."
+            "This data was made by a newer or unknown version of Tides."
         }
     }
 

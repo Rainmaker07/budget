@@ -72,14 +72,14 @@ final class SpotlightIndexer {
             guard let name = place.name, !name.isEmpty else { continue }
             let attributes = CSSearchableItemAttributeSet(contentType: .content)
             attributes.title = name
-            attributes.contentDescription = "Place in Tide"
+            attributes.contentDescription = "Place in Tides"
             items.append(CSSearchableItem(uniqueIdentifier: "place:\(name)", domainIdentifier: Self.domain, attributeSet: attributes))
         }
 
         for account in (try? context.fetch(NSFetchRequest<Account>(entityName: "Account"))) ?? [] {
             let attributes = CSSearchableItemAttributeSet(contentType: .content)
             attributes.title = account.displayName
-            attributes.contentDescription = "Account in Tide"
+            attributes.contentDescription = "Account in Tides"
             items.append(CSSearchableItem(uniqueIdentifier: "account:\(account.objectID.uriRepresentation().absoluteString)",
                                           domainIdentifier: Self.domain, attributeSet: attributes))
         }

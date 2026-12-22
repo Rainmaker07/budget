@@ -83,7 +83,7 @@ struct ReportDocument {
             newPage()
             y += draw(title, font: titleFont, x: margin, width: page.width - margin * 2) + 2
             y += draw(subtitle, font: bodyFont, color: gray, x: margin, width: page.width - margin * 2)
-            y += draw("Tide \(AppInfo.version) · \(Date.now.formatted(date: .abbreviated, time: .shortened))",
+            y += draw("Tides \(AppInfo.version) · \(Date.now.formatted(date: .abbreviated, time: .shortened))",
                       font: bodyFont, color: gray, x: margin, width: page.width - margin * 2) + 14
 
             for table in tables {
@@ -147,7 +147,7 @@ struct ReportDocument {
         newPage()
         y += draw(title, font: titleFont, x: margin, width: page.width - margin * 2) + 2
         y += draw(subtitle, font: bodyFont, color: gray, x: margin, width: page.width - margin * 2)
-        y += draw("Tide \(AppInfo.version) · \(Date.now.formatted(date: .abbreviated, time: .shortened))",
+        y += draw("Tides \(AppInfo.version) · \(Date.now.formatted(date: .abbreviated, time: .shortened))",
                   font: bodyFont, color: gray, x: margin, width: page.width - margin * 2) + 14
         for table in tables {
             if y > page.height - margin - 80 { newPage() }
@@ -179,7 +179,7 @@ struct ReportDocument {
 
     private var fileName: String {
         let safe = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        return "Tide \(safe) \(Date.now.formatted(.iso8601.year().month().day()))"
+        return "Tides \(safe) \(Date.now.formatted(.iso8601.year().month().day()))"
     }
 }
 
