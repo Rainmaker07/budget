@@ -3,6 +3,23 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.8.8 — iCloud sync and sharing
+
+### Fixed
+- Upgrading the database now happens in the same file, so iCloud keeps its
+  bookkeeping and doesn't upload everything again. The shared budget is
+  upgraded too.
+- A new device waits for the first download before adding starter categories,
+  places or recurring items, and no longer freezes while it looks for your
+  budget.
+- Recurring items wait for other devices' changes before adding a bill.
+- Month totals and balances refresh when changes arrive.
+- A failing upload stays visible until an upload succeeds.
+- A share invitation opens Tide even when it was closed.
+- Your partner's other devices find the shared budget.
+- The sync folder only writes when something changed, and keeps asking about
+  another device's file until you answer.
+
 ## 0.8.7 — Keeping your data safe
 
 ### New

@@ -69,7 +69,7 @@ final class PersistenceController {
         }
         container.persistentStoreDescriptions = descriptions
 
-        if !inMemory, let url = description.url {
+        for url in [description.url, sharedURL].compactMap({ $0 }) where !inMemory {
             do {
                 try StoreMigrator.migrateIfNeeded(storeAt: url)
             } catch {
@@ -96,6 +96,8 @@ final class PersistenceController {
         } else if usesCloud {
             ICloudSync.activeThisLaunch = true
             if let sharedURL { sharedStore = container.persistentStoreCoordinator.persistentStore(for: sharedURL) }
+            // Listen before the first events arrive.
+            if Thread.isMainThread { MainActor.assumeIsolated { ICloudStatus.shared.start() } }
             Task { @MainActor in
                 ICloudStatus.shared.start()
                 SharingService.acceptPendingInvitation()

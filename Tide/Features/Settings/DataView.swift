@@ -215,6 +215,8 @@ struct RestoreRequest: Identifiable {
     let id = UUID()
     let name: String
     let root: [String: Any]
+    /// Set for another device's file in the sync folder.
+    var syncDate: Date?
 }
 
 struct CSVImportRequest: Identifiable {
@@ -305,7 +307,10 @@ struct RestoreView: View {
             .inlineTitle()
             .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                    Button("Cancel", systemImage: "xmark") {
+                        SyncFolder.markAnswered(request)
+                        dismiss()
+                    }
                 }
             }
             .confirmationDialog("Replace all data with this backup?", isPresented: $confirmingReplace, titleVisibility: .visible) {
@@ -323,6 +328,7 @@ struct RestoreView: View {
         do {
             let count = try BackupService.restore(request.root, mode: mode, context: context)
             model.reload()
+            SyncFolder.markAnswered(request)
             result = mode == .replace ? "Restored." : "Merged: \(count) new records added."
         } catch {
             result = error.localizedDescription

@@ -44,24 +44,22 @@ enum ICloudSync {
         UserDefaults.standard.removeObject(forKey: waitedKey)
     }
 
-    /// A fresh device with sync on looks for the budget in iCloud for a few
-    /// seconds before it makes an empty one, so the two don't end up as two
-    /// budgets. Only the first start on a device waits; the wait is kept
-    /// short because iOS stops apps that take too long to start.
+    /// A fresh device with sync on looks for the budget in iCloud before it
+    /// makes an empty one, so the two don't end up as two budgets.
     @MainActor
-    static func waitForBudget(in context: NSManagedObjectContext, seconds: TimeInterval = 10) -> Household? {
-        guard isOn, activeThisLaunch, !UserDefaults.standard.bool(forKey: waitedKey) else { return nil }
-        defer { UserDefaults.standard.set(true, forKey: waitedKey) }
-        let request = NSFetchRequest<Household>(entityName: "Household")
-        request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: true)]
-        request.fetchLimit = 1
+    static func needsWait(_ context: NSManagedObjectContext) -> Bool {
+        isOn && activeThisLaunch && !UserDefaults.standard.bool(forKey: waitedKey) && householdCount(context) == 0
+    }
+
+    /// Waits (without freezing the screen) until the budget arrives, iCloud
+    /// turns out to be empty, or `seconds` pass.
+    @MainActor
+    static func waitForBudget(in context: NSManagedObjectContext, seconds: TimeInterval = 30) async {
         let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline {
-            // Let the import run and merge into this context.
-            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
-            if let found = try? context.fetch(request).first { return found }
+        while Date() < deadline, householdCount(context) == 0, !ICloudStatus.shared.importedThisLaunch {
+            guard (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
         }
-        return nil
+        UserDefaults.standard.set(true, forKey: waitedKey)
     }
 
     /// An iCloud error with the reason for the first record that failed
@@ -98,6 +96,13 @@ enum ICloudSync {
     }
 }
 
+extension NSNotification.Name {
+    /// Changes from iCloud were downloaded.
+    static let tideCloudImported = NSNotification.Name("tide.cloudImported")
+    /// The first download finished (or waited long enough).
+    static let tideCloudCaughtUp = NSNotification.Name("tide.cloudCaughtUp")
+}
+
 /// What the last sync did, for Settings.
 @MainActor
 @Observable
@@ -105,7 +110,17 @@ final class ICloudStatus {
     static let shared = ICloudStatus()
 
     private(set) var lastSuccess: Date?
-    private(set) var lastError: String?
+    /// The last failure of each kind (setting up, downloading, uploading):
+    /// only a success of the same kind clears it.
+    private var errors: [Int: String] = [:]
+    var lastError: String? {
+        errors.isEmpty ? nil : errors.sorted { $0.key < $1.key }.map(\.value).joined(separator: "\n")
+    }
+    /// iCloud's changes have been downloaded at least once since launch.
+    private(set) var importedThisLaunch = false
+    /// Safe to add things automatically: without iCloud at once; with it,
+    /// after the first download or half a minute (offline).
+    private(set) var isCaughtUp = !ICloudSync.activeThisLaunch
     private(set) var account: String = "Checking…"
     /// A failure to open the store with iCloud (Tide then runs without it).
     var startupError: String?
@@ -118,6 +133,11 @@ final class ICloudStatus {
 
     func start() {
         guard observer == nil else { return }
+        isCaughtUp = false
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(30))
+            caughtUp()
+        }
         observer = NotificationCenter.default.addObserver(
             forName: NSPersistentCloudKitContainer.eventChangedNotification, object: nil, queue: .main
         ) { [weak self] note in
@@ -126,11 +146,33 @@ final class ICloudStatus {
             let succeeded = event.succeeded
             let message = event.error.map { ICloudSync.describe($0) }
             let end = event.endDate
+            let kind = event.type.rawValue
+            let isImport = event.type == .import
             MainActor.assumeIsolated {
-                if succeeded { self?.lastSuccess = end; self?.lastError = nil } else { self?.lastError = message }
+                self?.finished(kind: kind, isImport: isImport, succeeded: succeeded, message: message, at: end)
             }
         }
         refreshAccount()
+    }
+
+    private func finished(kind: Int, isImport: Bool, succeeded: Bool, message: String?, at end: Date?) {
+        guard succeeded else {
+            errors[kind] = message
+            return
+        }
+        errors[kind] = nil
+        lastSuccess = end
+        guard isImport else { return }
+        importedThisLaunch = true
+        NotificationCenter.default.post(name: .tideCloudImported, object: nil)
+        caughtUp()
+        SharingService.adoptSharedBudget()
+    }
+
+    private func caughtUp() {
+        guard !isCaughtUp else { return }
+        isCaughtUp = true
+        NotificationCenter.default.post(name: .tideCloudCaughtUp, object: nil)
     }
 
     func refreshAccount() {

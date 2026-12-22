@@ -10,7 +10,8 @@ import TideKit
 /// iPhone and the Mac with backups or a sync folder until iCloud sync.
 @main
 struct TideMacApp: App {
-    @State private var model: AppModel
+    /// Nil while a new Mac still looks for its budget in iCloud.
+    @State private var model: AppModel?
     @State private var lock = AppLock()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openWindow) private var openWindow
@@ -21,14 +22,23 @@ struct TideMacApp: App {
         if LaunchOptions.isDemo {
             DemoData.populate(persistence.viewContext, mode: LaunchOptions.budgetMode ?? .limits)
         }
-        _model = State(initialValue: AppModel(context: persistence.viewContext))
+        let waits = ICloudSync.needsWait(persistence.viewContext)
+        _model = State(initialValue: waits ? nil : AppModel(context: persistence.viewContext))
         // iCloud tells the Mac about changes with silent pushes.
         if ICloudSync.activeThisLaunch { NSApplication.shared.registerForRemoteNotifications() }
     }
 
     var body: some Scene {
         WindowGroup("Tide", id: "main") {
-            MacWindowRoot(primary: model, lock: lock)
+            if let model {
+                MacWindowRoot(primary: model, lock: lock)
+            } else {
+                CloudWaitView(context: PersistenceController.shared.viewContext) {
+                    // Another window may have finished first.
+                    if model == nil { model = AppModel(context: PersistenceController.shared.viewContext) }
+                    model?.becameActive()
+                }
+            }
         }
         .defaultSize(width: 1320, height: 860)
         .windowToolbarStyle(.unified)
@@ -37,7 +47,7 @@ struct TideMacApp: App {
             switch scenePhase {
             case .active:
                 lock.willBecomeActive()
-                model.becameActive()
+                model?.becameActive()
             case .background:
                 lock.didEnterBackground()
             default:
@@ -49,10 +59,10 @@ struct TideMacApp: App {
             Button("Add Transaction…") {
                 NSApp.activate(ignoringOtherApps: true)
                 if NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) {
-                    (MacWindows.active ?? model).showsQuickAdd = true
+                    (MacWindows.active ?? model)?.showsQuickAdd = true
                 } else {
                     openWindow(id: "main")
-                    model.showsQuickAdd = true
+                    model?.showsQuickAdd = true
                 }
             }
             Button("New Window") {
@@ -66,11 +76,13 @@ struct TideMacApp: App {
         }
 
         Settings {
-            SettingsView()
-                .tideLiquidGlassSetting()
-                .environment(model)
-                .environment(\.managedObjectContext, model.context)
-                .frame(minWidth: 560, minHeight: 640)
+            if let model {
+                SettingsView()
+                    .tideLiquidGlassSetting()
+                    .environment(model)
+                    .environment(\.managedObjectContext, model.context)
+                    .frame(minWidth: 560, minHeight: 640)
+            }
         }
     }
 }

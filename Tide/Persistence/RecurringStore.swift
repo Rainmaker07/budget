@@ -23,7 +23,11 @@ enum RecurringStore {
             guard let recurrence = rule.recurrence else { continue }
             let from = rule.nextDate ?? recurrence.start
             let dates = recurrence.occurrences(from: from, through: now)
-            for date in dates {
+            // With iCloud, one added by another device may be here already
+            // while the item's next date isn't yet.
+            let present = ICloudSync.activeThisLaunch
+                ? ((rule.entries as? Set<LedgerEntry>) ?? []).compactMap(\.date) : []
+            for date in dates where !present.contains(where: { Calendar.current.isDate($0, inSameDayAs: date) }) {
                 makeEntry(for: rule, on: date, context: context)
                 created += 1
             }

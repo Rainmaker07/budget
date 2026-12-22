@@ -81,6 +81,24 @@ final class SharingService {
         }
     }
 
+    /// A partner's second device: the shared budget arrives through their
+    /// iCloud without opening the invitation there. It becomes this device's
+    /// budget, unless this device already has transactions of its own.
+    static func adoptSharedBudget(persistence: PersistenceController = .shared) {
+        guard !ICloudSync.isParticipant, let shared = persistence.sharedStore else { return }
+        let budgets = NSFetchRequest<NSManagedObject>(entityName: "Household")
+        budgets.affectedStores = [shared]
+        guard ((try? persistence.viewContext.count(for: budgets)) ?? 0) > 0 else { return }
+        let own = NSFetchRequest<NSManagedObject>(entityName: "LedgerEntry")
+        own.affectedStores = persistence.container.persistentStoreCoordinator.persistentStores.filter { $0 != shared }
+        guard ((try? persistence.viewContext.count(for: own)) ?? 0) == 0 else {
+            SharingService.shared.message = "A budget shared with you arrived, but this device has transactions of its own, so Tide keeps showing them. Open the invitation link here to switch."
+            return
+        }
+        ICloudSync.becomeParticipant()
+        SharingService.shared.needsRestart = true
+    }
+
     /// An invitation kept from a start without iCloud, accepted now.
     static func acceptPendingInvitation() {
         guard let data = UserDefaults.standard.data(forKey: pendingKey) else { return }
@@ -127,6 +145,11 @@ final class TideAppDelegate: NSObject, UIApplicationDelegate {
 }
 
 final class TideSceneDelegate: NSObject, UIWindowSceneDelegate {
+    /// The invitation that started Tide arrives here, not below.
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        if let metadata = connectionOptions.cloudKitShareMetadata { SharingService.accept(metadata) }
+    }
+
     func windowScene(_ windowScene: UIWindowScene, userDidAcceptCloudKitShareWith cloudKitShareMetadata: CKShare.Metadata) {
         SharingService.accept(cloudKitShareMetadata)
     }

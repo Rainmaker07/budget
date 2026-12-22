@@ -65,7 +65,9 @@ final class AppModel {
         let household = HouseholdBootstrap.ensureHousehold(in: context)
         // Only what the first screen needs runs before it appears; upkeep
         // follows right after (see `launchUpkeep`).
-        RecurringStore.postDue(in: household, context: context)
+        // With iCloud, another device may have added them already: wait for
+        // its changes first.
+        if ICloudStatus.shared.isCaughtUp { RecurringStore.postDue(in: household, context: context) }
         let month = MonthKey(date: .now)
         self.household = household
         self.month = month
@@ -90,6 +92,12 @@ final class AppModel {
         NotificationCenter.default.addObserver(forName: .tideSaveFailed, object: nil, queue: .main) { [weak self] note in
             let message = note.object as? String
             MainActor.assumeIsolated { self?.notice = message }
+        }
+        NotificationCenter.default.addObserver(forName: .tideCloudImported, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.cloudImported() }
+        }
+        NotificationCenter.default.addObserver(forName: .tideCloudCaughtUp, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.cloudCaughtUp() }
         }
         monthStartObserver = NotificationCenter.default.addObserver(forName: .tideMonthStartChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.monthStartChanged() }
@@ -128,6 +136,9 @@ final class AppModel {
     /// One-time upgrades and tidying after launch, once the first screen is up.
     /// Each is cheap when there's nothing to do.
     func launchUpkeep() {
+        // Runs again from `cloudCaughtUp`: these add places, categories and
+        // points that another device may already have.
+        guard ICloudStatus.shared.isCaughtUp else { return }
         PlaceStore.backfill(household, context: context)
         PointsStore.upgrade(household, context: context)
         StarterCategories.addNew050(household, context: context)
@@ -144,6 +155,21 @@ final class AppModel {
         }
     }
 
+    /// Changes arrived from another device: nothing remembered is trusted.
+    func cloudImported() {
+        MonthTotalsCache.shared.clear()
+        AccountStore.invalidateCache()
+        DataStamp.bump()
+        pendingScope.everything = true
+        scheduleRefresh(dataChanged: true)
+    }
+
+    private func cloudCaughtUp() {
+        RecurringStore.postDue(in: household, context: context)
+        if isPrimary { launchUpkeep() }
+        refresh()
+    }
+
     var currency: CurrencyCode { household.currency }
 
     var budgetMode: BudgetMode {
@@ -158,7 +184,15 @@ final class AppModel {
     /// due, move to the new month if one started, refresh exchange rates.
     func becameActive() {
         handleControlAction()
-        RecurringStore.postDue(in: household, context: context)
+        if !ICloudSync.activeThisLaunch {
+            RecurringStore.postDue(in: household, context: context)
+        } else if ICloudStatus.shared.isCaughtUp {
+            // A moment for changes from your other devices to arrive.
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(10))
+                if let self { RecurringStore.postDue(in: self.household, context: self.context) }
+            }
+        }
         let current = MonthKey(date: .now)
         if month < current, month == current.previous { month = current }
         refresh()
@@ -181,7 +215,7 @@ final class AppModel {
     /// writes this device's file. `force` writes even if the last save is recent.
     func syncWithFolder(force: Bool = false) {
         guard SyncFolder.isOn, !LaunchOptions.isDemo, pendingSync == nil else { return }
-        if let request = SyncFolder.newerBackup() {
+        if let request = SyncFolder.newerBackup(context: context) {
             pendingSync = request
         } else {
             SyncFolder.write(context: context, force: force)

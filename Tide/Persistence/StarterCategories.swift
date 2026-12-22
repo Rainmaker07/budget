@@ -154,11 +154,18 @@ enum HouseholdBootstrap {
         let request = NSFetchRequest<Household>(entityName: "Household")
         request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: true)]
         request.fetchLimit = 1
+        // A partner's device shows the budget shared with it, even if it once
+        // made an empty one of its own.
+        if ICloudSync.isParticipant, ICloudSync.activeThisLaunch,
+           let shared = PersistenceController.shared.sharedStore,
+           context.persistentStoreCoordinator === shared.persistentStoreCoordinator {
+            request.affectedStores = [shared]
+            if let existing = try? context.fetch(request).first { return existing }
+            request.affectedStores = nil
+        }
         if let existing = try? context.fetch(request).first {
             return existing
         }
-        // With iCloud sync on, a new device first looks for your budget there.
-        if let synced = ICloudSync.waitForBudget(in: context) { return synced }
 
         let household = Household(context: context)
         household.name = "Our Budget"

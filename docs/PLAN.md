@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.8.8 — iCloud sync and sharing
+In-place upgrades, calmer first start, no early recurring posting, clearer status and sharing fixes.
+
 ### ✅ v0.8.7 — Keeping your data safe
 Fixes for values that could be changed or lost without notice, and "Check my data".
 

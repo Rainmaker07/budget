@@ -182,7 +182,8 @@ final class MonthTotalsCache {
     private func loadIfNeeded() {
         guard !loaded else { return }
         loaded = true
-        if !LaunchOptions.isDemo { memory = DiskCache.load([String: Totals].self, name: "month-totals") ?? [:] }
+        // With iCloud, changes can have arrived while Tide was closed.
+        if !LaunchOptions.isDemo, !ICloudSync.activeThisLaunch { memory = DiskCache.load([String: Totals].self, name: "month-totals") ?? [:] }
     }
 
     /// Saves to disk a moment later, once for a burst of changes.

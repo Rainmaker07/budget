@@ -5,7 +5,8 @@ import TideKit
 #if os(iOS)
 @main
 struct TideApp: App {
-    @State private var model: AppModel
+    /// Nil while a new device still looks for its budget in iCloud.
+    @State private var model: AppModel?
     @State private var lock = AppLock()
     @Environment(\.scenePhase) private var scenePhase
     @UIApplicationDelegateAdaptor(TideAppDelegate.self) private var appDelegate
@@ -15,34 +16,46 @@ struct TideApp: App {
         if LaunchOptions.isDemo {
             DemoData.populate(persistence.viewContext, mode: LaunchOptions.budgetMode ?? .limits)
         }
-        _model = State(initialValue: AppModel(context: persistence.viewContext))
+        let waits = ICloudSync.needsWait(persistence.viewContext)
+        _model = State(initialValue: waits ? nil : AppModel(context: persistence.viewContext))
+    }
+
+    private func root(_ model: AppModel) -> some View {
+        RootView()
+            .environment(model)
+            .environment(\.managedObjectContext, model.context)
+            .overlay {
+                if lock.isLocked {
+                    LockScreen(lock: lock)
+                } else if scenePhase != .active, AppLock.isEnabled {
+                    PrivacyCover()
+                }
+            }
+            .onOpenURL { url in model.open(url) }
+            .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                if let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String { model.openSpotlight(identifier: id) }
+            }
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(model)
-                .environment(\.managedObjectContext, model.context)
-                .overlay {
-                    if lock.isLocked {
-                        LockScreen(lock: lock)
-                    } else if scenePhase != .active, AppLock.isEnabled {
-                        PrivacyCover()
-                    }
+            if let model {
+                root(model)
+            } else {
+                CloudWaitView(context: PersistenceController.shared.viewContext) {
+                    model = AppModel(context: PersistenceController.shared.viewContext)
+                    model?.becameActive()
                 }
-                .onOpenURL { url in model.open(url) }
-                .onContinueUserActivity(CSSearchableItemActionType) { activity in
-                    if let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String { model.openSpotlight(identifier: id) }
-                }
+            }
         }
         .onChange(of: scenePhase) {
             switch scenePhase {
             case .active:
                 lock.willBecomeActive()
-                model.becameActive()
+                model?.becameActive()
             case .background:
                 lock.didEnterBackground()
-                model.syncWriteOnExit()
+                model?.syncWriteOnExit()
             default:
                 break
             }

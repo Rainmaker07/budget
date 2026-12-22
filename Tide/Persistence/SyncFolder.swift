@@ -1,4 +1,5 @@
 import CoreData
+import CryptoKit
 import Foundation
 import TideKit
 
@@ -14,6 +15,7 @@ enum SyncFolder {
     private static let seenKey = "sync.seen"
     private static let lastWriteKey = "sync.lastWrite"
     private static let deviceKey = "sync.device"
+    private static let writtenKey = "sync.written"
     private static let prefix = "Tide Sync "
     /// Between automatic writes when the app comes to the front.
     private static let interval: TimeInterval = 600
@@ -38,10 +40,11 @@ enum SyncFolder {
         defaults.set(url.lastPathComponent, forKey: nameKey)
         defaults.removeObject(forKey: seenKey)
         defaults.removeObject(forKey: lastWriteKey)
+        defaults.removeObject(forKey: writtenKey)
     }
 
     static func stop() {
-        for key in [bookmarkKey, nameKey, seenKey, lastWriteKey] { defaults.removeObject(forKey: key) }
+        for key in [bookmarkKey, nameKey, seenKey, lastWriteKey, writtenKey] { defaults.removeObject(forKey: key) }
     }
 
     #if os(macOS)
@@ -77,26 +80,48 @@ enum SyncFolder {
 
     private static var ownFileName: String { "\(prefix)\(deviceLabel) \(deviceID).\(BackupService.fileExtension)" }
 
+    /// What a backup holds, apart from when and by which version it was made.
+    static func fingerprint(_ root: [String: Any]) -> String? {
+        guard let objects = root["objects"] as? [String: [[String: Any]]] else { return nil }
+        let ordered = objects.mapValues { records in
+            records.sorted { ($0["id"] as? String ?? "") < ($1["id"] as? String ?? "") }
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: ordered, options: [.sortedKeys]) else { return nil }
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
     /// Writes this device's backup into the folder. Without `force` it waits
-    /// until the last write is ten minutes old. Returns whether it wrote.
+    /// until the last write is ten minutes old. Unchanged data isn't written
+    /// again, so the other device isn't asked about it. Returns whether it wrote.
     @discardableResult
     static func write(context: NSManagedObjectContext, force: Bool) -> Bool {
         guard isOn else { return false }
         if !force, let last = lastWrite, Date.now.timeIntervalSince(last) < interval { return false }
+        var fingerprintWritten: String?
         let wrote: Bool? = withFolder { folder in
             let data = try BackupService.makeBackup(context: context)
-            try data.write(to: folder.appendingPathComponent(ownFileName), options: .atomic)
+            let file = folder.appendingPathComponent(ownFileName)
+            let print = fingerprint(try BackupService.read(data))
+            if print != nil, print == defaults.string(forKey: writtenKey), FileManager.default.fileExists(atPath: file.path) {
+                return false
+            }
+            try data.write(to: file, options: .atomic)
+            fingerprintWritten = print
             return true
         }
-        if wrote == true { defaults.set(Date.now.timeIntervalSince1970, forKey: lastWriteKey) }
+        if wrote == true {
+            defaults.set(Date.now.timeIntervalSince1970, forKey: lastWriteKey)
+            defaults.set(fingerprintWritten, forKey: writtenKey)
+        }
         return wrote == true
     }
 
     // MARK: - Other devices' files
 
-    /// The newest backup from another device that has not been offered yet
-    /// (with `ignoringSeen`, the newest one regardless).
-    static func newerBackup(ignoringSeen: Bool = false) -> RestoreRequest? {
+    /// The newest backup from another device that you haven't answered yet
+    /// (with `ignoringSeen`, the newest one regardless). One that holds the
+    /// same as this device isn't worth asking about.
+    static func newerBackup(context: NSManagedObjectContext, ignoringSeen: Bool = false) -> RestoreRequest? {
         let seen = defaults.double(forKey: seenKey)
         let own = ownFileName
         let found: RestoreRequest?? = withFolder { folder in
@@ -109,15 +134,23 @@ enum SyncFolder {
                 if !ignoringSeen, date.timeIntervalSince1970 <= seen { continue }
                 if best == nil || date > best!.date {
                     let name = url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: prefix, with: "")
-                    best = (date, RestoreRequest(name: "From \(name)", root: root))
+                    best = (date, RestoreRequest(name: "From \(name)", root: root, syncDate: date))
                 }
             }
             return best?.request
         }
         guard let request = found ?? nil else { return nil }
-        if let date = BackupService.summary(of: request.root).exportedAt {
-            defaults.set(max(seen, date.timeIntervalSince1970), forKey: seenKey)
+        if let mine = try? BackupService.makeBackup(context: context), let root = try? BackupService.read(mine),
+           fingerprint(root) == fingerprint(request.root) {
+            markAnswered(request)
+            return nil
         }
         return request
+    }
+
+    /// You restored, merged or declined it: don't ask about it again.
+    static func markAnswered(_ request: RestoreRequest) {
+        guard let date = request.syncDate else { return }
+        defaults.set(max(defaults.double(forKey: seenKey), date.timeIntervalSince1970), forKey: seenKey)
     }
 }
