@@ -315,10 +315,14 @@ struct ComparisonDetailView: View {
     /// Worked out when the month, baseline, category or day changes (not on
     /// every frame of a drag).
     @State private var lines: [ComparisonStore.CategoryLine] = []
+    @State private var memo = Memo()
 
     var body: some View {
-        let result = ComparisonStore.compare(model.month, with: baseline, category: category,
-                                             household: model.household, context: context)
+        // A drag redraws on every frame: the months are read once.
+        let result = memo("result", "\(model.month.id)|\(baseline.rawValue)|\(category?.objectID.uriRepresentation().absoluteString ?? "")|\(DataStamp.value)") {
+            ComparisonStore.compare(model.month, with: baseline, category: category,
+                                    household: model.household, context: context)
+        }
         let day = selectedDay.map { min(max(1, $0), result.current.count) } ?? result.day
         NavigationStack {
             ScrollView {

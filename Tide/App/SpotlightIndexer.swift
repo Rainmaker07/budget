@@ -26,8 +26,14 @@ final class SpotlightIndexer {
         if on { reindex(context: context) } else { removeAll() }
     }
 
+    /// What was last handed to the index, so only changes are sent.
+    private static let stateName = "spotlight-index"
+    private var indexed: [String: String]?
+
     func removeAll() {
         pending?.cancel()
+        indexed = nil
+        DiskCache.save([String: String](), name: Self.stateName)
         CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: [Self.domain]) { _ in }
     }
 
@@ -79,9 +85,27 @@ final class SpotlightIndexer {
         }
 
         let index = CSSearchableIndex.default()
-        index.deleteSearchableItems(withDomainIdentifiers: [Self.domain]) { _ in
-            index.indexSearchableItems(items) { _ in }
+        let now = Dictionary(items.map { item in
+            (item.uniqueIdentifier, "\(item.attributeSet.title ?? "")|\(item.attributeSet.contentDescription ?? "")")
+        }, uniquingKeysWith: { first, _ in first })
+        guard let before = indexed ?? DiskCache.load([String: String].self, name: Self.stateName), !before.isEmpty else {
+            // Nothing known about the index: rebuild it.
+            index.deleteSearchableItems(withDomainIdentifiers: [Self.domain]) { _ in
+                index.indexSearchableItems(items) { _ in }
+            }
+            remember(now)
+            return
         }
+        let gone = before.keys.filter { now[$0] == nil }
+        let changed = items.filter { before[$0.uniqueIdentifier] != now[$0.uniqueIdentifier] }
+        if !gone.isEmpty { index.deleteSearchableItems(withIdentifiers: gone) { _ in } }
+        if !changed.isEmpty { index.indexSearchableItems(changed) { _ in } }
+        if !gone.isEmpty || !changed.isEmpty { remember(now) }
+    }
+
+    private func remember(_ state: [String: String]) {
+        indexed = state
+        DiskCache.save(state, name: Self.stateName)
     }
 
     /// What a tapped result should show: the search text to put into Activity.

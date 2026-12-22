@@ -49,7 +49,7 @@ import CoreData
 /// - v22 (0.8.3): sensitive fields (amounts, names, notes, payees, numbers) are
 ///   end-to-end encrypted in iCloud
 enum TideModel {
-    static let currentVersion = 22
+    static let currentVersion = 23
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -528,6 +528,14 @@ enum TideModel {
 
         let model = NSManagedObjectModel()
         model.entities = entities
+        // 23: transactions are found by date constantly. The modifier makes
+        // Core Data upgrade existing stores so they get the index.
+        if version >= 23, let entry = entities.first(where: { $0.name == "LedgerEntry" }),
+           let date = entry.attributesByName["date"] {
+            entry.indexes = [NSFetchIndexDescription(name: "byDate",
+                                                     elements: [NSFetchIndexElementDescription(property: date, collationType: .binary)])]
+            entry.versionHashModifier = "date-index"
+        }
         model.versionIdentifiers = ["\(version)"]
         return model
     }

@@ -105,18 +105,20 @@ struct UpcomingItem: Identifiable, Hashable {
 enum ReportsStore {
     static func entries(_ household: Household, context: NSManagedObjectContext, in interval: DateInterval,
                         kinds: [EntryKind]? = nil) -> [LedgerEntry] {
-        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
-        var format = "household == %@ AND isPending == NO AND date >= %@ AND date < %@"
-        var args: [Any] = [household, interval.start as NSDate, interval.end as NSDate]
-        if let kinds {
-            format += " AND kindRaw IN %@"
-            args.append(kinds.map(\.rawValue))
+        ModelCache.value("r.entries|\(interval.start.timeIntervalSince1970)|\(interval.end.timeIntervalSince1970)|\(kinds?.map(\.rawValue).joined() ?? "all")", for: household) {
+            let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+            var format = "household == %@ AND isPending == NO AND date >= %@ AND date < %@"
+            var args: [Any] = [household, interval.start as NSDate, interval.end as NSDate]
+            if let kinds {
+                format += " AND kindRaw IN %@"
+                args.append(kinds.map(\.rawValue))
+            }
+            request.predicate = LedgerEntry.visible(NSPredicate(format: format, argumentArray: args))
+            request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
+            // Loaded together instead of one lookup per transaction later.
+            request.relationshipKeyPathsForPrefetching = ["category", "splits", "place"]
+            return (try? context.fetch(request)) ?? []
         }
-        request.predicate = LedgerEntry.visible(NSPredicate(format: format, argumentArray: args))
-        request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
-        // Loaded together instead of one lookup per transaction later.
-        request.relationshipKeyPathsForPrefetching = ["category", "splits", "place"]
-        return (try? context.fetch(request)) ?? []
     }
 
     // MARK: - Calendar
@@ -152,54 +154,56 @@ enum ReportsStore {
 
     static func breakdown(_ household: Household, context: NSManagedObjectContext, in interval: DateInterval,
                           by grouping: ReportGrouping, within parent: BudgetCategory? = nil) -> [ReportSlice] {
-        let list = entries(household, context: context, in: interval, kinds: [.expense])
-        var totals: [String: ReportSlice] = [:]
-        let parentIDs = parent.map { Set($0.subtree.map(\.objectID)) }
+        ModelCache.value("r.breakdown|\(interval.start.timeIntervalSince1970)|\(interval.end.timeIntervalSince1970)|\(grouping.rawValue)|\(parent?.objectID.uriRepresentation().absoluteString ?? "")", for: household) {
+            let list = entries(household, context: context, in: interval, kinds: [.expense])
+            var totals: [String: ReportSlice] = [:]
+            let parentIDs = parent.map { Set($0.subtree.map(\.objectID)) }
 
-        func add(_ key: String, _ label: String, _ amount: Decimal, color: Color, symbol: String?, category: NSManagedObjectID? = nil) {
-            totals[key, default: ReportSlice(key: key, label: label, amount: 0, color: color, symbol: symbol, categoryID: category)].amount += amount
-        }
+            func add(_ key: String, _ label: String, _ amount: Decimal, color: Color, symbol: String?, category: NSManagedObjectID? = nil) {
+                totals[key, default: ReportSlice(key: key, label: label, amount: 0, color: color, symbol: symbol, categoryID: category)].amount += amount
+            }
 
-        for entry in list {
-            for part in entry.allocations {
-                if let parentIDs, !(part.category.map { parentIDs.contains($0.objectID) } ?? false) { continue }
-                switch grouping {
-                case .category:
-                    // Top level, or one level below `parent` when drilling in.
-                    let shown: BudgetCategory? = {
-                        guard var category = part.category else { return nil }
-                        if let parent {
-                            if category == parent { return category }
-                            while let up = category.parent, up != parent { category = up }
+            for entry in list {
+                for part in entry.allocations {
+                    if let parentIDs, !(part.category.map { parentIDs.contains($0.objectID) } ?? false) { continue }
+                    switch grouping {
+                    case .category:
+                        // Top level, or one level below `parent` when drilling in.
+                        let shown: BudgetCategory? = {
+                            guard var category = part.category else { return nil }
+                            if let parent {
+                                if category == parent { return category }
+                                while let up = category.parent, up != parent { category = up }
+                                return category
+                            }
+                            while let up = category.parent { category = up }
                             return category
+                        }()
+                        if let shown {
+                            add(shown.objectID.uriRepresentation().absoluteString, shown.displayName, part.amount,
+                                color: shown.color, symbol: shown.symbol, category: shown.objectID)
+                        } else {
+                            add("none", "Uncategorized", part.amount, color: .gray, symbol: "questionmark")
                         }
-                        while let up = category.parent { category = up }
-                        return category
-                    }()
-                    if let shown {
-                        add(shown.objectID.uriRepresentation().absoluteString, shown.displayName, part.amount,
-                            color: shown.color, symbol: shown.symbol, category: shown.objectID)
-                    } else {
-                        add("none", "Uncategorized", part.amount, color: .gray, symbol: "questionmark")
+                    case .place:
+                        let name = entry.placeName ?? "No place"
+                        add(PlaceName.key(name), name, part.amount, color: entry.place?.color ?? .gray, symbol: nil)
+                    case .person:
+                        add(entry.payer?.objectID.uriRepresentation().absoluteString ?? "none", entry.payer?.displayName ?? "Someone",
+                            part.amount, color: entry.payer?.color ?? .gray, symbol: "person.fill")
+                    case .account:
+                        let account = entry.account?.balanceAccount
+                        add(account?.objectID.uriRepresentation().absoluteString ?? "none", account?.displayName ?? "No account",
+                            part.amount, color: account?.color ?? .gray, symbol: account?.symbol)
+                    case .country:
+                        add(entry.country, "\(Country.flag(entry.country)) \(Country.name(entry.country))", part.amount,
+                            color: TidePalette.color(named: TidePalette.names[PlaceName.colorIndex(entry.country, paletteSize: TidePalette.names.count)]),
+                            symbol: nil)
                     }
-                case .place:
-                    let name = entry.placeName ?? "No place"
-                    add(PlaceName.key(name), name, part.amount, color: entry.place?.color ?? .gray, symbol: nil)
-                case .person:
-                    add(entry.payer?.objectID.uriRepresentation().absoluteString ?? "none", entry.payer?.displayName ?? "Someone",
-                        part.amount, color: entry.payer?.color ?? .gray, symbol: "person.fill")
-                case .account:
-                    let account = entry.account?.balanceAccount
-                    add(account?.objectID.uriRepresentation().absoluteString ?? "none", account?.displayName ?? "No account",
-                        part.amount, color: account?.color ?? .gray, symbol: account?.symbol)
-                case .country:
-                    add(entry.country, "\(Country.flag(entry.country)) \(Country.name(entry.country))", part.amount,
-                        color: TidePalette.color(named: TidePalette.names[PlaceName.colorIndex(entry.country, paletteSize: TidePalette.names.count)]),
-                        symbol: nil)
                 }
             }
+            return totals.values.filter { $0.amount > 0 }.sorted { ($0.amount, $0.label) > ($1.amount, $1.label) }
         }
-        return totals.values.filter { $0.amount > 0 }.sorted { ($0.amount, $0.label) > ($1.amount, $1.label) }
     }
 
     // MARK: - Transactions behind a number
@@ -255,11 +259,13 @@ enum ReportsStore {
     /// Income and spending per month, oldest first, for `count` months ending with `last`.
     static func monthlyFlow(_ household: Household, context: NSManagedObjectContext, last: MonthKey,
                             count: Int) -> [ReportMath.FlowMonth] {
-        let first = last.adding(months: -(count - 1))
-        return (0..<count).map { offset in
-            let month = first.adding(months: offset)
-            let totals = MonthTotalsCache.shared.totals(for: month, household: household, context: context)
-            return ReportMath.FlowMonth(month: month, income: totals.income, spending: totals.spending)
+        ModelCache.value("r.flowMonths|\(last.id)|\(count)|\(MonthKey.startDay)", for: household) {
+            let first = last.adding(months: -(count - 1))
+            return (0..<count).map { offset in
+                let month = first.adding(months: offset)
+                let totals = MonthTotalsCache.shared.totals(for: month, household: household, context: context)
+                return ReportMath.FlowMonth(month: month, income: totals.income, spending: totals.spending)
+            }
         }
     }
 
@@ -360,23 +366,25 @@ enum ReportsStore {
     /// Budget and actual per top-level category for `count` months ending with `last`.
     static func budgetHistory(_ household: Household, context: NSManagedObjectContext, last: MonthKey,
                               count: Int) -> [BudgetHistoryRow] {
-        let months = (0..<count).map { last.adding(months: -(count - 1) + $0) }
-        let actuals = BudgetStore.monthlyActuals(before: last.next, months: count, household: household, context: context)
-        var budgets: [MonthKey: [NSManagedObjectID: Decimal]] = [:]
-        for month in months {
-            for budget in BudgetStore.budgets(for: month, in: household, context: context) {
-                guard let id = budget.category?.objectID else { continue }
-                budgets[month, default: [:]][id, default: 0] += budget.value
+        ModelCache.value("r.budget|\(last.id)|\(count)|\(MonthKey.startDay)", for: household) {
+            let months = (0..<count).map { last.adding(months: -(count - 1) + $0) }
+            let actuals = BudgetStore.monthlyActuals(before: last.next, months: count, household: household, context: context)
+            var budgets: [MonthKey: [NSManagedObjectID: Decimal]] = [:]
+            for month in months {
+                for budget in BudgetStore.budgets(for: month, in: household, context: context) {
+                    guard let id = budget.category?.objectID else { continue }
+                    budgets[month, default: [:]][id, default: 0] += budget.value
+                }
             }
-        }
-        return household.topCategories(.expense, includeHidden: true).compactMap { top in
-            let ids = top.subtree.map(\.objectID)
-            let rows = months.map { month -> (month: MonthKey, record: ReportMath.BudgetRecord) in
-                let budgeted = ids.reduce(Decimal(0)) { $0 + (budgets[month]?[$1] ?? 0) }
-                let actual = ids.reduce(Decimal(0)) { $0 + (actuals[month]?[$1] ?? 0) }
-                return (month, ReportMath.BudgetRecord(budgeted: budgeted, actual: actual))
+            return household.topCategories(.expense, includeHidden: true).compactMap { top in
+                let ids = top.subtree.map(\.objectID)
+                let rows = months.map { month -> (month: MonthKey, record: ReportMath.BudgetRecord) in
+                    let budgeted = ids.reduce(Decimal(0)) { $0 + (budgets[month]?[$1] ?? 0) }
+                    let actual = ids.reduce(Decimal(0)) { $0 + (actuals[month]?[$1] ?? 0) }
+                    return (month, ReportMath.BudgetRecord(budgeted: budgeted, actual: actual))
+                }
+                return rows.contains { $0.record.budgeted > 0 || $0.record.actual > 0 } ? BudgetHistoryRow(category: top, months: rows) : nil
             }
-            return rows.contains { $0.record.budgeted > 0 || $0.record.actual > 0 } ? BudgetHistoryRow(category: top, months: rows) : nil
         }
     }
 
@@ -402,51 +410,53 @@ enum ReportsStore {
     // MARK: - Ways to improve
 
     static func insights(_ household: Household, context: NSManagedObjectContext, now: Date = .now) -> [Insights.Insight] {
-        let current = MonthKey(date: now)
-        let last = current.previous
-        let lastTotals = categoryTotals(household, context: context, in: last.interval())
-        let before = DateInterval(start: last.adding(months: -3).firstDay(), end: last.firstDay())
-        let beforeTotals = categoryTotals(household, context: context, in: before)
-        let history = budgetHistory(household, context: context, last: last, count: 4)
-        let historyByName = Dictionary(history.map { ($0.category.displayName, $0) }, uniquingKeysWith: { first, _ in first })
+        ModelCache.value("r.insights|\(now.formatted(.iso8601.year().month().day()))|\(MonthKey.startDay)|\(PrivacyMode.shared.isOn)", for: household) {
+            let current = MonthKey(date: now)
+            let last = current.previous
+            let lastTotals = categoryTotals(household, context: context, in: last.interval())
+            let before = DateInterval(start: last.adding(months: -3).firstDay(), end: last.firstDay())
+            let beforeTotals = categoryTotals(household, context: context, in: before)
+            let history = budgetHistory(household, context: context, last: last, count: 4)
+            let historyByName = Dictionary(history.map { ($0.category.displayName, $0) }, uniquingKeysWith: { first, _ in first })
 
-        let names = Set(lastTotals.keys).union(beforeTotals.keys)
-        let categories = names.map { name -> Insights.CategoryTrend in
-            let row = historyByName[name]
-            let records = row?.months.map(\.record) ?? []
-            let within = ReportMath.withinBudget(records)
-            return Insights.CategoryTrend(name: name, last: lastTotals[name] ?? 0,
-                                          average: ((beforeTotals[name] ?? 0) / 3).rounded(scale: 2),
-                                          budget: records.last?.budgeted ?? 0,
-                                          monthsBudgeted: within.budgeted, monthsOver: within.budgeted - within.within)
-        }
-
-        let subscriptions = RecurringStore.all(in: household, context: context)
-            .filter { !$0.isPaused && $0.kind == .expense }
-            .map { rule -> (name: String, monthly: Decimal) in
-                let perYear: Decimal = switch rule.cadence {
-                case .weekly: 52
-                case .monthly: 12
-                case .yearly: 1
-                }
-                return (rule.displayName, (rule.value * perYear / Decimal(max(Int(rule.interval), 1)) / 12).rounded(scale: 2))
+            let names = Set(lastTotals.keys).union(beforeTotals.keys)
+            let categories = names.map { name -> Insights.CategoryTrend in
+                let row = historyByName[name]
+                let records = row?.months.map(\.record) ?? []
+                let within = ReportMath.withinBudget(records)
+                return Insights.CategoryTrend(name: name, last: lastTotals[name] ?? 0,
+                                              average: ((beforeTotals[name] ?? 0) / 3).rounded(scale: 2),
+                                              budget: records.last?.budgeted ?? 0,
+                                              monthsBudgeted: within.budgeted, monthsOver: within.budgeted - within.within)
             }
 
-        let rates = AccountStore.savingsRates(household, context: context, months: 3, now: last.firstDay())
-        let income = rates.reduce(Decimal(0)) { $0 + $1.income }
-        let spent = rates.reduce(Decimal(0)) { $0 + $1.expenses }
-        let savingsRate = income > 0 ? ((income - spent) / income).doubleValue : nil
+            let subscriptions = RecurringStore.all(in: household, context: context)
+                .filter { !$0.isPaused && $0.kind == .expense }
+                .map { rule -> (name: String, monthly: Decimal) in
+                    let perYear: Decimal = switch rule.cadence {
+                    case .weekly: 52
+                    case .monthly: 12
+                    case .yearly: 1
+                    }
+                    return (rule.displayName, (rule.value * perYear / Decimal(max(Int(rule.interval), 1)) / 12).rounded(scale: 2))
+                }
 
-        let recent = DateInterval(start: current.adding(months: -3).firstDay(), end: current.firstDay())
-        let places = PlaceStore.all(in: household, context: context).map { place -> (name: String, visits: Int, total: Decimal) in
-            let stats = PlaceStats.compute(PlaceStore.visits(for: place), in: recent)
-            return (place.displayName, stats.visits, stats.total)
+            let rates = AccountStore.savingsRates(household, context: context, months: 3, now: last.firstDay())
+            let income = rates.reduce(Decimal(0)) { $0 + $1.income }
+            let spent = rates.reduce(Decimal(0)) { $0 + $1.expenses }
+            let savingsRate = income > 0 ? ((income - spent) / income).doubleValue : nil
+
+            let recent = DateInterval(start: current.adding(months: -3).firstDay(), end: current.firstDay())
+            let places = PlaceStore.all(in: household, context: context).map { place -> (name: String, visits: Int, total: Decimal) in
+                let stats = PlaceStats.compute(PlaceStore.visits(for: place), in: recent)
+                return (place.displayName, stats.visits, stats.total)
+            }
+
+            let monthName = last.labelDate().formatted(.dateTime.month(.wide))
+            return Insights.generate(Insights.Input(categories: categories, subscriptions: subscriptions,
+                                                    savingsRate: savingsRate, places: places, lastMonthName: monthName),
+                                     format: { Money($0, household.currency).formatted(cents: false) })
         }
-
-        let monthName = last.labelDate().formatted(.dateTime.month(.wide))
-        return Insights.generate(Insights.Input(categories: categories, subscriptions: subscriptions,
-                                                savingsRate: savingsRate, places: places, lastMonthName: monthName),
-                                 format: { Money($0, household.currency).formatted(cents: false) })
     }
 
     // MARK: - Savings and investments
@@ -454,21 +464,23 @@ enum ReportsStore {
     /// Money moved to savings and investments per month, and the savings rate.
     static func savingsTrend(_ household: Household, context: NSManagedObjectContext, last: MonthKey,
                              count: Int) -> [(month: MonthKey, saved: Decimal, invested: Decimal, rate: Double?)] {
-        let first = last.adding(months: -(count - 1))
-        let interval = DateInterval(start: first.firstDay(), end: last.next.firstDay())
-        var saved: [MonthKey: Decimal] = [:]
-        var invested: [MonthKey: Decimal] = [:]
-        for entry in entries(household, context: context, in: interval, kinds: [.transfer]) {
-            guard let date = entry.date, !entry.paidByOther else { continue }
-            let target = entry.toAccount?.balanceAccount.kind
-            if target == .savings { saved[MonthKey(date: date), default: 0] += entry.base }
-            if target == .investment { invested[MonthKey(date: date), default: 0] += entry.base }
-        }
-        let rates = AccountStore.savingsRates(household, context: context, months: count, now: last.firstDay())
-        let rateByMonth = Dictionary(rates.map { ($0.month, $0.rate) }, uniquingKeysWith: { first, _ in first })
-        return (0..<count).map { offset in
-            let month = first.adding(months: offset)
-            return (month, saved[month] ?? 0, invested[month] ?? 0, rateByMonth[month] ?? nil)
+        ModelCache.value("r.savings|\(last.id)|\(count)|\(MonthKey.startDay)", for: household) {
+            let first = last.adding(months: -(count - 1))
+            let interval = DateInterval(start: first.firstDay(), end: last.next.firstDay())
+            var saved: [MonthKey: Decimal] = [:]
+            var invested: [MonthKey: Decimal] = [:]
+            for entry in entries(household, context: context, in: interval, kinds: [.transfer]) {
+                guard let date = entry.date, !entry.paidByOther else { continue }
+                let target = entry.toAccount?.balanceAccount.kind
+                if target == .savings { saved[MonthKey(date: date), default: 0] += entry.base }
+                if target == .investment { invested[MonthKey(date: date), default: 0] += entry.base }
+            }
+            let rates = AccountStore.savingsRates(household, context: context, months: count, now: last.firstDay())
+            let rateByMonth = Dictionary(rates.map { ($0.month, $0.rate) }, uniquingKeysWith: { first, _ in first })
+            return (0..<count).map { offset in
+                let month = first.adding(months: offset)
+                return (month, saved[month] ?? 0, invested[month] ?? 0, rateByMonth[month] ?? nil)
+            }
         }
     }
 }

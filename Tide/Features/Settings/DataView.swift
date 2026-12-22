@@ -13,6 +13,8 @@ struct DataView: View {
     @State private var importing: ImportKind?
     @State private var showsImporter = false
     @State private var syncName = SyncFolder.folderName
+    /// Bumped when a write finishes, so "Last saved" updates.
+    @State private var syncs = 0
 
     private enum ImportKind { case backup, csv, folder }
     @State private var restore: RestoreRequest?
@@ -22,6 +24,15 @@ struct DataView: View {
     @State private var unusedPlaces = 0
     @State private var confirmingCleanup = false
     @State private var cleanupResult: String?
+
+    private func syncAndRedraw() {
+        syncName = SyncFolder.folderName
+        let task = model.syncWithFolder(force: true)
+        Task {
+            await task?.value
+            syncs += 1
+        }
+    }
 
     var body: some View {
         TideForm {
@@ -71,12 +82,11 @@ struct DataView: View {
             Section {
                 if let name = syncName {
                     LabeledContent("Folder", value: name)
-                    if let last = SyncFolder.lastWrite {
+                    if syncs >= 0, let last = SyncFolder.lastWrite {
                         LabeledContent("Last saved", value: last.formatted(date: .abbreviated, time: .shortened))
                     }
                     Button("Sync now", systemImage: "arrow.triangle.2.circlepath") {
-                        model.syncWithFolder(force: true)
-                        syncName = SyncFolder.folderName
+                        syncAndRedraw()
                     }
                     Button("Stop syncing", systemImage: "xmark.circle", role: .destructive) {
                         SyncFolder.stop()
@@ -143,8 +153,7 @@ struct DataView: View {
             if importing == .folder {
                 do {
                     try SyncFolder.choose(url)
-                    syncName = SyncFolder.folderName
-                    model.syncWithFolder(force: true)
+                    syncAndRedraw()
                 } catch {
                     self.error = error.localizedDescription
                 }
@@ -354,12 +363,16 @@ struct CSVImportView: View {
     @State private var result: String?
     /// Exchange rates typed for currencies Tide has no rate for.
     @State private var rates: [CurrencyCode: Decimal] = [:]
+    @State private var memo = Memo()
 
     private var table: CSVTable { request.table }
     private var isTide: Bool { CSVService.isTideExport(table) }
 
     var body: some View {
-        let rows = mapping.isComplete ? CSVService.rows(table, mapping: mapping, household: model.household, context: context) : []
+        // Worked out when the columns or the data change, not on every tap.
+        let rows = memo("rows", "\(String(describing: mapping))|\(DataStamp.value)") {
+            mapping.isComplete ? CSVService.rows(table, mapping: mapping, household: model.household, context: context) : []
+        }
         let importable = rows.filter { (!$0.isDuplicate || kept.contains($0.id)) && !excluded.contains($0.id) }
         let awaiting = rows.filter { $0.isDuplicate && !kept.contains($0.id) && !leftOut.contains($0.id) }
         let unrated = Set(importable.filter { $0.home == nil }.map(\.currency)).sorted { $0.rawValue < $1.rawValue }

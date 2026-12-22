@@ -288,6 +288,7 @@ enum CSVService {
                            rates: [CurrencyCode: Decimal] = [:]) -> Int {
         var count = 0
         var merged: [String: LedgerEntry] = [:]
+        var places = PlaceStore.Lookup()
         for row in rows where row.include && (!row.isDuplicate || row.keepDuplicate) {
             // Tide exports write split transactions as several rows; join them.
             if let external = row.externalID, external.contains("#part"), let entry = merged[baseID(external)] {
@@ -322,7 +323,7 @@ enum CSVService {
             entry.sourceRaw = EntrySource.bankImport.rawValue
             entry.externalID = row.externalID
             entry.note = row.note
-            entry.place = PlaceStore.findOrCreate(named: row.description, in: household, context: context)
+            entry.place = places.findOrCreate(named: row.description, in: household, context: context)
             entry.payee = entry.place?.name
             entry.category = row.kind == .transfer && row.categoryPath == nil ? nil
                 : category(for: row, place: entry.place, household: household)

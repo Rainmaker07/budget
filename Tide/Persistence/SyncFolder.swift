@@ -16,7 +16,7 @@ enum SyncFolder {
     private static let lastWriteKey = "sync.lastWrite"
     private static let deviceKey = "sync.device"
     private static let writtenKey = "sync.written"
-    private static let prefix = "Tide Sync "
+    private nonisolated static let prefix = "Tide Sync "
     /// Between automatic writes when the app comes to the front.
     private static let interval: TimeInterval = 600
 
@@ -41,30 +41,36 @@ enum SyncFolder {
         defaults.removeObject(forKey: seenKey)
         defaults.removeObject(forKey: lastWriteKey)
         defaults.removeObject(forKey: writtenKey)
+        stampWritten = nil
     }
 
     static func stop() {
         for key in [bookmarkKey, nameKey, seenKey, lastWriteKey, writtenKey] { defaults.removeObject(forKey: key) }
+        stampWritten = nil
     }
 
     #if os(macOS)
-    private static let bookmarkOptions: URL.BookmarkCreationOptions = [.withSecurityScope]
-    private static let resolveOptions: URL.BookmarkResolutionOptions = [.withSecurityScope]
+    private nonisolated static let bookmarkOptions: URL.BookmarkCreationOptions = [.withSecurityScope]
+    private nonisolated static let resolveOptions: URL.BookmarkResolutionOptions = [.withSecurityScope]
     private static let deviceLabel = "Mac"
     #else
-    private static let bookmarkOptions: URL.BookmarkCreationOptions = []
-    private static let resolveOptions: URL.BookmarkResolutionOptions = []
+    private nonisolated static let bookmarkOptions: URL.BookmarkCreationOptions = []
+    private nonisolated static let resolveOptions: URL.BookmarkResolutionOptions = []
     private static let deviceLabel = "iPhone"
     #endif
 
     private static func withFolder<T>(_ body: (URL) throws -> T) -> T? {
-        guard let data = defaults.data(forKey: bookmarkKey) else { return nil }
+        withFolder(defaults.data(forKey: bookmarkKey), body)
+    }
+
+    private nonisolated static func withFolder<T>(_ bookmark: Data?, _ body: (URL) throws -> T) -> T? {
+        guard let data = bookmark else { return nil }
         var stale = false
         guard let url = try? URL(resolvingBookmarkData: data, options: resolveOptions, relativeTo: nil, bookmarkDataIsStale: &stale) else { return nil }
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         if stale, let fresh = try? url.bookmarkData(options: bookmarkOptions, includingResourceValuesForKeys: nil, relativeTo: nil) {
-            defaults.set(fresh, forKey: bookmarkKey)
+            UserDefaults.standard.set(fresh, forKey: "sync.folder.bookmark")
         }
         return try? body(url)
     }
@@ -81,7 +87,7 @@ enum SyncFolder {
     private static var ownFileName: String { "\(prefix)\(deviceLabel) \(deviceID).\(BackupService.fileExtension)" }
 
     /// What a backup holds, apart from when and by which version it was made.
-    static func fingerprint(_ root: [String: Any]) -> String? {
+    nonisolated static func fingerprint(_ root: [String: Any]) -> String? {
         guard let objects = root["objects"] as? [String: [[String: Any]]] else { return nil }
         let ordered = objects.mapValues { records in
             records.sorted { ($0["id"] as? String ?? "") < ($1["id"] as? String ?? "") }
@@ -93,27 +99,69 @@ enum SyncFolder {
     /// Writes this device's backup into the folder. Without `force` it waits
     /// until the last write is ten minutes old. Unchanged data isn't written
     /// again, so the other device isn't asked about it. Returns whether it wrote.
+    /// The work happens off the main thread.
     @discardableResult
-    static func write(context: NSManagedObjectContext, force: Bool) -> Bool {
+    static func write(context: NSManagedObjectContext, force: Bool) async -> Bool {
         guard isOn else { return false }
         if !force, let last = lastWrite, Date.now.timeIntervalSince(last) < interval { return false }
-        var fingerprintWritten: String?
+        let stamp = DataStamp.value
+        // Nothing was edited since this launch's last write.
+        if stamp == stampWritten, withFolder({ FileManager.default.fileExists(atPath: $0.appendingPathComponent(ownFileName).path) }) == true {
+            return false
+        }
+        guard let data = try? await BackupService.makeBackupInBackground(context: context) else { return false }
+        let bookmark = defaults.data(forKey: bookmarkKey)
+        let name = ownFileName
+        let previous = defaults.string(forKey: writtenKey)
+        let result = await Task.detached(priority: .utility) { () -> WriteResult in
+            let done: WriteResult? = withFolder(bookmark) { folder in
+                let file = folder.appendingPathComponent(name)
+                let print = fingerprint(try BackupService.read(data))
+                if print != nil, print == previous, FileManager.default.fileExists(atPath: file.path) {
+                    return .unchanged
+                }
+                try data.write(to: file, options: .atomic)
+                return .wrote(print)
+            }
+            return done ?? .failed
+        }.value
+        // The folder was changed or removed meanwhile.
+        guard defaults.data(forKey: bookmarkKey) != nil else { return false }
+        switch result {
+        case .failed:
+            return false
+        case .unchanged:
+            stampWritten = stamp
+            return false
+        case .wrote(let print):
+            stampWritten = stamp
+            defaults.set(Date.now.timeIntervalSince1970, forKey: lastWriteKey)
+            defaults.set(print, forKey: writtenKey)
+            return true
+        }
+    }
+
+    /// The same, finished before returning: for quitting on the Mac.
+    static func writeBeforeQuitting(context: NSManagedObjectContext) {
+        guard isOn, DataStamp.value != stampWritten, let data = try? BackupService.makeBackup(context: context) else { return }
         let wrote: Bool? = withFolder { folder in
-            let data = try BackupService.makeBackup(context: context)
             let file = folder.appendingPathComponent(ownFileName)
             let print = fingerprint(try BackupService.read(data))
             if print != nil, print == defaults.string(forKey: writtenKey), FileManager.default.fileExists(atPath: file.path) {
                 return false
             }
             try data.write(to: file, options: .atomic)
-            fingerprintWritten = print
+            defaults.set(print, forKey: writtenKey)
             return true
         }
-        if wrote == true {
-            defaults.set(Date.now.timeIntervalSince1970, forKey: lastWriteKey)
-            defaults.set(fingerprintWritten, forKey: writtenKey)
-        }
-        return wrote == true
+        if wrote == true { defaults.set(Date.now.timeIntervalSince1970, forKey: lastWriteKey) }
+    }
+
+    private static var stampWritten: Int?
+
+    private enum WriteResult: Sendable {
+        case failed, unchanged
+        case wrote(String?)
     }
 
     // MARK: - Other devices' files
@@ -121,31 +169,39 @@ enum SyncFolder {
     /// The newest backup from another device that you haven't answered yet
     /// (with `ignoringSeen`, the newest one regardless). One that holds the
     /// same as this device isn't worth asking about.
-    static func newerBackup(context: NSManagedObjectContext, ignoringSeen: Bool = false) -> RestoreRequest? {
+    static func newerBackup(context: NSManagedObjectContext, ignoringSeen: Bool = false) async -> RestoreRequest? {
+        guard let bookmark = defaults.data(forKey: bookmarkKey) else { return nil }
         let seen = defaults.double(forKey: seenKey)
         let own = ownFileName
-        let found: RestoreRequest?? = withFolder { folder in
-            let urls = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-            var best: (date: Date, request: RestoreRequest)?
-            for url in urls where url.pathExtension == BackupService.fileExtension
-                && url.lastPathComponent.hasPrefix(prefix) && url.lastPathComponent != own {
-                guard let data = try? Data(contentsOf: url), let root = try? BackupService.read(data),
-                      let date = BackupService.summary(of: root).exportedAt else { continue }
-                if !ignoringSeen, date.timeIntervalSince1970 <= seen { continue }
-                if best == nil || date > best!.date {
-                    let name = url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: prefix, with: "")
-                    best = (date, RestoreRequest(name: "From \(name)", root: root, syncDate: date))
+        let found = await Task.detached(priority: .utility) { () -> Found in
+            let request: RestoreRequest?? = withFolder(bookmark) { folder in
+                let urls = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+                var best: (date: Date, request: RestoreRequest)?
+                for url in urls where url.pathExtension == "tide"
+                    && url.lastPathComponent.hasPrefix(prefix) && url.lastPathComponent != own {
+                    guard let data = try? Data(contentsOf: url), let root = try? BackupService.read(data),
+                          let date = BackupService.summary(of: root).exportedAt else { continue }
+                    if !ignoringSeen, date.timeIntervalSince1970 <= seen { continue }
+                    if best == nil || date > best!.date {
+                        let name = url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: prefix, with: "")
+                        best = (date, RestoreRequest(name: "From \(name)", root: root, syncDate: date))
+                    }
                 }
+                return best?.request
             }
-            return best?.request
-        }
-        guard let request = found ?? nil else { return nil }
-        if let mine = try? BackupService.makeBackup(context: context), let root = try? BackupService.read(mine),
+            return Found(request: request ?? nil)
+        }.value
+        guard let request = found.request else { return nil }
+        if let mine = try? await BackupService.makeBackupInBackground(context: context), let root = try? BackupService.read(mine),
            fingerprint(root) == fingerprint(request.root) {
             markAnswered(request)
             return nil
         }
         return request
+    }
+
+    private struct Found: @unchecked Sendable {
+        var request: RestoreRequest?
     }
 
     /// You restored, merged or declined it: don't ask about it again.

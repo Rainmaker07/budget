@@ -36,7 +36,7 @@ enum BackupService {
 
     // MARK: - Export
 
-    static func makeBackup(context: NSManagedObjectContext) throws -> Data {
+    nonisolated static func makeBackup(context: NSManagedObjectContext) throws -> Data {
         var objects: [String: [[String: Any]]] = [:]
         for entity in TideModel.shared.entities {
             guard let name = entity.name else { continue }
@@ -54,6 +54,14 @@ enum BackupService {
         return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys])
     }
 
+    /// The same backup made on a background queue, so screens don't stall.
+    static func makeBackupInBackground(context: NSManagedObjectContext) async throws -> Data {
+        if context.hasChanges { context.saveReporting() }
+        let background = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+        background.persistentStoreCoordinator = context.persistentStoreCoordinator
+        return try await background.perform { try makeBackup(context: background) }
+    }
+
     /// Writes a backup to a temporary file for sharing.
     static func writeBackup(context: NSManagedObjectContext) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName())
@@ -65,7 +73,7 @@ enum BackupService {
         "Tide Backup \(date.formatted(.iso8601.year().month().day())).\(fileExtension)"
     }
 
-    private static func record(for object: NSManagedObject, entity: NSEntityDescription) -> [String: Any]? {
+    nonisolated private static func record(for object: NSManagedObject, entity: NSEntityDescription) -> [String: Any]? {
         guard let id = object.value(forKey: "id") as? UUID else { return nil }
         var attributes: [String: Any] = [:]
         for (key, attribute) in entity.attributesByName where key != "id" {
@@ -91,7 +99,7 @@ enum BackupService {
         return record
     }
 
-    private static func encode(_ value: Any, type: NSAttributeType) -> Any {
+    nonisolated private static func encode(_ value: Any, type: NSAttributeType) -> Any {
         switch type {
         case .decimalAttributeType: return (value as? NSDecimalNumber)?.stringValue ?? "\(value)"
         case .dateAttributeType: return (value as? Date).map { ISO8601DateFormatter.full.string(from: $0) } ?? ""
@@ -116,14 +124,14 @@ enum BackupService {
 
     // MARK: - Import
 
-    static func read(_ data: Data) throws -> [String: Any] {
+    nonisolated static func read(_ data: Data) throws -> [String: Any] {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               root["format"] as? String == format, root["objects"] is [String: Any] else { throw BackupError.notABackup }
         if let schema = root["schema"] as? Int, schema > TideModel.currentVersion { throw BackupError.newerSchema(schema) }
         return root
     }
 
-    static func summary(of root: [String: Any]) -> Summary {
+    nonisolated static func summary(of root: [String: Any]) -> Summary {
         let objects = root["objects"] as? [String: [[String: Any]]] ?? [:]
         var summary = Summary()
         for (name, records) in objects {
@@ -313,14 +321,18 @@ enum AutoBackup {
 
     @discardableResult
     static func save(context: NSManagedObjectContext, reason: String? = nil) throws -> URL {
+        try write(BackupService.makeBackup(context: context), reason: reason)
+    }
+
+    private static func write(_ data: Data, reason: String?) throws -> URL {
         let stamp = Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
             .replacingOccurrences(of: ":", with: "-")
         let suffix = reason.map { " (\($0))" } ?? ""
         let url = folder.appendingPathComponent("Tide Backup \(stamp)\(suffix).\(BackupService.fileExtension)")
         #if os(iOS)
-        try BackupService.makeBackup(context: context).write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
+        try data.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
         #else
-        try BackupService.makeBackup(context: context).write(to: url, options: [.atomic])
+        try data.write(to: url, options: [.atomic])
         #endif
         for old in files().dropFirst(keep) { try? FileManager.default.removeItem(at: old) }
         return url
@@ -328,9 +340,28 @@ enum AutoBackup {
 
     /// Saves a weekly backup if it's on and the last one is a week old.
     static func runIfDue(context: NSManagedObjectContext) {
-        guard AppSettings.weeklyBackup, !LaunchOptions.isDemo else { return }
-        if let last = files().first, Date.now.timeIntervalSince(modified(last)) < interval { return }
-        _ = try? save(context: context)
+        guard AppSettings.weeklyBackup, !LaunchOptions.isDemo, !running else { return }
+        let last = files().first
+        if let last, Date.now.timeIntervalSince(modified(last)) < interval { return }
+        running = true
+        Task {
+            defer { running = false }
+            guard let data = try? await BackupService.makeBackupInBackground(context: context) else { return }
+            // Unchanged since the last one: that file still covers this week.
+            if let last, await Task.detached(operation: { sameContents(last, data) }).value {
+                try? FileManager.default.setAttributes([.modificationDate: Date.now], ofItemAtPath: last.path)
+                return
+            }
+            _ = try? write(data, reason: nil)
+        }
+    }
+
+    private static var running = false
+
+    private nonisolated static func sameContents(_ file: URL, _ data: Data) -> Bool {
+        guard let old = try? Data(contentsOf: file), let a = try? BackupService.read(old), let b = try? BackupService.read(data),
+              let mine = SyncFolder.fingerprint(a) else { return false }
+        return mine == SyncFolder.fingerprint(b)
     }
 }
 

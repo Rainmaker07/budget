@@ -164,6 +164,7 @@ enum RevolutImport {
     static func importItems(_ items: [Revolut.Item], household: Household, context: NSManagedObjectContext) -> Int {
         var count = 0
         let interestCategory = household.categoryList.first { $0.displayName == "Interest & dividends" && $0.kind == .income }
+        var places = PlaceStore.Lookup()
         for item in items where item.kind != .skip {
             // Paid by someone else: the money went into `toAccount`, from none of yours.
             guard let account = account(forKey: item.account ?? (item.paidBy != nil ? item.toAccount : nil), in: household) else { continue }
@@ -236,13 +237,13 @@ enum RevolutImport {
                     entry.payee = bank
                     entry.note = item.description
                 } else if item.isFee {
-                    entry.place = PlaceStore.findOrCreate(named: bank, in: household, context: context)
+                    entry.place = places.findOrCreate(named: bank, in: household, context: context)
                     entry.payee = bank
                     entry.note = item.description
                     entry.category = household.categoryList.first { ["Fees & charges", "Bank fees"].contains($0.displayName) && $0.kind == .expense }
                         ?? category(for: entry, household: household)
                 } else {
-                    entry.place = PlaceStore.findOrCreate(named: item.payee, in: household, context: context)
+                    entry.place = places.findOrCreate(named: item.payee, in: household, context: context)
                     entry.payee = entry.place?.name
                     if let code = entry.place?.countryCode { entry.countryCode = code }
                     entry.category = category(for: entry, household: household)

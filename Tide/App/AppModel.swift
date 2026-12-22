@@ -2,6 +2,9 @@ import CoreData
 import Observation
 import SwiftUI
 import TideKit
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// App-wide state: the household, the month being viewed, and that month's
 /// computed snapshot. Recomputes whenever the data changes.
@@ -183,6 +186,10 @@ final class AppModel {
 
     /// When the app comes to the foreground: post recurring items that came
     /// due, move to the new month if one started, refresh exchange rates.
+    @ObservationIgnored private var syncing = false
+    /// When the month was last worked out.
+    @ObservationIgnored private var refreshedAt = Date.distantPast
+
     func becameActive() {
         handleControlAction()
         if !ICloudSync.activeThisLaunch {
@@ -196,7 +203,12 @@ final class AppModel {
         }
         let current = MonthKey(date: .now)
         if month < current, month == current.previous { month = current }
+        #if os(macOS)
+        // Switching between windows: only if something changed or it's a new day.
+        if dataChanged || !Calendar.current.isDateInToday(refreshedAt) { refresh() }
+        #else
         refresh()
+        #endif
         AutoBackup.runIfDue(context: context)
         NotificationService.scheduleCheck(self)
         syncWithFolder()
@@ -214,19 +226,35 @@ final class AppModel {
 
     /// With a sync folder: offers a newer backup from another device, otherwise
     /// writes this device's file. `force` writes even if the last save is recent.
-    func syncWithFolder(force: Bool = false) {
-        guard SyncFolder.isOn, !LaunchOptions.isDemo, pendingSync == nil else { return }
-        if let request = SyncFolder.newerBackup(context: context) {
-            pendingSync = request
-        } else {
-            SyncFolder.write(context: context, force: force)
+    @discardableResult
+    func syncWithFolder(force: Bool = false) -> Task<Void, Never>? {
+        guard SyncFolder.isOn, !LaunchOptions.isDemo, pendingSync == nil, !syncing else { return nil }
+        syncing = true
+        return Task { [weak self] in
+            guard let self else { return }
+            defer { self.syncing = false }
+            if let request = await SyncFolder.newerBackup(context: self.context) {
+                if self.pendingSync == nil { self.pendingSync = request }
+            } else {
+                await SyncFolder.write(context: self.context, force: force)
+            }
         }
     }
 
     /// Leaving the app: save this device's file unless a choice is still open.
     func syncWriteOnExit() {
         guard SyncFolder.isOn, !LaunchOptions.isDemo, pendingSync == nil else { return }
-        SyncFolder.write(context: context, force: true)
+        #if os(iOS)
+        // Asks iOS for the few seconds the write needs.
+        let assertion = BackgroundAssertion()
+        let context = context
+        Task {
+            await SyncFolder.write(context: context, force: true)
+            assertion.end()
+        }
+        #else
+        SyncFolder.writeBeforeQuitting(context: context)
+        #endif
     }
 
     /// After restoring a backup the household object may have changed.
@@ -239,6 +267,7 @@ final class AppModel {
     /// Rebuilds the month now.
     func refresh() {
         refreshPending = false
+        refreshedAt = .now
         if dataChanged {
             dataChanged = false
             let scope = pendingScope
@@ -325,3 +354,23 @@ enum ActivityRequest: Equatable {
     /// A Spotlight result: search for its name.
     case search(String)
 }
+
+#if os(iOS)
+/// Keeps the app running a little after it's left.
+@MainActor
+private final class BackgroundAssertion {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init() {
+        id = UIApplication.shared.beginBackgroundTask { [weak self] in
+            MainActor.assumeIsolated { self?.end() }
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
+#endif

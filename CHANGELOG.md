@@ -3,6 +3,26 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.9.0 — Faster
+
+### Changed
+- Weekly backups and the sync folder are written in the background, and not
+  at all when nothing changed.
+- Importing large files is much faster, and the preview no longer works
+  everything out again on each tap.
+- Activity waits a moment while you type a search, and a hidden tab doesn't
+  rebuild its list.
+- Dragging across the comparison chart is smooth.
+- Reports, investments and the Wealth tab remember what they worked out until
+  something changes.
+- Net worth ▸ All shows one bar per quarter beyond 3 years, and per year
+  beyond 10.
+- Logos are read and decoded without stalling lists.
+- On the Mac, switching between windows no longer recalculates everything.
+- The search index and bill reminders only update what changed.
+- Transactions are indexed by date (a new data version; your data is
+  upgraded in place on first start).
+
 ## 0.8.9 — Privacy and other fixes
 
 ### Fixed
