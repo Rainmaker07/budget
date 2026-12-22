@@ -9,7 +9,7 @@ Needs the paid Apple Developer account.
 3. **Xcode.** Tide **and TideMac** targets ▸ Signing & Capabilities: pick your team. The
    iCloud (CloudKit) and Push capabilities come from `Config/Tide.entitlements`.
 4. **First run from Xcode** (a Debug build, signed in to iCloud): Settings ▸
-   iCloud sync ▸ turn on, close and open Tide. A Debug build creates every
+   iCloud sync ▸ turn on, close and open Tides. A Debug build creates every
    record type in CloudKit's *Development* environment by itself (once per
    schema version); give it a minute, then check the CloudKit Dashboard ▸
    Development ▸ Schema ▸ Record Types for the `CD_…` types.
