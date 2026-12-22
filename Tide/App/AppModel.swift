@@ -184,12 +184,12 @@ final class AppModel {
         }
     }
 
-    /// When the app comes to the foreground: post recurring items that came
-    /// due, move to the new month if one started, refresh exchange rates.
     @ObservationIgnored private var syncing = false
     /// When the month was last worked out.
     @ObservationIgnored private var refreshedAt = Date.distantPast
 
+    /// When the app comes to the foreground: post recurring items that came
+    /// due, move to the new month if one started, refresh exchange rates.
     func becameActive() {
         handleControlAction()
         if !ICloudSync.activeThisLaunch {
