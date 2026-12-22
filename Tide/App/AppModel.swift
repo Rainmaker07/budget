@@ -139,6 +139,7 @@ final class AppModel {
         // Runs again from `cloudCaughtUp`: these add places, categories and
         // points that another device may already have.
         guard ICloudStatus.shared.isCaughtUp else { return }
+        MarketData.removeOldSettings()
         PlaceStore.backfill(household, context: context)
         PointsStore.upgrade(household, context: context)
         StarterCategories.addNew050(household, context: context)

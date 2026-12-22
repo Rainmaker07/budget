@@ -72,6 +72,15 @@ final class MarketData {
         return true
     }
 
+    /// Removes call counts and today-only prices left from earlier days.
+    static func removeOldSettings(defaults: UserDefaults = .standard, now: Date = .now) {
+        let today = now.formatted(.iso8601.year().month().day())
+        for key in defaults.dictionaryRepresentation().keys
+        where (key.hasPrefix("eodhd.calls.") || key.hasPrefix("intraday.")) && !key.hasSuffix(today) {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
     // MARK: Requests
 
     struct Quote { var price: Decimal; var time: Date }
@@ -209,6 +218,7 @@ final class MarketData {
                 let from = lastDay.flatMap { ISO8601DateFormatter.day.date(from: $0) }
                     ?? holding.tradeList.first?.date ?? Calendar.current.date(byAdding: .year, value: -1, to: now)!
                 let rows = try await history(symbol, from: from)
+                guard holding.managedObjectContext != nil, !holding.isDeleted else { continue }
                 InvestmentStore.storeCloses(rows, for: holding, context: context)
             } catch {
                 lastError = error.localizedDescription
@@ -232,7 +242,9 @@ final class MarketData {
                 let prices = try await quotes(symbols)
                 markFetched(symbols.filter { prices[$0.uppercased()] != nil })
                 for holding in due {
-                    guard let symbol = holding.symbol, let quote = prices[symbol.uppercased()] else { continue }
+                    // Deleted while the prices loaded.
+                    guard holding.managedObjectContext != nil, !holding.isDeleted,
+                          let symbol = holding.symbol, let quote = prices[symbol.uppercased()] else { continue }
                     holding.lastPrice = quote.price.number
                     holding.lastPriceAt = quote.time
                     IntradayLog.record(holding, price: quote.price, at: quote.time)
@@ -309,26 +321,38 @@ enum LogoService {
 
     /// Looks up a logo by website (more accurate) or name. Returns nil if none.
     static func fetchLogo(name: String, website: String?) async -> Data? {
-        guard let key = Keychain.get(.logoDev) else { return nil }
+        if case .found(let data) = await lookUp(name: name, website: website) { return data }
+        return nil
+    }
+
+    enum Lookup {
+        case found(Data), none
+        /// No answer (offline, say): worth asking again.
+        case failed
+    }
+
+    static func lookUp(name: String, website: String?) async -> Lookup {
+        guard let key = Keychain.get(.logoDev) else { return .failed }
         let path: String
         if let website = website.map(cleanDomain), !website.isEmpty {
             path = website
         } else {
-            guard let encoded = PlaceName.clean(name).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
+            guard let encoded = PlaceName.clean(name).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return .none }
             path = "name/\(encoded)"
         }
-        guard var components = URLComponents(string: "https://img.logo.dev/\(path)") else { return nil }
+        guard var components = URLComponents(string: "https://img.logo.dev/\(path)") else { return .none }
         components.queryItems = [
             URLQueryItem(name: "token", value: key),
             URLQueryItem(name: "size", value: "128"),
             URLQueryItem(name: "format", value: "png"),
             URLQueryItem(name: "fallback", value: "404"),
         ]
-        guard let url = components.url,
-              let result = try? await URLSession.shared.data(from: url),
-              (result.1 as? HTTPURLResponse)?.statusCode == 200,
-              UIImage(data: result.0) != nil else { return nil }
-        return result.0
+        guard let url = components.url else { return .none }
+        guard let result = try? await URLSession.shared.data(from: url),
+              let status = (result.1 as? HTTPURLResponse)?.statusCode else { return .failed }
+        if status == 404 { return .none }
+        guard status == 200, UIImage(data: result.0) != nil else { return .failed }
+        return .found(result.0)
     }
 
     static func cleanDomain(_ text: String) -> String {
@@ -346,11 +370,19 @@ enum LogoService {
             .prefix(limit)
         var found = 0
         for place in places {
-            let data = await fetchLogo(name: place.displayName, website: place.website)
-            place.autoLogoData = data
+            // Deleted or merged while the one before loaded.
+            guard isAlive(place) else { continue }
+            let result = await lookUp(name: place.displayName, website: place.website)
+            guard isAlive(place) else { continue }
+            switch result {
+            case .found(let data):
+                place.autoLogoData = data
+                found += 1
+            case .none: place.autoLogoData = nil
+            case .failed: continue
+            }
             place.autoLogoChecked = .now
             LogoImage.process(place)
-            if data != nil { found += 1 }
         }
         context.saveReporting()
         return found
@@ -358,10 +390,20 @@ enum LogoService {
 
     static func refetch(_ place: Place, context: NSManagedObjectContext) async {
         place.autoLogoDisabled = false
-        place.autoLogoData = await fetchLogo(name: place.displayName, website: place.website)
+        let result = await lookUp(name: place.displayName, website: place.website)
+        guard isAlive(place) else { return }
+        switch result {
+        case .found(let data): place.autoLogoData = data
+        case .none: place.autoLogoData = nil
+        case .failed: return
+        }
         place.autoLogoChecked = .now
         LogoImage.process(place)
         context.saveReporting()
+    }
+
+    private static func isAlive(_ object: NSManagedObject) -> Bool {
+        object.managedObjectContext != nil && !object.isDeleted
     }
 
     /// One-time conversion: removes plain backgrounds from logos that were

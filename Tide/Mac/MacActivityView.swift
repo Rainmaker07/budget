@@ -15,7 +15,8 @@ import TideKit
 /// The list is `MacTransactionList`, shared with the account pages.
 struct MacActivityView: View {
     enum Filter: String, CaseIterable, Identifiable {
-        case all = "All", expenses = "Expenses", income = "Income", transfers = "Transfers", unverified = "Unverified", verified = "Verified"
+        case all = "All", expenses = "Expenses", income = "Income", transfers = "Transfers", unverified = "Unverified", verified = "Verified",
+             reimbursements = "Reimbursements"
         var id: String { rawValue }
     }
 
@@ -74,11 +75,23 @@ struct MacActivityView: View {
         .onChange(of: filterKey) { page = 0 }
         .onChange(of: search) { if search.isEmpty { ignoredChips = [] } }
         .onChange(of: model.activityRequest, initial: true) {
-            // A Spotlight result: search for its name.
-            if case .search(let text)? = model.activityRequest {
-                model.activityRequest = nil
+            // A card elsewhere (or a Spotlight result) asked for something.
+            guard let request = model.activityRequest else { return }
+            model.activityRequest = nil
+            search = ""
+            switch request {
+            case .month(let month):
+                timeFrame = .month(month)
                 filter = .all
+            case .reimbursements:
                 timeFrame = .any
+                filter = .reimbursements
+            case .monthIncome(let month):
+                timeFrame = .month(month)
+                filter = .income
+            case .search(let text):
+                timeFrame = .any
+                filter = .all
                 search = text
             }
         }
@@ -407,6 +420,7 @@ struct MacActivityView: View {
             case .transfers: guard entry.kind == .transfer else { return nil }
             case .unverified: guard !entry.verified else { return nil }
             case .verified: guard entry.verified else { return nil }
+            case .reimbursements: guard entry.reimbursement != nil else { return nil }
             }
             let category = entry.category?.path ?? entry.typeTitle
             let account = accountText(entry)

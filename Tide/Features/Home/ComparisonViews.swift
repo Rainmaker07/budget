@@ -242,7 +242,7 @@ struct ComparisonCard: View {
     #endif
 
     private func headline(_ result: ComparisonStore.Result) -> String {
-        let date = model.month.firstDay().addingTimeInterval(Double(result.day - 1) * 86_400)
+        let date = Calendar.current.date(byAdding: .day, value: result.day - 1, to: model.month.firstDay()) ?? model.month.firstDay()
         return "\(model.money(result.currentTotal).formatted(cents: false)) spent by \(date.formatted(.dateTime.day().month(.abbreviated)))"
     }
 

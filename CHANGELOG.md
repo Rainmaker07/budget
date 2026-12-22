@@ -3,6 +3,23 @@
 All notable changes to Tide. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.8.9 — Privacy and other fixes
+
+### Fixed
+- The lock screen covers sheets and, on the Mac, every window including
+  Settings.
+- On the Mac, the month, income and reimbursement cards open Activity with
+  their filter.
+- No false "Reinstall from Xcode" date on TestFlight or Mac builds.
+- Logos are looked up again after being offline.
+- Deleting a place or holding while logos or prices load no longer risks a
+  crash.
+- Notifications beyond three arrive later instead of being dropped, and old
+  budget warnings no longer repeat.
+- Dates on the comparison chart are right after the clock change.
+- Old price settings are cleaned up.
+- The Undo bar always undoes the deletion it shows.
+
 ## 0.8.8 — iCloud sync and sharing
 
 ### Fixed

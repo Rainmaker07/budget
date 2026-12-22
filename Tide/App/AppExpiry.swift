@@ -6,11 +6,9 @@ import UserNotifications
 /// exact time is in the provisioning profile Xcode puts inside the app, so
 /// Tide reads it instead of counting.
 enum AppExpiry {
-    /// From the app's provisioning profile, else install time + 7 days.
-    static let date: Date? = profileExpiration() ?? installDate().map { $0.addingTimeInterval(7 * 86_400) }
-
-    /// True when the date came from the profile (exact), not estimated.
-    static let isExact: Bool = profileExpiration() != nil
+    /// From the app's provisioning profile. TestFlight, App Store and Mac
+    /// builds have none here and don't expire this way, so nothing is shown.
+    static let date: Date? = profileExpiration()
 
     /// Reads ExpirationDate from embedded.mobileprovision (a signed plist).
     static func profileExpiration(bundle: Bundle = .main) -> Date? {
@@ -27,12 +25,6 @@ enum AppExpiry {
         return plist?["ExpirationDate"] as? Date
     }
 
-    /// When the app was installed (or last reinstalled).
-    static func installDate() -> Date? {
-        let attributes = try? FileManager.default.attributesOfItem(atPath: Bundle.main.bundlePath)
-        return attributes?[.creationDate] as? Date
-    }
-
     /// Days until expiry (0 on the last day), or nil.
     static func daysLeft(now: Date = .now) -> Int? {
         guard let date else { return nil }
@@ -43,8 +35,7 @@ enum AppExpiry {
     static func note(now: Date = .now) -> String {
         let days = daysLeft(now: now) ?? 0
         let left = days == 0 ? "Less than a day left." : (days == 1 ? "1 day left." : "\(days) days left.")
-        let source = isExact ? "" : " (estimated from the install date)"
-        return "\(left) Reinstall from Xcode before then\(source); your data stays. Tide reminds you a day and 3 hours before."
+        return "\(left) Reinstall from Xcode before then; your data stays. Tide reminds you a day and 3 hours before."
     }
 
     /// Show a warning in the last two days.

@@ -24,6 +24,11 @@ final class UndoCenter {
     }
     @ObservationIgnored private var hideTask: Task<Void, Never>?
     @ObservationIgnored private var fallback: (() -> Void)?
+    /// One target per delete, so the bar undoes exactly that delete and not
+    /// something typed afterwards.
+    private final class Delete {}
+    @ObservationIgnored private var deletes: [Delete] = []
+    @ObservationIgnored private var lastDelete: Delete?
 
     // MARK: Snapshot
 
@@ -130,14 +135,18 @@ final class UndoCenter {
             // Redo: delete what came back, with a fresh snapshot.
             self.registerRedo(restored, named: name, context: context)
         }
+        fallback = undo
         if let manager = undoManager {
-            manager.registerUndo(withTarget: self) { _ in
+            let target = Delete()
+            // The manager doesn't keep its targets.
+            deletes = Array(deletes.suffix(30)) + [target]
+            lastDelete = target
+            manager.registerUndo(withTarget: target) { _ in
                 MainActor.assumeIsolated { undo() }
             }
             manager.setActionName(name)
-            fallback = nil
         } else {
-            fallback = undo
+            lastDelete = nil
         }
         let parts = name.split(separator: " ", maxSplits: 1).map(String.init)
         let verb = parts.first == "Remove" ? "Removed" : "Deleted"
@@ -189,12 +198,10 @@ final class UndoCenter {
 
     /// The bar's Undo button.
     func undoFromToast() {
-        if let manager = undoManager, manager.canUndo {
-            manager.undo()
-        } else {
-            fallback?()
-            fallback = nil
-        }
+        if let lastDelete { undoManager?.removeAllActions(withTarget: lastDelete) }
+        lastDelete = nil
+        fallback?()
+        fallback = nil
         dismissToast()
     }
 }

@@ -62,21 +62,23 @@ enum NotificationService {
     static func check(_ model: AppModel) async {
         guard Kind.allCases.contains(where: isOn) else { return }
         let items = pending(model)
-        var sent = Set(UserDefaults.standard.stringArray(forKey: sentKey) ?? [])
-        let fresh = items.filter { !sent.contains($0.id) }
-        for item in fresh { sent.insert(item.id) }
-        // Keep the list of announced things from growing forever.
-        if sent.count > 600 { sent = Set(sent.sorted().suffix(400)) }
-        UserDefaults.standard.set(Array(sent), forKey: sentKey)
-
-        guard UserDefaults.standard.bool(forKey: seededKey) else {
-            UserDefaults.standard.set(true, forKey: seededKey)
-            await scheduleBills(model)
-            return
-        }
-        let visible = fresh.filter { !$0.title.isEmpty }
-        if !visible.isEmpty { await deliver(Array(visible.prefix(3))) }
+        let sent = UserDefaults.standard.stringArray(forKey: sentKey) ?? []
+        let known = Set(sent)
+        let fresh = items.filter { !known.contains($0.id) }
+        let seeded = UserDefaults.standard.bool(forKey: seededKey)
+        // Three at a time; the rest aren't marked, so they follow later.
+        let visible = seeded ? Array(fresh.filter { !$0.title.isEmpty }.prefix(3)) : []
+        let marked = seeded ? visible + fresh.filter { $0.title.isEmpty } : fresh
+        UserDefaults.standard.set(remember(marked.map(\.id), in: sent), forKey: sentKey)
+        UserDefaults.standard.set(true, forKey: seededKey)
+        if !visible.isEmpty { await deliver(visible) }
         await scheduleBills(model)
+    }
+
+    /// The announced things, oldest first, so the oldest are forgotten first.
+    static func remember(_ new: [String], in sent: [String]) -> [String] {
+        let all = sent + new
+        return all.count > 600 ? Array(all.suffix(400)) : all
     }
 
     // MARK: What is worth a notification

@@ -155,6 +155,7 @@ private struct MacWindowContent: View {
             .overlay {
                 if lock.isLocked { LockScreen(lock: lock) }
             }
+            .onChange(of: lock.isLocked, initial: true) { LockCover.update(lock) }
             .onOpenURL { url in model.open(url) }
                 .onContinueUserActivity(CSSearchableItemActionType) { activity in
                     if let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String { model.openSpotlight(identifier: id) }

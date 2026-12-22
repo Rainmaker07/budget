@@ -31,10 +31,16 @@ struct TideApp: App {
                     PrivacyCover()
                 }
             }
+            .onChange(of: lock.isLocked, initial: true) { coverScreen() }
+            .onChange(of: scenePhase) { coverScreen() }
             .onOpenURL { url in model.open(url) }
             .onContinueUserActivity(CSSearchableItemActionType) { activity in
                 if let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String { model.openSpotlight(identifier: id) }
             }
+    }
+
+    private func coverScreen() {
+        LockCover.update(lock, hidden: scenePhase != .active && AppLock.isEnabled)
     }
 
     var body: some Scene {
