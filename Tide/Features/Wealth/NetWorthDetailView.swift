@@ -140,20 +140,20 @@ struct NetWorthDetailView: View {
         let labels = uniqueLabels(data.series.map(\.account.shortLabel))
         let names = labels + (data.assets.contains { $0 != 0 } ? ["Other assets"] : [])
         let colors = data.series.map(\.account.color) + (data.assets.contains { $0 != 0 } ? [Color.gray] : [])
+        // A long "All" shows the balance at the end of each quarter or year.
+        let shown = Self.barIndices(data.months, grouped: range == .all)
         return VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: "By account", detail: nil)
             GlassCard {
                 Chart {
                     ForEach(Array(data.series.enumerated()), id: \.offset) { seriesIndex, item in
-                        ForEach(Array(data.months.enumerated()), id: \.offset) { index, month in
-                            BarMark(x: .value("Month", month.labelDate(), unit: .month), y: .value("Balance", item.values[index].doubleValue))
-                                .foregroundStyle(by: .value("Account", labels[seriesIndex]))
+                        ForEach(shown, id: \.self) { index in
+                            bar(data.months[index], item.values[index], account: labels[seriesIndex], count: data.months.count)
                         }
                     }
                     if data.assets.contains(where: { $0 != 0 }) {
-                        ForEach(Array(data.months.enumerated()), id: \.offset) { index, month in
-                            BarMark(x: .value("Month", month.labelDate(), unit: .month), y: .value("Balance", data.assets[index].doubleValue))
-                                .foregroundStyle(by: .value("Account", "Other assets"))
+                        ForEach(shown, id: \.self) { index in
+                            bar(data.months[index], data.assets[index], account: "Other assets", count: data.months.count)
                         }
                     }
                 }
@@ -162,6 +162,26 @@ struct NetWorthDetailView: View {
                 .chartLegend(position: .bottom)
                 .frame(height: 220)
             }
+        }
+    }
+
+    /// Which months get a bar: all of them up to 3 years, else the last month
+    /// of each quarter (up to 10 years) or year, and always the newest.
+    static func barIndices(_ months: [MonthKey], grouped: Bool) -> [Int] {
+        guard grouped, months.count > 36 else { return Array(months.indices) }
+        let size = months.count > 120 ? 12 : 3
+        return months.indices.filter { months[$0].month % size == 0 || $0 == months.count - 1 }
+    }
+
+    @ChartContentBuilder
+    private func bar(_ month: MonthKey, _ value: Decimal, account: String, count: Int) -> some ChartContent {
+        if range == .all, count > 36 {
+            let label = count > 120 ? "\(month.year)" : "Q\((month.month - 1) / 3 + 1) \(String(format: "%02d", month.year % 100))"
+            BarMark(x: .value("Period", label), y: .value("Balance", value.doubleValue))
+                .foregroundStyle(by: .value("Account", account))
+        } else {
+            BarMark(x: .value("Month", month.labelDate(), unit: .month), y: .value("Balance", value.doubleValue))
+                .foregroundStyle(by: .value("Account", account))
         }
     }
 

@@ -727,9 +727,12 @@ struct Trading212ImportView: View {
     @State private var result: String?
     /// You confirmed leaving out the ones imported before.
     @State private var leavesOutKnown = false
+    @State private var memo = Memo()
 
     var body: some View {
-        let plan = InvestmentStore.plan(table, into: account, context: context)
+        let plan = memo("plan", "\(account.objectID.uriRepresentation().absoluteString)|\(DataStamp.value)") {
+            InvestmentStore.plan(table, into: account, context: context)
+        }
         NavigationStack {
             TideForm {
                 Section("Found") {

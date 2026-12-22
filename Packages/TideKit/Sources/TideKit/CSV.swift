@@ -108,14 +108,28 @@ public enum CSVValue {
 
     /// Parses a date, trying `format` first, then the common formats.
     public static func date(_ text: String, format: String? = nil, timeZone: TimeZone = .current) -> Date? {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = timeZone
         for candidate in ([format].compactMap { $0 } + dateFormats) {
-            formatter.dateFormat = candidate
-            if let date = formatter.date(from: text.trimmingCharacters(in: .whitespaces)), isPlausible(date) { return date }
+            let parser = formatter(candidate, timeZone)
+            if let date = parser.date(from: text.trimmingCharacters(in: .whitespaces)), isPlausible(date) { return date }
         }
         return nil
+    }
+
+    private static let formatterLock = NSLock()
+    nonisolated(unsafe) private static var formatters: [String: DateFormatter] = [:]
+
+    /// One formatter per format: building one for every row of a file is slow.
+    private static func formatter(_ format: String, _ timeZone: TimeZone) -> DateFormatter {
+        formatterLock.lock()
+        defer { formatterLock.unlock() }
+        let key = "\(format)|\(timeZone.identifier)"
+        if let held = formatters[key] { return held }
+        let made = DateFormatter()
+        made.locale = Locale(identifier: "en_US_POSIX")
+        made.timeZone = timeZone
+        made.dateFormat = format
+        formatters[key] = made
+        return made
     }
 
     /// "01.02.26" also fits "dd.MM.yyyy" as the year 26: not a bank date.

@@ -1,3 +1,4 @@
+import CoreData
 import SwiftUI
 import TideKit
 #if canImport(UIKit)
@@ -5,6 +6,33 @@ import UIKit
 #else
 import AppKit
 #endif
+
+/// A stored picture fetched on demand.
+struct LazyBlob: Equatable {
+    let id: NSManagedObjectID
+    let load: () -> Data?
+
+    static func == (lhs: LazyBlob, rhs: LazyBlob) -> Bool { lhs.id == rhs.id }
+}
+
+/// A logo decoded off the main thread; `placeholder` until it's ready.
+private struct DecodedImage<Content: View, Placeholder: View>: View {
+    let data: Data
+    @ViewBuilder var content: (UIImage) -> Content
+    @ViewBuilder var placeholder: () -> Placeholder
+    @State fileprivate var loaded: (data: Data, image: UIImage)?
+
+    var body: some View {
+        if let image = ImageCache.shared.cached(data) ?? (loaded?.data == data ? loaded?.image : nil) {
+            content(image)
+        } else {
+            placeholder()
+                .task(id: data) {
+                    if let image = await ImageCache.shared.load(data) { loaded = (data, image) }
+                }
+        }
+    }
+}
 
 /// What a place's logo looks like.
 struct LogoAppearance: Equatable {
@@ -21,7 +49,8 @@ struct LogoAppearance: Equatable {
     var autoIsDark = false
     /// The automatic logo with its original background, for when the
     /// transparent one would disappear in the current mode.
-    var autoOriginalData: Data?
+    /// Read only when it's needed, which is rare.
+    var autoOriginal: LazyBlob?
 
     init(name: String, colorName: String? = nil, emoji: String? = nil, symbol: String? = nil,
          imageData: Data? = nil, autoImageData: Data? = nil, autoIsClear: Bool = false, autoIsDark: Bool = false) {
@@ -35,17 +64,22 @@ struct LogoAppearance: Equatable {
         self.autoIsDark = autoIsDark
     }
 
+    /// Reads just the one picture the logo will show.
     init(place: Place) {
-        let clear = place.autoLogoUseOriginal ? nil : place.autoLogoClearData
         self.init(name: place.displayName, colorName: place.colorName, emoji: place.emoji,
-                  symbol: place.symbol, imageData: place.logoData,
-                  autoImageData: place.autoLogoDisabled ? nil : (clear ?? place.autoLogoData),
-                  autoIsClear: clear != nil, autoIsDark: place.autoLogoDark)
-        if clear != nil, !place.autoLogoDisabled { autoOriginalData = place.autoLogoData }
+                  symbol: place.symbol, imageData: place.logoData)
+        guard imageData == nil, (emoji ?? "").isEmpty, (symbol ?? "").isEmpty, !place.autoLogoDisabled else { return }
+        let clear = place.autoLogoUseOriginal ? nil : place.autoLogoClearData
+        autoImageData = clear ?? place.autoLogoData
+        autoIsClear = clear != nil
+        autoIsDark = place.autoLogoDark
+        if clear != nil { autoOriginal = LazyBlob(id: place.objectID) { place.autoLogoData } }
     }
 
     /// The chosen color, or a stable one derived from the name.
-    var color: Color {
+    var color: Color { Self.color(named: colorName, or: name) }
+
+    static func color(named colorName: String?, or name: String) -> Color {
         if let colorName, !colorName.isEmpty { return TidePalette.color(named: colorName) }
         let names = TidePalette.names
         return TidePalette.color(named: names[PlaceName.colorIndex(name, paletteSize: names.count)])
@@ -85,12 +119,16 @@ struct PlaceLogo: View {
     @ViewBuilder
     private var content: some View {
         if let logo = appearance {
-            if let data = logo.imageData, let image = ImageCache.shared.image(for: data) {
+            if let data = logo.imageData {
                 // Own logos may be transparent around the crop: glass behind.
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .background(Rectangle().fill(.regularMaterial))
+                DecodedImage(data: data) { image in
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .background(Rectangle().fill(.regularMaterial))
+                } placeholder: {
+                    Rectangle().fill(.regularMaterial)
+                }
             } else if let emoji = logo.emoji, !emoji.isEmpty {
                 Text(emoji)
                     .font(.system(size: size * 0.52))
@@ -102,36 +140,11 @@ struct PlaceLogo: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(logo.color.gradient)
-            } else if let data = logo.autoImageData, let image = ImageCache.shared.image(for: data) {
-                if logo.autoIsClear, let original = logo.autoOriginalData, lowContrast(data),
-                   let full = ImageCache.shared.image(for: original) {
-                    // A light logo in light mode (or dark in dark mode) would
-                    // vanish on glass: show it on its own background.
-                    Image(uiImage: full)
-                        .resizable()
-                        .scaledToFill()
-                } else if logo.autoIsClear {
-                    // Transparent logo on frosted glass; dark logos get a light
-                    // backing in dark mode so they don't disappear.
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .padding(size * 0.14)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background {
-                            if logo.autoIsDark && colorScheme == .dark {
-                                Color.white.opacity(0.82)
-                            } else {
-                                Rectangle().fill(.regularMaterial)
-                            }
-                        }
-                } else {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .padding(size * 0.12)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(.white)
+            } else if let data = logo.autoImageData {
+                DecodedImage(data: data) { image in
+                    automatic(logo, data: data, image: image)
+                } placeholder: {
+                    Rectangle().fill(.regularMaterial)
                 }
             } else {
                 Text(PlaceName.initial(logo.name))
@@ -150,6 +163,40 @@ struct PlaceLogo: View {
 }
 
 extension PlaceLogo {
+    @ViewBuilder
+    private func automatic(_ logo: LogoAppearance, data: Data, image: UIImage) -> some View {
+        if logo.autoIsClear, lowContrast(data), let original = logo.autoOriginal?.load(),
+           let full = ImageCache.shared.image(for: original) {
+            // A light logo in light mode (or dark in dark mode) would
+            // vanish on glass: show it on its own background.
+            Image(uiImage: full)
+                .resizable()
+                .scaledToFill()
+        } else if logo.autoIsClear {
+            // Transparent logo on frosted glass; dark logos get a light
+            // backing in dark mode so they don't disappear.
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .padding(size * 0.14)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background {
+                    if logo.autoIsDark && colorScheme == .dark {
+                        Color.white.opacity(0.82)
+                    } else {
+                        Rectangle().fill(.regularMaterial)
+                    }
+                }
+        } else {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .padding(size * 0.12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.white)
+        }
+    }
+
     /// The transparent logo is too close to the background in this mode.
     func lowContrast(_ data: Data) -> Bool {
         guard let luminance = ImageCache.shared.luminance(for: data) else { return false }

@@ -52,6 +52,9 @@ struct ActivityView: View {
     @State private var timeFrame: TimeFrame = .any
     @State private var choosingCustomFrame = false
     @State private var search = ""
+    /// What the list is filtered by: `search` after a short pause in typing.
+    @State private var query = ""
+    @State private var memo = Memo()
     @State private var period: StatsPeriod = .month
     @State private var editing: ObjectRef<LedgerEntry>?
     @State private var deleting: ObjectRef<LedgerEntry>?
@@ -279,6 +282,13 @@ struct ActivityView: View {
             }
         }
         .onChange(of: search) { if search.isEmpty { ignoredChips = [] } }
+        .task(id: search) {
+            if !search.isEmpty {
+                try? await Task.sleep(for: .milliseconds(200))
+                if Task.isCancelled { return }
+            }
+            query = search
+        }
     }
 
     // MARK: - Transactions
@@ -512,14 +522,23 @@ struct ActivityView: View {
     /// The search read as a question (see `AskedSearch`); transactions only.
     private var asked: AskedSearch {
         guard mode == .transactions else {
-            var plain = ParsedSearch(); plain.text = search
+            var plain = ParsedSearch(); plain.text = query
             return AskedSearch(parsed: plain)
         }
-        return AskedSearch.read(search, ignored: ignoredChips, context: askContext)
+        return memo("asked", "\(query)|\(ignoredChips.sorted())|\(DataStamp.value)") {
+            AskedSearch.read(query, ignored: ignoredChips, context: askContext)
+        }
     }
 
     private var days: [DayGroup] {
-        let key = "\(DataStamp.value)|\(entries.count)|\(filter)|\(search)|\(asked.key)|\(advanced)|\(timeFrame)|\(MonthKey(date: .now).id)"
+        // A hidden tab waits until it's shown before working anything out.
+        if model.selectedTab != .activity, !dayCache.key.isEmpty {
+            return dayCache.groups.compactMap { group in
+                let kept = group.entries.filter { !$0.isDeleted && $0.managedObjectContext != nil }
+                return kept.isEmpty ? nil : DayGroup(day: group.day, entries: kept)
+            }
+        }
+        let key = "\(DataStamp.value)|\(entries.count)|\(filter)|\(query)|\(asked.key)|\(advanced)|\(timeFrame)|\(MonthKey(date: .now).id)"
         if dayCache.key == key { return dayCache.groups }
         let groups = makeDays()
         dayCache.key = key
@@ -546,9 +565,13 @@ struct ActivityView: View {
     // MARK: - Places
 
     private var placeSummaries: [PlaceSummary] {
+        memo("places", "\(period)|\(query)|\(DataStamp.value)|\(places.count)") { makePlaceSummaries() }
+    }
+
+    private func makePlaceSummaries() -> [PlaceSummary] {
         let all = PlaceSummary.list(Array(places), period: period)
-        guard !search.isEmpty else { return all }
-        let names = Set(PlaceName.suggestions(for: search, in: all.map(\.place.displayName), limit: all.count))
+        guard !query.isEmpty else { return all }
+        let names = Set(PlaceName.suggestions(for: query, in: all.map(\.place.displayName), limit: all.count))
         return all.filter { names.contains($0.place.displayName) }
     }
 
@@ -582,7 +605,7 @@ struct ActivityView: View {
             ContentUnavailableView("No transactions yet", systemImage: "list.bullet.rectangle",
                                    description: Text("Everything you add shows up here."))
         case .transactions where days.isEmpty:
-            ContentUnavailableView.search(text: search)
+            ContentUnavailableView.search(text: query)
         case .places where placeSummaries.isEmpty:
             ContentUnavailableView("No places \(period == .all ? "yet" : period.title.lowercased())", systemImage: "storefront",
                                    description: Text("Add where you spent money when you log a transaction."))

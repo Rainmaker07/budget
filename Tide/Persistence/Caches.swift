@@ -60,13 +60,31 @@ final class ImageCache: @unchecked Sendable {
     /// decoded at that size once instead of in full on every redraw.
     static let maxPixels = 300
 
+    private let lock = NSLock()
+
+    /// The decoded picture, if it's ready.
+    func cached(_ data: Data) -> UIImage? { cache.object(forKey: data as NSData) }
+
+    /// Decodes (and measures the brightness) in the background.
+    func load(_ data: Data) async -> UIImage? {
+        await Task.detached(priority: .userInitiated) { () -> Decoded in
+            let image = self.image(for: data)
+            _ = self.luminance(for: data)
+            return Decoded(image: image)
+        }.value.image
+    }
+
+    private struct Decoded: @unchecked Sendable {
+        var image: UIImage?
+    }
+
     func image(for data: Data) -> UIImage? {
         let key = data as NSData
         if let hit = cache.object(forKey: key) { return hit }
         guard let image = Self.downsampled(data, maxPixels: Self.maxPixels) ?? UIImage(data: data) else { return nil }
         let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
         cache.setObject(image, forKey: key, cost: cost)
-        approximateBytes += Int64(cost)
+        lock.withLock { approximateBytes += Int64(cost) }
         return image
     }
 

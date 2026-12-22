@@ -54,6 +54,7 @@ struct RevolutImportView: View {
     @State private var keptDuplicates = Set<String>()
     /// Rows that look like ones already in Tide that you confirmed to leave out.
     @State private var leftOutDuplicates = Set<String>()
+    @State private var memo = Memo()
     @State private var loaded = false
     @State private var result: String?
 
@@ -66,10 +67,18 @@ struct RevolutImportView: View {
         let undecided = products.filter { productChoice[$0] == nil } + names.filter { nameChoice[$0] == nil }
             + senders.filter { incomingChoice[$0] == nil }
         let items = planned()
-        let imported = RevolutImport.importedRowIDs(household, context: context)
+        // Looking each row up in the database happens once per choice, not
+        // on every tap.
+        let choices = "\(String(describing: productChoice))\(String(describing: nameChoice))\(String(describing: overrides))\(String(describing: incomingChoice))\(items.count)|\(DataStamp.value)"
+        let found: Set<String> = memo("duplicates", choices) {
+            let imported = RevolutImport.importedRowIDs(household, context: context)
+            return Set(items.filter { item in
+                item.rowIDs.contains(where: imported.contains) || RevolutImport.hasMatchingTransfer(item, household: household, context: context)
+                    || RevolutImport.matchesManualEntry(item, household: household, context: context)
+            }.map(\.id))
+        }
         let isDuplicate: (Revolut.Item) -> Bool = { item in
-            !keptDuplicates.contains(item.id) && (item.rowIDs.contains(where: imported.contains) || RevolutImport.hasMatchingTransfer(item, household: household, context: context)
-                || RevolutImport.matchesManualEntry(item, household: household, context: context))
+            !keptDuplicates.contains(item.id) && found.contains(item.id)
         }
         let toImport = items.filter {
             $0.kind != .skip && ($0.account != nil || ($0.paidBy != nil && $0.toAccount != nil))

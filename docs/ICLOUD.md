@@ -26,6 +26,7 @@ If two devices are both offline when a bill is due, each adds it; Tide lists
 the pair in Settings ▸ Check my data.
 
 Every new schema version (a new field or table) needs steps 4 and 5 again.
+Version 23 (0.9.0) only added a local index, so it needs neither.
 
 **"Failed to modify some records" in a TestFlight build** means the schema
 isn't in Production yet (step 5). Settings now shows the reason of the first

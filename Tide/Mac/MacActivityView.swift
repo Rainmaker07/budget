@@ -39,6 +39,11 @@ struct MacActivityView: View {
 
     @State private var filter: Filter = .all
     @State private var search = ""
+    /// What the list is filtered by: `search` after a short pause in typing.
+    @State private var query = ""
+    @State private var memo = Memo()
+    @State private var builtKey = ""
+    @Environment(\.tideTabActive) private var tabActive
     @State private var selection: NSManagedObjectID?
     @State private var showsInspector = false
     @State private var sort = MacTransactionSort()
@@ -71,7 +76,16 @@ struct MacActivityView: View {
         .padding(.horizontal, 24)
         .padding(.top, 18)
         .onChange(of: selection) { if selection != nil { showsInspector = true } }
-        .onChange(of: rowsKey, initial: true) { cachedRows = buildRows() }
+        // A hidden tab rebuilds when it's shown again, not on every change.
+        .onChange(of: rowsKey, initial: true) { rebuildIfNeeded() }
+        .onChange(of: tabActive) { rebuildIfNeeded() }
+        .task(id: search) {
+            if !search.isEmpty {
+                try? await Task.sleep(for: .milliseconds(200))
+                if Task.isCancelled { return }
+            }
+            query = search
+        }
         .onChange(of: filterKey) { page = 0 }
         .onChange(of: search) { if search.isEmpty { ignoredChips = [] } }
         .onChange(of: model.activityRequest, initial: true) {
@@ -381,12 +395,18 @@ struct MacActivityView: View {
         ["\(model.dataVersion)", "\(PrivacyMode.shared.isOn)", "\(revision)", "\(entries.count)", filterKey].joined(separator: "|")
     }
 
+    private func rebuildIfNeeded() {
+        guard tabActive || builtKey.isEmpty, builtKey != rowsKey else { return }
+        builtKey = rowsKey
+        cachedRows = buildRows()
+    }
+
     /// What narrows the list: a change goes back to the first page (an edit
     /// to a transaction doesn't).
     private var filterKey: String {
         let interval = timeFrame.interval().map { "\($0.start.timeIntervalSince1970)-\($0.end.timeIntervalSince1970)" } ?? "any"
         return [
-            filter.rawValue, search, interval, asked.key,
+            filter.rawValue, query, interval, asked.key,
             model.accountFilter?.uriRepresentation().absoluteString ?? "",
             model.pocketFilter?.uriRepresentation().absoluteString ?? "",
             advanced.categoryID?.uriRepresentation().absoluteString ?? "",
@@ -397,12 +417,14 @@ struct MacActivityView: View {
     }
 
     private var asked: AskedSearch {
-        AskedSearch.read(search, ignored: ignoredChips, context: context)
+        memo("asked", "\(query)|\(ignoredChips.sorted())|\(DataStamp.value)") {
+            AskedSearch.read(query, ignored: ignoredChips, context: context)
+        }
     }
 
     private func buildRows() -> [Row] {
         let asked = self.asked
-        let query = asked.text.trimmingCharacters(in: .whitespaces).lowercased()
+        let words = asked.text.trimmingCharacters(in: .whitespaces).lowercased()
         let currency = model.currency
         let scope = scopeIDs
         let interval = timeFrame.interval()
@@ -424,10 +446,10 @@ struct MacActivityView: View {
             }
             let category = entry.category?.path ?? entry.typeTitle
             let account = accountText(entry)
-            if !query.isEmpty {
+            if !words.isEmpty {
                 let haystack = [entry.title, category, account, entry.note ?? "", entry.otherPayer ?? ""]
                     .joined(separator: " ").lowercased()
-                guard haystack.contains(query) else { return nil }
+                guard haystack.contains(words) else { return nil }
             }
             let money = Money(entry.base, currency)
             let signed: Decimal

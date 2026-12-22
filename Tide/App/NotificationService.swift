@@ -168,15 +168,21 @@ enum NotificationService {
         }
     }
 
+    private static func signature(_ title: String, _ body: String, _ fire: DateComponents?) -> String {
+        "\(title)|\(body)|\(fire?.year ?? 0)-\(fire?.month ?? 0)-\(fire?.day ?? 0) \(fire?.hour ?? 0):\(fire?.minute ?? 0)"
+    }
+
     // MARK: Bills due soon
 
     /// A notification at 9:00 the day before each recurring bill that comes
     /// up in the next two weeks. Replaced on every check.
     private static func scheduleBills(_ model: AppModel) async {
         let center = UNUserNotificationCenter.current()
-        let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("tide.bill.") }
-        center.removePendingNotificationRequests(withIdentifiers: old)
-        guard isOn(.bills) else { return }
+        let old = await center.pendingNotificationRequests().filter { $0.identifier.hasPrefix("tide.bill.") }
+        guard isOn(.bills) else {
+            center.removePendingNotificationRequests(withIdentifiers: old.map(\.identifier))
+            return
+        }
         let now = Date.now
         let calendar = Calendar.current
         var wanted: [(id: String, date: Date, title: String, body: String)] = []
@@ -188,14 +194,26 @@ enum NotificationService {
             wanted.append(("tide.bill.\(rule.id?.uuidString ?? "")", fire, "\(rule.displayName) is due tomorrow",
                            "\(model.money((rule.amount?.decimalValue ?? 0)).formatted()) on \(due.formatted(date: .abbreviated, time: .omitted))."))
         }
-        guard !wanted.isEmpty else { return }
+        // Only what differs from what's already scheduled is touched.
+        let planned = Array(wanted.prefix(30))
+        let ids = Set(planned.map(\.id))
+        center.removePendingNotificationRequests(withIdentifiers: old.map(\.identifier).filter { !ids.contains($0) })
+        let scheduled = Dictionary(old.map { request in
+            let fire = (request.trigger as? UNCalendarNotificationTrigger)?.dateComponents
+            return (request.identifier, signature(request.content.title, request.content.body, fire))
+        }, uniquingKeysWith: { first, _ in first })
+        let changed = planned.filter { item in
+            let fire = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: item.date)
+            return scheduled[item.id] != signature(item.title, item.body, fire)
+        }
+        guard !changed.isEmpty else { return }
         let settings = await center.notificationSettings()
         if settings.authorizationStatus == .notDetermined {
             guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
         } else if settings.authorizationStatus == .denied {
             return
         }
-        for item in wanted.prefix(30) {
+        for item in changed {
             let content = UNMutableNotificationContent()
             content.title = item.title
             content.body = item.body

@@ -237,6 +237,9 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.9.0 — Faster
+Backups and imports, Activity, charts, reports, logos, Mac window switching; transactions indexed by date.
+
 ### ✅ v0.8.9 — Privacy and other fixes
 Lock screen over everything, Mac card filters, notifications, logos, undo.
 

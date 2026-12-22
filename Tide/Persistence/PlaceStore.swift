@@ -27,6 +27,29 @@ enum PlaceStore {
         return place
     }
 
+    /// The places of one file being imported, read from the database once
+    /// instead of once per row.
+    @MainActor
+    struct Lookup {
+        private var known: [String: Place]?
+
+        mutating func findOrCreate(named name: String, in household: Household, context: NSManagedObjectContext) -> Place? {
+            let cleaned = PlaceName.clean(name)
+            let key = PlaceName.key(cleaned)
+            guard !cleaned.isEmpty, !key.isEmpty else { return nil }
+            if known == nil {
+                known = Dictionary(PlaceStore.all(in: household, context: context).map { (PlaceName.key($0.displayName), $0) },
+                                   uniquingKeysWith: { first, _ in first })
+            }
+            if let place = known?[key] { return place }
+            let place = Place(context: context)
+            place.name = cleaned
+            place.household = household
+            known?[key] = place
+            return place
+        }
+    }
+
     /// Links entries that only have a typed place name (from 0.1.0) to Place
     /// records. Spellings that differ only in case or accents become one place,
     /// named after the most common spelling (normal capitalization beats

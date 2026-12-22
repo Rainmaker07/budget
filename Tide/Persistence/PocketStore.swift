@@ -44,11 +44,16 @@ enum PocketStore {
         return all.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
     }
 
-    static func balance(of pocket: Pocket, at date: Date = .now) -> Decimal {
-        entries(for: pocket).reduce(pocket.opening) { total, entry in
-            guard let when = entry.date, when <= date else { return total }
-            return total + flow(of: entry, for: pocket)
+    static func balance(of pocket: Pocket, at date: Date? = nil) -> Decimal {
+        func sum(upTo date: Date) -> Decimal {
+            entries(for: pocket).reduce(pocket.opening) { total, entry in
+                guard let when = entry.date, when <= date else { return total }
+                return total + flow(of: entry, for: pocket)
+            }
         }
+        if let date { return sum(upTo: date) }
+        // Today's is remembered until something changes (sidebar, tiles).
+        return ModelCache.value("pocketBalance", for: pocket) { sum(upTo: .now) }
     }
 
     /// What's in the account but in no pocket.

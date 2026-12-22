@@ -664,7 +664,7 @@ final class Place: TideObject {
     var displayName: String { name ?? "Place" }
 
     /// The place's own color, or a stable one derived from its name.
-    var color: Color { LogoAppearance(place: self).color }
+    var color: Color { LogoAppearance.color(named: colorName, or: displayName) }
 
     var entryList: [LedgerEntry] {
         (entries as? Set<LedgerEntry> ?? []).sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
@@ -809,11 +809,15 @@ final class Holding: TideObject {
     }
 
     var tradeList: [Trade] {
-        (trades as? Set<Trade> ?? []).sorted { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
+        ModelCache.value("trades", for: self) {
+            (trades as? Set<Trade> ?? []).sorted { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
+        }
     }
 
     var priceList: [PricePoint] {
-        (prices as? Set<PricePoint> ?? []).sorted { ($0.dayID ?? "") < ($1.dayID ?? "") }
+        ModelCache.value("prices", for: self) {
+            (prices as? Set<PricePoint> ?? []).sorted { ($0.dayID ?? "") < ($1.dayID ?? "") }
+        }
     }
 
     var records: [TradeRecord] {
@@ -824,7 +828,9 @@ final class Holding: TideObject {
         }
     }
 
-    var position: Position { Position.from(records) }
+    var position: Position {
+        ModelCache.value("position", for: self) { Position.from(records) }
+    }
 
     var dividends: Decimal {
         (incomeEntries as? Set<LedgerEntry> ?? []).reduce(Decimal(0)) { $0 + $1.base }
@@ -1041,12 +1047,19 @@ extension Sequence where Element: NSManagedObject {
     /// by position alone put equal positions in a different order on each
     /// redraw, so lists such as the Mac sidebar's accounts jumped around.
     func inStableOrder<Key: Comparable>(_ key: KeyPath<Element, Key>) -> [Element] {
-        map { ($0, $0[keyPath: key], $0.objectID.uriRepresentation().absoluteString) }
-            .sorted { lhs, rhs in
-                if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
-                return lhs.2.localizedStandardCompare(rhs.2) == .orderedAscending
-            }
-            .map(\.0)
+        // The ID text is built only for items with equal positions.
+        var texts: [NSManagedObjectID: String] = [:]
+        func text(_ element: Element) -> String {
+            if let known = texts[element.objectID] { return known }
+            let built = element.objectID.uriRepresentation().absoluteString
+            texts[element.objectID] = built
+            return built
+        }
+        return sorted { lhs, rhs in
+            let left = lhs[keyPath: key], right = rhs[keyPath: key]
+            if left != right { return left < right }
+            return text(lhs).localizedStandardCompare(text(rhs)) == .orderedAscending
+        }
     }
 }
 
