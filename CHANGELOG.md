@@ -3,6 +3,10 @@
 All notable changes to Tides. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.9.2
+
+- **iPhone:** the name under the icon is "Tide" again, because Apple doesn't allow "Tides" there (the name is taken). The app itself, the Mac app, reports and export files still say Tides.
+
 ## 0.9.1
 
 - **New name: Tides.** Shown under the icon, on the Mac, and throughout the app, reports and new export file names. Your data carries over: the internal identifiers, the iCloud container, the database and the sync folder file names are unchanged, and older backups still open.

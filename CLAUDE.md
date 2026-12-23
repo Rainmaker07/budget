@@ -2,7 +2,9 @@
 
 The app is called **Tides** since 0.9.1 (all visible text). Bundle IDs, the
 iCloud container, targets, the module, data and sync file names stay `Tide`:
-renaming them would lose or orphan data.
+renaming them would lose or orphan data. The label
+under the iPhone icon (`CFBundleDisplayName`, app and TideControls) is `Tide`
+since 0.9.2: App Store Connect rejects "Tides" there (error 90129).
 
 ## How we work
 

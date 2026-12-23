@@ -5,7 +5,14 @@ import Testing
 @MainActor
 struct Release091Tests {
     @Test func theAppIsCalledTides() {
-        #expect(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String == "Tides")
+        // Apple has "Tides" taken as the label under the icon (error 90129),
+        // so the iPhone label is "Tide". Everything inside says Tides.
+        #if os(iOS)
+        let label = "Tide"
+        #else
+        let label = "Tides"
+        #endif
+        #expect(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String == label)
         #expect(AppInfo.fullVersion.hasPrefix("Tides "))
         // What finds existing data keeps its old name.
         #expect(Bundle.main.bundleIdentifier == "app.tide.Tide")
