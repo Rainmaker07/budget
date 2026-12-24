@@ -173,6 +173,8 @@ struct ReceiptScanSheet: View {
             Task {
                 if let data = try? await photo.loadTransferable(type: Data.self), let image = UIImage(data: data) {
                     read(image)
+                } else {
+                    failed = true
                 }
             }
         }

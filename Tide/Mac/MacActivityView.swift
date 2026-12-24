@@ -135,7 +135,7 @@ struct MacActivityView: View {
             Text(printError ?? "")
         }
         .sheet(item: $editorMode) { mode in
-            EntryEditorView(mode: mode)
+            EntryEditorSheet(mode: mode)
                 .frame(minWidth: 520, minHeight: 680)
         }
         .sheet(item: $editingExchange) { target in

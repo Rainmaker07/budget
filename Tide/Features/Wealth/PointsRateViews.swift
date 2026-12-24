@@ -217,8 +217,8 @@ struct PointsRateSheet: View {
                 guard !loaded else { return }
                 loaded = true
                 let parts = RevPoints.parts(of: rate > 0 ? rate : Decimal(string: "0.1")!)
-                pointsText = RevPoints.format(parts.points)
-                eurosText = RevPoints.format(parts.euros)
+                pointsText = RevPoints.editText(parts.points)
+                eurosText = RevPoints.editText(parts.euros)
                 chosenMember = member
                 chosenPlace = place
                 if !choosesPlace { focused = true }

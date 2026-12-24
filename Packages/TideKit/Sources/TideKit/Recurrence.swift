@@ -61,8 +61,9 @@ public struct Recurrence: Hashable, Sendable {
     /// Occurrences in `from...through` (both inclusive), oldest first.
     public func occurrences(from: Date, through: Date, calendar: Calendar = .current, limit: Int = 500) -> [Date] {
         var result: [Date] = []
-        var index = 0
-        while index < 10_000, result.count < limit, let date = occurrence(index, calendar: calendar) {
+        var index = firstIndex(near: from, calendar: calendar)
+        let last = index + 10_000
+        while index < last, result.count < limit, let date = occurrence(index, calendar: calendar) {
             if date > through { break }
             if let end, date > end { break }
             if date >= from { result.append(date) }
@@ -73,12 +74,32 @@ public struct Recurrence: Hashable, Sendable {
 
     /// The first occurrence strictly after `date`.
     public func next(after date: Date, calendar: Calendar = .current) -> Date? {
-        var index = 0
-        while index < 10_000, let candidate = occurrence(index, calendar: calendar) {
-            if let end, candidate > end { return nil }
+        guard let next = following(date, calendar: calendar) else { return nil }
+        if let end, next > end { return nil }
+        return next
+    }
+
+    /// The first scheduled date strictly after `date`, even past the end: an
+    /// ended schedule remembers it, so nothing already added comes again.
+    public func following(_ date: Date, calendar: Calendar = .current) -> Date? {
+        var index = firstIndex(near: date, calendar: calendar)
+        let last = index + 10_000
+        while index < last, let candidate = occurrence(index, calendar: calendar) {
             if candidate > date { return candidate }
             index += 1
         }
         return nil
+    }
+
+    /// An index safely before `date`, so old schedules don't walk through
+    /// years of past occurrences.
+    private func firstIndex(near date: Date, calendar: Calendar) -> Int {
+        guard date > start else { return 0 }
+        let steps = switch cadence {
+        case .weekly: (calendar.dateComponents([.day], from: start, to: date).day ?? 0) / (7 * interval)
+        case .monthly: (calendar.dateComponents([.month], from: start, to: date).month ?? 0) / interval
+        case .yearly: (calendar.dateComponents([.month], from: start, to: date).month ?? 0) / (12 * interval)
+        }
+        return max(0, steps - 2)
     }
 }

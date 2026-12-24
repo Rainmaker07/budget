@@ -55,7 +55,9 @@ final class SpotlightIndexer {
 
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
+        request.predicate = LedgerEntry.visible(NSPredicate(value: true))
         request.fetchLimit = Self.transactionLimit
+        request.relationshipKeyPathsForPrefetching = ["place", "category"]
         for entry in (try? context.fetch(request)) ?? [] {
             let attributes = CSSearchableItemAttributeSet(contentType: .content)
             attributes.title = entry.title

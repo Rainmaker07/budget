@@ -218,7 +218,7 @@ struct MoveMoneyView: View {
                         }
                         dismiss()
                     }
-                    .disabled(source == nil || target == nil || amount <= 0)
+                    .disabled(source == nil || target == nil || source == target || amount <= 0)
                 }
             }
         }

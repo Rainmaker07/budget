@@ -348,6 +348,8 @@ private struct RedemptionOwnersSheet: View {
                     }
                 }
             }
+            // Swiped away: the choices made are kept, like with Done.
+            .onDisappear { if context.hasChanges { context.saveReporting() } }
             .onAppear {
                 if redemptions.isEmpty {
                     redemptions = PointsStore.redemptionsWithoutPerson(model.household, context: context)

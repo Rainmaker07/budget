@@ -89,6 +89,29 @@ enum ReimbursementStore {
         refund.countedAmount = nil
     }
 
+    /// Before `entries` are deleted: what they settled is open again, and a
+    /// refund whose expense goes is worked out from the ones that stay.
+    static func unlink(_ entries: [LedgerEntry]) {
+        let going = Set(entries)
+        for refund in Set(entries.compactMap(\.settledBy)) where !going.contains(refund) {
+            let staying = settled(by: refund).filter { !going.contains($0) }
+            for expense in settled(by: refund) where going.contains(expense) { expense.settledBy = nil }
+            if staying.isEmpty { unsettle(refund) } else { settle(staying, with: refund) }
+        }
+        for entry in entries where !settled(by: entry).isEmpty { unsettle(entry) }
+    }
+
+    /// After Undo brought `entries` back: settles again what was settled.
+    static func relink(_ entries: [LedgerEntry]) {
+        for refund in Set(entries.compactMap(\.settledBy) + entries.filter { !settled(by: $0).isEmpty }) {
+            settle(settled(by: refund), with: refund)
+        }
+    }
+
+    private static func settled(by refund: LedgerEntry) -> [LedgerEntry] {
+        ((refund.settles as? Set<LedgerEntry>) ?? []).sorted { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
+    }
+
     // MARK: Suggestions
 
     struct Suggestion: Identifiable {

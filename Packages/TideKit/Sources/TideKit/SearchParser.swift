@@ -157,7 +157,7 @@ public enum SearchParser {
         "in", "on", "at", "for", "of", "from", "during", "the", "a", "an", "my", "all", "me", "show", "what", "did", "i",
         "how", "much", "was", "were", "is", "are", "to", "and", "with", "transactions", "transaction", "purchases", "payments",
         "bought", "spent", "spend", "paid", "euros", "euro", "eur", "any", "every", "total", "list",
-        "in", "im", "am", "fuer", "für", "von",
+        "in", "im", "am", "fuer", "fur", "von",
     ]
 
     // MARK: Numbers and amounts
@@ -184,7 +184,7 @@ public enum SearchParser {
         NSDecimalNumber(decimal: value).stringValue
     }
 
-    private static let overWords: [[String]] = [["more", "than"], ["at", "least"], ["over"], ["above"], ["exceeding"], ["ueber"], ["mehr", "als"]]
+    private static let overWords: [[String]] = [["more", "than"], ["at", "least"], ["over"], ["above"], ["exceeding"], ["ueber"], ["uber"], ["mehr", "als"]]
     private static let underWords: [[String]] = [["less", "than"], ["at", "most"], ["up", "to"], ["under"], ["below"], ["unter"], ["weniger", "als"]]
     private static let currencyWords: Set<String> = ["euros", "euro", "eur", "€", "dollars", "dollar", "usd", "$"]
 
@@ -208,7 +208,7 @@ public enum SearchParser {
     // MARK: Dates
 
     static let monthNames: [String: Int] = [
-        "january": 1, "jan": 1, "januar": 1, "february": 2, "feb": 2, "februar": 2, "march": 3, "mar": 3, "maerz": 3,
+        "january": 1, "jan": 1, "januar": 1, "february": 2, "feb": 2, "februar": 2, "march": 3, "mar": 3, "maerz": 3, "marz": 3,
         "april": 4, "apr": 4, "may": 5, "mai": 5, "june": 6, "jun": 6, "juni": 6, "july": 7, "jul": 7, "juli": 7,
         "august": 8, "aug": 8, "september": 9, "sep": 9, "sept": 9, "october": 10, "oct": 10, "oktober": 10,
         "november": 11, "nov": 11, "december": 12, "dec": 12, "dezember": 12,

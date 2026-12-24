@@ -294,10 +294,17 @@ enum InvestmentStore {
         for holding in account.holdingList {
             if let isin = holding.isin { holdingsByKey[isin] = holding }
         }
+        // Rows without an ISIN are found again by their symbol.
+        let withoutISIN = account.holdingList.filter { ($0.isin ?? "").isEmpty }
         func findHolding(for event: Trading212.Event) -> Holding? {
             let key = event.isin ?? event.ticker ?? ""
             guard !key.isEmpty else { return nil }
             if let existing = holdingsByKey[key] { return existing }
+            if event.isin == nil, let symbol = Trading212.symbol(ticker: event.ticker, isin: nil, priceCurrency: event.priceCurrency),
+               let existing = withoutISIN.first(where: { $0.symbol == symbol }) {
+                holdingsByKey[key] = existing
+                return existing
+            }
             let holding = Holding(context: context)
             holding.name = event.name ?? event.ticker
             holding.isin = event.isin
@@ -319,7 +326,7 @@ enum InvestmentStore {
         for event in plan.events where !plan.duplicates.contains(event.id) {
             switch event.kind {
             case .buy, .sell:
-                guard let holding = findHolding(for: event), let quantity = event.quantity else { continue }
+                guard let holding = findHolding(for: event), let quantity = event.quantity, quantity != 0 else { continue }
                 let trade = Trade(context: context)
                 trade.side = event.kind == .buy ? .buy : .sell
                 trade.date = event.date

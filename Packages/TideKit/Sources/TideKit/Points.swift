@@ -59,17 +59,23 @@ public enum RevPoints {
 
     /// "1,99" style text for an amount of points.
     public static func format(_ points: Decimal, locale: Locale = .current) -> String {
-        let formatter = NumberFormatter()
-        formatter.locale = locale
-        formatter.numberStyle = .decimal
-        formatter.minimumFractionDigits = 0
-        formatter.maximumFractionDigits = 2
-        return formatter.string(from: NSDecimalNumber(decimal: points)) ?? "\(points)"
+        points.formatted(.number.precision(.fractionLength(0...2)).locale(locale))
     }
 
-    /// Reads "1,99", "1.99" or "12" as points.
+    /// The same without thousands separators, to fill in a text field that
+    /// `parse` reads again.
+    public static func editText(_ points: Decimal, locale: Locale = .current) -> String {
+        points.formatted(.number.precision(.fractionLength(0...2)).grouping(.never).locale(locale))
+    }
+
+    /// Reads "1,99", "1.99", "12" or "1.234,5" as points.
     public static func parse(_ text: String) -> Decimal? {
-        let cleaned = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        var cleaned = text.trimmingCharacters(in: .whitespaces)
+        // With both separators the last one is the decimal point.
+        if let last = cleaned.last(where: { $0 == "." || $0 == "," }), cleaned.contains("."), cleaned.contains(",") {
+            cleaned.removeAll { $0 == (last == "," ? "." : ",") }
+        }
+        cleaned = cleaned.replacingOccurrences(of: ",", with: ".")
         guard !cleaned.isEmpty, cleaned.allSatisfy({ $0.isNumber || $0 == "." }),
               cleaned.filter({ $0 == "." }).count <= 1 else { return nil }
         return Decimal(string: cleaned, locale: Locale(identifier: "en_US_POSIX"))

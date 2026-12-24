@@ -35,6 +35,8 @@ struct AccountEditorView: View {
     @State private var last4 = ""
     @State private var currency: CurrencyCode = .eur
     @State private var opening: Decimal = 0
+    @State private var loadedOpening: Decimal?
+    @State private var loadedKind: AccountKind?
     @State private var rate: Decimal = 0
     @State private var minimum: Decimal = 0
     @State private var parent: Account?
@@ -237,6 +239,8 @@ struct AccountEditorView: View {
         last4 = account.last4 ?? ""
         currency = account.currency
         opening = account.kind.isLiability ? -account.opening : account.opening
+        loadedOpening = opening
+        loadedKind = kind
         rate = account.rate
         minimum = account.minimum
         parent = account.parentAccount
@@ -262,7 +266,10 @@ struct AccountEditorView: View {
         account.institution = institution.isEmpty ? nil : institution
         account.last4 = last4.isEmpty ? nil : last4
         account.currencyCode = (kind == .debitCard ? (parent?.currency ?? currency) : currency).rawValue
-        account.openingBalance = (kind.isLiability ? -abs(opening) : opening).number
+        // An overpaid card stays in credit; a debt you type is owed either way.
+        if existing == nil || kind != loadedKind || opening != loadedOpening {
+            account.openingBalance = (kind.isLiability ? -abs(opening) : opening).number
+        }
         account.interestRate = rate.number
         account.minimumPayment = minimum.number
         account.parentAccount = kind == .debitCard ? parent : nil
@@ -633,7 +640,7 @@ struct AccountDetailView: View {
                 .equatable()
             }
         }
-        .sheet(item: $otherPayment) { EntryEditorView(mode: $0) }
+        .sheet(item: $otherPayment) { EntryEditorSheet(mode: $0) }
         #if os(macOS)
         .navigationDestination(item: $openedEntry) { EntryDetailView(entry: $0) }
         .confirmationDialog("Delete this transaction?",

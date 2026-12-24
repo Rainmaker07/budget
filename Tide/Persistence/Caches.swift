@@ -152,14 +152,50 @@ final class InvestmentSeriesCache {
         var parts: [String] = [now.formatted(.iso8601.year().month().day()),
                                "\(account.opening)", "\(account.cashAdjustment?.decimalValue ?? 0)"]
         let entries = AccountStore.entries(for: account)
-        parts.append("\(entries.count):\(entries.reduce(Decimal(0)) { $0 + AccountStore.flow(of: $1, for: account) })")
+        var digest = Digest()
+        for entry in entries {
+            digest.add(entry.date)
+            digest.add(AccountStore.flow(of: entry, for: account))
+        }
+        parts.append("\(entries.count):\(digest.value)")
         for holding in account.holdingList {
             let trades = holding.tradeList
-            parts.append("\(trades.count):\(trades.reduce(Decimal(0)) { $0 + ($1.amount?.decimalValue ?? 0) + ($1.quantity?.decimalValue ?? 0) })")
-            parts.append("\(holding.priceList.count):\(holding.priceList.last?.dayID ?? ""):\(holding.priceList.last?.close?.decimalValue ?? 0)")
+            let prices = holding.priceList
+            var digest = Digest()
+            for trade in trades {
+                digest.add(trade.date)
+                digest.add(trade.sideRaw ?? "")
+                digest.add(trade.amount?.decimalValue ?? 0)
+                digest.add(trade.quantity?.decimalValue ?? 0)
+                digest.add(trade.price?.decimalValue ?? 0)
+            }
+            for price in prices {
+                digest.add(price.dayID ?? "")
+                digest.add(price.close?.decimalValue ?? 0)
+            }
+            parts.append("\(trades.count):\(prices.count):\(digest.value)")
             parts.append("\(holding.unitGrams?.decimalValue ?? 0):\(holding.fineness?.decimalValue ?? 0)")
         }
         return parts.joined(separator: "|")
+    }
+
+    /// A small digest (FNV-1a) that is the same on every launch, unlike
+    /// `Hasher`: the fingerprint is kept on disk.
+    private struct Digest {
+        private(set) var value: UInt64 = 0xcbf2_9ce4_8422_2325
+
+        mutating func add(_ bits: UInt64) {
+            value = (value ^ bits) &* 0x0000_0100_0000_01b3
+        }
+
+        mutating func add(_ text: String) {
+            for byte in text.utf8 { add(UInt64(byte)) }
+            add(UInt64(0xff))
+        }
+
+        mutating func add(_ amount: Decimal) { add(NSDecimalNumber(decimal: amount).doubleValue.bitPattern) }
+
+        mutating func add(_ date: Date?) { add((date?.timeIntervalSinceReferenceDate ?? 0).bitPattern) }
     }
 }
 
@@ -316,7 +352,7 @@ struct ChangeScope {
                 }
             case is BudgetCategory, is Account, is Household:
                 everything = everything || object.isDeleted || object.isInserted
-                    || object.changedValues().keys.contains(where: { ["kindRaw", "parent", "parentAccount"].contains($0) })
+                    || object.changedValues().keys.contains(where: { ["kindRaw", "parent", "parentAccount", "budgetModeRaw"].contains($0) })
             default:
                 break
             }

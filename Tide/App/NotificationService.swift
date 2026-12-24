@@ -60,7 +60,11 @@ enum NotificationService {
     }
 
     static func check(_ model: AppModel) async {
-        guard Kind.allCases.contains(where: isOn) else { return }
+        guard Kind.allCases.contains(where: isOn) else {
+            // Bills already scheduled don't come either.
+            await scheduleBills(model)
+            return
+        }
         let items = pending(model)
         let sent = UserDefaults.standard.stringArray(forKey: sentKey) ?? []
         let known = Set(sent)
@@ -90,19 +94,19 @@ enum NotificationService {
         let now = Date.now
 
         if isOn(.budget), model.month == MonthKey(date: now) {
-            for (id, line) in model.snapshot.lines where line.kind == .expense && line.budgeted > 0 {
+            for (id, line) in model.snapshot.lines where line.kind == .expense && line.isBudgeted {
                 guard let category = try? context.existingObject(with: id) as? BudgetCategory else { continue }
-                let level = BudgetAlert.level(budgeted: line.budgeted, spent: line.actual)
+                let level = BudgetAlert.level(budgeted: line.available, spent: line.actual)
                 let base = "budget.\(model.month.id).\(id.uriRepresentation().absoluteString)"
                 switch level {
                 case .over:
                     items.append(Item(id: base + ".over", title: "\(category.displayName) is over budget",
-                                      body: "\(model.money(line.actual).formatted()) spent of \(model.money(line.budgeted).formatted()) this month."))
+                                      body: "\(model.money(line.actual).formatted()) spent of \(model.money(line.available).formatted()) this month."))
                     // Going over also settles "nearing" so it isn't announced later.
                     items.append(Item(id: base + ".nearing", title: "", body: ""))
                 case .nearing:
                     items.append(Item(id: base + ".nearing", title: "\(category.displayName) is almost used up",
-                                      body: "\(model.money(line.actual).formatted()) of \(model.money(line.budgeted).formatted()) spent."))
+                                      body: "\(model.money(line.actual).formatted()) of \(model.money(line.available).formatted()) spent."))
                 case .fine:
                     break
                 }
@@ -111,8 +115,8 @@ enum NotificationService {
 
         if isOn(.large) {
             let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
-            request.predicate = NSPredicate(format: "household == %@ AND isPending == NO AND date >= %@ AND date <= %@",
-                                            household, now.addingTimeInterval(-2 * 86_400) as NSDate, now as NSDate)
+            request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND isPending == NO AND date >= %@ AND date <= %@",
+                                                                household, now.addingTimeInterval(-2 * 86_400) as NSDate, now as NSDate))
             for entry in (try? context.fetch(request)) ?? [] where entry.kind == .expense {
                 guard let category = entry.category, let date = entry.date, let id = entry.id else { continue }
                 let history = ((category.entries as? Set<LedgerEntry>) ?? [])
@@ -188,7 +192,7 @@ enum NotificationService {
         var wanted: [(id: String, date: Date, title: String, body: String)] = []
         for rule in RecurringStore.all(in: model.household, context: model.context)
         where !rule.isPaused && rule.kind == .expense {
-            guard let due = rule.nextDate, due > now, due < now.addingTimeInterval(14 * 86_400),
+            guard let due = rule.upcomingDate, due > now, due < now.addingTimeInterval(14 * 86_400),
                   let day = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: due)),
                   let fire = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day), fire > now else { continue }
             wanted.append(("tide.bill.\(rule.id?.uuidString ?? "")", fire, "\(rule.displayName) is due tomorrow",

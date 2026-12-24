@@ -20,8 +20,7 @@ public struct ECBRates: Hashable, Sendable {
     /// `date` (or the earliest day available if `date` is older).
     public func rate(from: CurrencyCode, to: CurrencyCode, on date: Date) -> ExchangeRate? {
         guard from != to else { return ExchangeRate(from: from, to: to, rate: 1, date: date) }
-        let sorted = days.keys.sorted()
-        guard let day = sorted.last(where: { $0 <= date }) ?? sorted.first,
+        guard let day = days.keys.lazy.filter({ $0 <= date }).max() ?? days.keys.min(),
               let table = days[day] else { return nil }
         func perEuro(_ code: CurrencyCode) -> Decimal? { code == .eur ? 1 : table[code] }
         guard let fromPerEuro = perEuro(from), let toPerEuro = perEuro(to), fromPerEuro > 0 else { return nil }

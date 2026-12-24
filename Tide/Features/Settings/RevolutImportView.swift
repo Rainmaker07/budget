@@ -66,11 +66,13 @@ struct RevolutImportView: View {
         let senders = incomingNames.filter { nameChoice[$0] == .notMine }
         let undecided = products.filter { productChoice[$0] == nil } + names.filter { nameChoice[$0] == nil }
             + senders.filter { incomingChoice[$0] == nil }
-        let items = planned()
+        // Worked out again only when a choice or the data changes.
+        let picked = "\(String(describing: productChoice))\(String(describing: nameChoice))\(String(describing: overrides))\(String(describing: incomingChoice))"
+            + "\(rows.count)|\(sparkasseRows.count)|\(comdirectRows.count)|\(DataStamp.value)"
+        let items = memo("planned", picked) { planned() }
         // Looking each row up in the database happens once per choice, not
         // on every tap.
-        let choices = "\(String(describing: productChoice))\(String(describing: nameChoice))\(String(describing: overrides))\(String(describing: incomingChoice))\(items.count)|\(DataStamp.value)"
-        let found: Set<String> = memo("duplicates", choices) {
+        let found: Set<String> = memo("duplicates", picked) {
             let imported = RevolutImport.importedRowIDs(household, context: context)
             return Set(items.filter { item in
                 item.rowIDs.contains(where: imported.contains) || RevolutImport.hasMatchingTransfer(item, household: household, context: context)
@@ -575,9 +577,13 @@ struct RevolutImportView: View {
         }
         // Names: save them on the accounts or pockets so the next import knows them.
         func forget(_ name: String) {
+            let key = Revolut.nameKey(name)
             for account in household.accountList {
-                for pocket in account.pocketList {
-                    pocket.importNameList = pocket.importNameList.filter { Revolut.nameKey($0) != Revolut.nameKey(name) }
+                if account.importNameList.contains(where: { Revolut.nameKey($0) == key }) {
+                    account.importNameList = account.importNameList.filter { Revolut.nameKey($0) != key }
+                }
+                for pocket in account.pocketList where pocket.importNameList.contains(where: { Revolut.nameKey($0) == key }) {
+                    pocket.importNameList = pocket.importNameList.filter { Revolut.nameKey($0) != key }
                 }
             }
         }

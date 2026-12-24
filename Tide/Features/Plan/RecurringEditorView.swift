@@ -221,15 +221,15 @@ struct RecurringEditorView: View {
             let startOfToday = Calendar.current.startOfDay(for: .now)
             if case .from(let entry) = target, let date = entry.date {
                 entry.recurringRule = rule
-                rule.nextDate = recurrence.next(after: max(date, startOfToday.addingTimeInterval(-1)))
+                rule.nextDate = recurrence.following(max(date, startOfToday.addingTimeInterval(-1)))
             } else if (rescheduled && addMissed != true) || rule.nextDate == nil {
                 // Never before what was already added, nor in the past.
-                rule.nextDate = recurrence.next(after: max(posted ?? .distantPast, startOfToday.addingTimeInterval(-1)))
+                rule.nextDate = recurrence.following(max(posted ?? .distantPast, startOfToday.addingTimeInterval(-1)))
             }
             // Otherwise the next date stays: a skipped or moved occurrence
             // isn't added again.
             if addMissed == false {
-                rule.nextDate = recurrence.next(after: startOfToday.addingTimeInterval(-1))
+                rule.nextDate = recurrence.following(startOfToday.addingTimeInterval(-1))
             }
         }
         context.saveReporting()

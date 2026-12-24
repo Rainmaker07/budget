@@ -446,6 +446,7 @@ private struct MemberRow: View {
 private struct NotificationToggle: View {
     let kind: NotificationService.Kind
     @AppStorage private var isOn: Bool
+    @Environment(AppModel.self) private var model
 
     init(kind: NotificationService.Kind) {
         self.kind = kind
@@ -461,5 +462,7 @@ private struct NotificationToggle: View {
                     .foregroundStyle(TidePalette.secondaryText)
             }
         }
+        // Bills already scheduled follow the switch.
+        .onChange(of: isOn) { NotificationService.scheduleCheck(model) }
     }
 }

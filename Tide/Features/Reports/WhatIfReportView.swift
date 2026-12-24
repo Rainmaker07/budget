@@ -32,7 +32,7 @@ struct WhatIfReportView: View {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
             }
         }
-        .task { if basis == nil { basis = Self.load(model.household, context: context) } }
+        .task(id: model.dataVersion) { basis = Self.load(model.household, context: context) }
     }
 
     private func plan(_ basis: Basis, returnPercent: Double) -> WhatIfPlanner.Plan {

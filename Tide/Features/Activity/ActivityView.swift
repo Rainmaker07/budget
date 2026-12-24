@@ -62,7 +62,7 @@ struct ActivityView: View {
     @State private var advanced = AdvancedFilter()
     /// Chips of a typed question that were switched off.
     @State private var ignoredChips: Set<String> = []
-    @Environment(\.managedObjectContext) private var askContext
+    @State private var searchTexts = SearchTexts()
     @State private var showsFilterSheet = false
     @State private var editMode: EditMode = .inactive
     @State private var selection = Set<NSManagedObjectID>()
@@ -119,7 +119,7 @@ struct ActivityView: View {
                 TimeFrameSheet(frame: $timeFrame)
             }
             .sheet(item: $editing) { ref in
-                EntryEditorView(mode: .edit(ref.object))
+                EntryEditorSheet(mode: .edit(ref.object))
             }
             .confirmationDialog("Delete this transaction?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                 titleVisibility: .visible, presenting: deleting) { ref in
@@ -133,7 +133,7 @@ struct ActivityView: View {
                 }
                 if LaunchOptions.selectsEntries, !isSelecting {
                     editMode = .active
-                    selection = Set(filteredEntries.prefix(3).map(\.objectID))
+                    selection = Set(shownEntries.prefix(3).map(\.objectID))
                 }
             }
         }
@@ -144,14 +144,14 @@ struct ActivityView: View {
     private var isSelecting: Bool { editMode.isEditing }
 
     private var selectedEntries: [LedgerEntry] {
-        filteredEntries.filter { selection.contains($0.objectID) }
+        shownEntries.filter { selection.contains($0.objectID) }
     }
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         if isSelecting {
             ToolbarItem(placement: .tideLeading) {
-                let all = Set(filteredEntries.map(\.objectID))
+                let all = Set(shownEntries.map(\.objectID))
                 Button(!all.isEmpty && all.isSubset(of: selection) ? "Deselect all" : "Select all") {
                     if all.isSubset(of: selection) { selection.removeAll() } else { selection = all }
                 }
@@ -511,13 +511,12 @@ struct ActivityView: View {
             if let interval, let date = entry.date, date < interval.start || date >= interval.end { return false }
             if !advanced.matches(entry) { return false }
             guard !query.isEmpty else { return true }
-            let haystack = [entry.title, entry.category?.path ?? "", entry.note ?? "",
-                            entry.base.formatted(), entry.original.currency.rawValue, entry.otherPayer ?? ""]
-                .map(PlaceName.key)
-                .joined(separator: " ")
-            return haystack.contains(query)
+            return searchTexts.text(for: entry).contains(query)
         }
     }
+
+    /// What the list shows, from the grouped days (not filtered again).
+    private var shownEntries: [LedgerEntry] { days.flatMap(\.entries) }
 
     /// The search read as a question (see `AskedSearch`); transactions only.
     private var asked: AskedSearch {
@@ -526,7 +525,7 @@ struct ActivityView: View {
             return AskedSearch(parsed: plain)
         }
         return memo("asked", "\(query)|\(ignoredChips.sorted())|\(DataStamp.value)") {
-            AskedSearch.read(query, ignored: ignoredChips, context: askContext)
+            AskedSearch.read(query, ignored: ignoredChips, context: context)
         }
     }
 
@@ -612,6 +611,28 @@ struct ActivityView: View {
         default:
             EmptyView()
         }
+    }
+}
+
+/// What each transaction can be found by, put together once until the data
+/// changes, so typing in the search field stays quick.
+@MainActor
+private final class SearchTexts {
+    private var stamp = -1
+    private var texts: [NSManagedObjectID: String] = [:]
+
+    func text(for entry: LedgerEntry) -> String {
+        if stamp != DataStamp.value {
+            stamp = DataStamp.value
+            texts.removeAll(keepingCapacity: true)
+        }
+        if let held = texts[entry.objectID] { return held }
+        let text = [entry.title, entry.category?.path ?? "", entry.note ?? "",
+                    entry.base.formatted(), entry.original.currency.rawValue, entry.otherPayer ?? ""]
+            .map(PlaceName.key)
+            .joined(separator: " ")
+        texts[entry.objectID] = text
+        return text
     }
 }
 

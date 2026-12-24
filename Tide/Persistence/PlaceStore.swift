@@ -207,6 +207,15 @@ enum PlaceStore {
             entry.place = target
             entry.payee = target.name
         }
+        // Recurring items, subscriptions and RevPoints rates come along; a
+        // rate the target already has for the same account and person stays.
+        for rule in (source.value(forKey: "recurringRules") as? Set<RecurringRule>) ?? [] { rule.place = target }
+        for subscription in (source.value(forKey: "subscriptions") as? Set<Subscription>) ?? [] { subscription.place = target }
+        let kept = (target.value(forKey: "pointsRates") as? Set<PointsRate>) ?? []
+        for rate in (source.value(forKey: "pointsRates") as? Set<PointsRate>) ?? []
+        where !kept.contains(where: { $0.account == rate.account && $0.member == rate.member }) {
+            rate.place = target
+        }
         if target.logoData == nil, target.emoji == nil, target.symbol == nil {
             target.logoData = source.logoData
             target.emoji = source.emoji

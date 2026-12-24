@@ -29,7 +29,7 @@ enum StoreMigrator {
     @discardableResult
     static func migrateIfNeeded(storeAt url: URL,
                                 to current: NSManagedObjectModel = TideModel.shared,
-                                history: [NSManagedObjectModel] = TideModel.history) throws -> Bool {
+                                history: @autoclosure () -> [NSManagedObjectModel] = TideModel.history) throws -> Bool {
         guard FileManager.default.fileExists(atPath: url.path) else { return false }
 
         let metadata = try NSPersistentStoreCoordinator.metadataForPersistentStore(
@@ -38,6 +38,8 @@ enum StoreMigrator {
         if current.isConfiguration(withName: nil, compatibleWithStoreMetadata: metadata) {
             return false
         }
+        // The old versions are only built when there's something to upgrade.
+        let history = history()
         guard let source = history.first(where: { $0.isConfiguration(withName: nil, compatibleWithStoreMetadata: metadata) }) else {
             throw MigrationError.unknownModel
         }

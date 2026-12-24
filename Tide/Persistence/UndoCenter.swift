@@ -26,7 +26,10 @@ final class UndoCenter {
     @ObservationIgnored private var fallback: (() -> Void)?
     /// One target per delete, so the bar undoes exactly that delete and not
     /// something typed afterwards.
-    private final class Delete {}
+    private final class Delete {
+        /// Undone once; the bar and ⌘Z share this, so it can't come back twice.
+        var isUndone = false
+    }
     @ObservationIgnored private var deletes: [Delete] = []
     @ObservationIgnored private var lastDelete: Delete?
 
@@ -104,6 +107,7 @@ final class UndoCenter {
                 if !others.isEmpty { object.setValue(others, forKey: name) }
             }
         }
+        MainActor.assumeIsolated { ReimbursementStore.relink(made.values.compactMap { $0 as? LedgerEntry }) }
         context.saveReporting()
         return snapshot.rootIDs.compactMap { made[$0] }
     }
@@ -118,6 +122,7 @@ final class UndoCenter {
         let roots = roots.filter { !$0.isDeleted }
         guard !roots.isEmpty else { return }
         let snapshot = capture(roots)
+        MainActor.assumeIsolated { ReimbursementStore.unlink(roots.compactMap { $0 as? LedgerEntry }) }
         if let work {
             work()
         } else {
@@ -129,24 +134,29 @@ final class UndoCenter {
 
     /// Records a delete that has already happened.
     func register(_ snapshot: Snapshot, named name: String, context: NSManagedObjectContext) {
+        let target = Delete()
         let undo: () -> Void = { [weak self, weak context] in
-            guard let self, let context else { return }
+            guard let self, let context, !target.isUndone else { return }
+            target.isUndone = true
+            // Undone with ⌘Z or a shake: its bar goes too.
+            if self.lastDelete === target {
+                self.lastDelete = nil
+                self.fallback = nil
+                self.dismissToast()
+            }
             let restored = self.restore(snapshot, in: context)
             // Redo: delete what came back, with a fresh snapshot.
             self.registerRedo(restored, named: name, context: context)
         }
         fallback = undo
+        lastDelete = target
         if let manager = undoManager {
-            let target = Delete()
             // The manager doesn't keep its targets.
             deletes = Array(deletes.suffix(30)) + [target]
-            lastDelete = target
             manager.registerUndo(withTarget: target) { _ in
                 MainActor.assumeIsolated { undo() }
             }
             manager.setActionName(name)
-        } else {
-            lastDelete = nil
         }
         let parts = name.split(separator: " ", maxSplits: 1).map(String.init)
         let verb = parts.first == "Remove" ? "Removed" : "Deleted"
@@ -158,9 +168,9 @@ final class UndoCenter {
         let snapshot = capture(restored)
         manager.registerUndo(withTarget: self) { center in
             MainActor.assumeIsolated {
-                for root in snapshot.rootIDs.compactMap({ try? context.existingObject(with: $0) }) {
-                    context.delete(root)
-                }
+                let roots = snapshot.rootIDs.compactMap { try? context.existingObject(with: $0) }
+                ReimbursementStore.unlink(roots.compactMap { $0 as? LedgerEntry })
+                for root in roots { context.delete(root) }
                 context.saveReporting()
                 center.registerAgain(snapshot, named: name, context: context)
             }
@@ -199,9 +209,9 @@ final class UndoCenter {
     /// The bar's Undo button.
     func undoFromToast() {
         if let lastDelete { undoManager?.removeAllActions(withTarget: lastDelete) }
-        lastDelete = nil
-        fallback?()
+        let undo = fallback
         fallback = nil
+        undo?()
         dismissToast()
     }
 }

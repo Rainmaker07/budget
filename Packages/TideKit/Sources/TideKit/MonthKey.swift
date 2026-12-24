@@ -50,7 +50,9 @@ public struct MonthKey: Hashable, Codable, Sendable, Comparable, Identifiable {
     }
 
     public var id: String {
-        String(format: "%04d-%02d", year, month)
+        // Built often (cache keys), so without a format string.
+        let years = String(year)
+        return String(repeating: "0", count: max(0, 4 - years.count)) + years + (month < 10 ? "-0" : "-") + String(month)
     }
 
     public var next: MonthKey { adding(months: 1) }

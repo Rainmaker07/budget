@@ -6,7 +6,7 @@ import Foundation
 /// redraw. Unsaved changes skip it, so nothing shown is out of date.
 enum ModelCache {
     // Only touched on the main thread.
-    nonisolated(unsafe) private static var store: [String: Any] = [:]
+    nonisolated(unsafe) private static var store: [ObjectCacheKey: Any] = [:]
     nonisolated(unsafe) private static var started = Date.now
     nonisolated(unsafe) private static var observers: [NSObjectProtocol] = []
 
@@ -32,12 +32,18 @@ enum ModelCache {
             store.removeAll()
             started = .now
         }
-        let full = "\(key)|\(object.objectID.uriRepresentation().absoluteString)"
+        let full = ObjectCacheKey(name: key, object: object.objectID)
         if let hit = store[full] as? V { return hit }
         let result = compute()
         store[full] = result
         return result
     }
+}
+
+/// What was worked out, and for which object.
+struct ObjectCacheKey: Hashable {
+    let name: String
+    let object: NSManagedObjectID
 }
 
 /// The same for one screen's state: worked out again when `key` changes.

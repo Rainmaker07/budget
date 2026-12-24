@@ -44,12 +44,22 @@ public struct CurrencyCode: Hashable, Codable, Sendable, RawRepresentable, Expre
 
     /// The currency symbol for the given locale, e.g. `€`, `£`, `CHF`.
     public func symbol(locale: Locale = .current) -> String {
+        let key = "\(rawValue)|\(locale.identifier)"
+        Self.symbolLock.lock()
+        defer { Self.symbolLock.unlock() }
+        if let held = Self.symbols[key] { return held }
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.locale = locale
         formatter.currencyCode = rawValue
-        return formatter.currencySymbol ?? rawValue
+        let symbol = formatter.currencySymbol ?? rawValue
+        Self.symbols[key] = symbol
+        return symbol
     }
+
+    /// Asked for on nearly every row; a formatter each time is slow.
+    private static let symbolLock = NSLock()
+    nonisolated(unsafe) private static var symbols: [String: String] = [:]
 
     /// Localized currency name, e.g. "British Pound".
     public func localizedName(locale: Locale = .current) -> String {

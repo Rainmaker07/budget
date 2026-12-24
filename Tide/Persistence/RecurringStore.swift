@@ -21,7 +21,7 @@ enum RecurringStore {
         var created = 0
         for rule in all(in: household, context: context) where !rule.isPaused {
             guard let recurrence = rule.recurrence else { continue }
-            let from = rule.nextDate ?? recurrence.start
+            let from = rule.nextDate ?? firstOpenDate(of: rule, recurrence: recurrence)
             let dates = recurrence.occurrences(from: from, through: now)
             // With iCloud, one added by another device may be here already
             // while the item's next date isn't yet.
@@ -32,13 +32,20 @@ enum RecurringStore {
                 created += 1
             }
             if let last = dates.last {
-                rule.nextDate = recurrence.next(after: last)
+                rule.nextDate = recurrence.following(last)
             } else if rule.nextDate == nil {
-                rule.nextDate = recurrence.next(after: now) ?? recurrence.start
+                rule.nextDate = from
             }
         }
         if context.hasChanges { context.saveReporting() }
         return created
+    }
+
+    /// Where a rule without a next date (older data) goes on: after the last
+    /// one it added, or at its start.
+    private static func firstOpenDate(of rule: RecurringRule, recurrence: Recurrence) -> Date {
+        let last = ((rule.entries as? Set<LedgerEntry>) ?? []).compactMap(\.date).max()
+        return last.flatMap { recurrence.following($0) } ?? recurrence.start
     }
 
     @discardableResult
@@ -69,6 +76,7 @@ enum RecurringStore {
             .max(by: { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }) {
             entry.toAccount = previous.toAccount
         }
+        AccountStore.splitDebtPayment(entry)
         return entry
     }
 
@@ -88,6 +96,7 @@ enum RecurringStore {
 
     static func confirm(_ entry: LedgerEntry, context: NSManagedObjectContext) {
         entry.isPending = false
+        AccountStore.splitDebtPayment(entry)
         context.saveReporting()
     }
 
@@ -163,7 +172,7 @@ enum RecurringStore {
         rule.autoPost = autoPost
         rule.household = entry.household
         entry.recurringRule = rule
-        rule.nextDate = rule.recurrence?.next(after: entry.date ?? .now)
+        rule.nextDate = rule.recurrence?.following(entry.date ?? .now)
         context.saveReporting()
         return rule
     }

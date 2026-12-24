@@ -7,6 +7,19 @@ import TideKit
 /// The number pad opens only when you tap the amount, so the place, category
 /// and details stay visible. Paying abroad? Switch the currency and enter
 /// what your bank charged.
+/// The editor for a transaction: exchanges have their own.
+struct EntryEditorSheet: View {
+    let mode: EntryEditorView.Mode
+
+    var body: some View {
+        if let source = mode.source, source.isExchange {
+            ExchangeEditorView(entry: mode.isEditing ? source : nil, template: source)
+        } else {
+            EntryEditorView(mode: mode)
+        }
+    }
+}
+
 struct EntryEditorView: View {
     enum Mode: Identifiable {
         case new
@@ -214,7 +227,10 @@ struct EntryEditorView: View {
             .alert("RevPoints", isPresented: $editingPoints) {
                 TextField("Points", text: $pointsText).tideKeyboard(.decimal)
                 Button("Cancel", role: .cancel) {}
-                Button("Save") { points = RevPoints.parse(pointsText) ?? 0 }
+                Button("Save") {
+                    let isEmpty = pointsText.trimmingCharacters(in: .whitespaces).isEmpty
+                    points = RevPoints.parse(pointsText) ?? (isEmpty ? 0 : points)
+                }
             } message: {
                 Text("Points collected with this payment.")
             }
@@ -717,7 +733,7 @@ struct EntryEditorView: View {
 
                     if kind == .expense, account?.balanceAccount.collectsPoints == true {
                         Button {
-                            pointsText = RevPoints.format(points ?? suggestedPoints)
+                            pointsText = RevPoints.editText(points ?? suggestedPoints)
                             editingPoints = true
                         } label: {
                             HStack(spacing: 4) {

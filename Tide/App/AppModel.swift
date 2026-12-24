@@ -44,9 +44,10 @@ final class AppModel {
     /// A one-time message after an update (e.g. dates corrected).
     var notice: String?
 
-    @ObservationIgnored private var observer: NSObjectProtocol?
-    @ObservationIgnored private var controlObserver: NSObjectProtocol?
-    @ObservationIgnored private var monthStartObserver: NSObjectProtocol?
+    /// Closing one of the Mac's extra windows stops its watching, too.
+    @ObservationIgnored private let observers = ObserverBag()
+    /// The current month when the app was last looked at.
+    @ObservationIgnored private var lastCurrentMonth = MonthKey(date: .now)
     @ObservationIgnored private var refreshPending = false
     @ObservationIgnored private var dataChanged = false
     /// What the changes since the last rebuild touched.
@@ -77,36 +78,44 @@ final class AppModel {
         let history = MonthSnapshot.HistoryCache()
         self.history = history
         self.snapshot = MonthSnapshot.build(for: month, household: household, context: context, history: history)
+        refreshedAt = .now
         if isPrimary {
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated { self?.launchUpkeep() }
             }
         }
 
-        observer = NotificationCenter.default.addObserver(
-            forName: .NSManagedObjectContextObjectsDidChange, object: context, queue: .main
-        ) { [weak self] notification in
+        observers.add(.NSManagedObjectContextObjectsDidChange, object: context) { [weak self] notification in
             let scope = ChangeScope(notification)
             MainActor.assumeIsolated {
                 self?.pendingScope.merge(scope)
                 self?.scheduleRefresh(dataChanged: true)
             }
         }
-        NotificationCenter.default.addObserver(forName: .tideSaveFailed, object: nil, queue: .main) { [weak self] note in
+        observers.add(.tideSaveFailed) { [weak self] note in
             let message = note.object as? String
             MainActor.assumeIsolated { self?.notice = message }
         }
-        NotificationCenter.default.addObserver(forName: .tideCloudImported, object: nil, queue: .main) { [weak self] _ in
+        observers.add(.tideCloudImported) { [weak self] _ in
             MainActor.assumeIsolated { self?.cloudImported() }
         }
-        NotificationCenter.default.addObserver(forName: .tideCloudCaughtUp, object: nil, queue: .main) { [weak self] _ in
+        observers.add(.tideCloudCaughtUp) { [weak self] _ in
             MainActor.assumeIsolated { self?.cloudCaughtUp() }
         }
-        monthStartObserver = NotificationCenter.default.addObserver(forName: .tideMonthStartChanged, object: nil, queue: .main) { [weak self] _ in
+        // The app stays open past midnight.
+        observers.add(.NSCalendarDayChanged) { [weak self] _ in
+            MainActor.assumeIsolated { self?.dayChanged() }
+        }
+        observers.add(.tideMonthStartChanged) { [weak self] _ in
             MainActor.assumeIsolated { self?.monthStartChanged() }
         }
         if isPrimary {
-            controlObserver = NotificationCenter.default.addObserver(forName: .tideControlAction, object: nil, queue: .main) { [weak self] note in
+            observers.add(.tidePrivacyChanged) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    if let self { SpotlightIndexer.shared.scheduleReindex(context: self.context) }
+                }
+            }
+            observers.add(.tideControlAction) { [weak self] note in
                 let action = (note.userInfo?["action"] as? String).flatMap(ControlAction.init(rawValue:))
                 MainActor.assumeIsolated { self?.handleControlAction(action) }
             }
@@ -118,6 +127,7 @@ final class AppModel {
     func monthStartChanged() {
         history.clear()
         month = MonthKey(date: .now)
+        lastCurrentMonth = month
         dataVersion += 1
         snapshot = MonthSnapshot.build(for: month, household: household, context: context, history: history)
     }
@@ -201,14 +211,9 @@ final class AppModel {
                 if let self { RecurringStore.postDue(in: self.household, context: self.context) }
             }
         }
-        let current = MonthKey(date: .now)
-        if month < current, month == current.previous { month = current }
-        #if os(macOS)
-        // Switching between windows: only if something changed or it's a new day.
+        followNewMonth()
+        // Only if something changed or it's a new day.
         if dataChanged || !Calendar.current.isDateInToday(refreshedAt) { refresh() }
-        #else
-        refresh()
-        #endif
         AutoBackup.runIfDue(context: context)
         NotificationService.scheduleCheck(self)
         syncWithFolder()
@@ -222,6 +227,26 @@ final class AppModel {
             LogoService.processExisting(household, context: context)
             await LogoService.fillMissing(household, context: context)
         }
+    }
+
+    /// Moves on when a new month started while the current one was shown; a
+    /// past month you chose stays.
+    private func followNewMonth() {
+        let current = MonthKey(date: .now)
+        if month == lastCurrentMonth, month != current { month = current }
+        lastCurrentMonth = current
+    }
+
+    /// Midnight passed with the app open: what's due today is added, and
+    /// everything that counts from "today" is worked out again.
+    private func dayChanged() {
+        if ICloudStatus.shared.isCaughtUp { RecurringStore.postDue(in: household, context: context) }
+        AccountStore.invalidateCache()
+        ModelCache.clear()
+        DataStamp.bump()
+        followNewMonth()
+        dataVersion += 1
+        refresh()
     }
 
     /// With a sync folder: offers a newer backup from another device, otherwise
@@ -342,6 +367,19 @@ final class AppModel {
 
     func money(_ amount: Decimal) -> Money {
         Money(amount, currency)
+    }
+}
+
+/// Notification observers that stop when their owner goes away.
+final class ObserverBag: @unchecked Sendable {
+    private var tokens: [NSObjectProtocol] = []
+
+    func add(_ name: Notification.Name, object: AnyObject? = nil, using block: @escaping @Sendable (Notification) -> Void) {
+        tokens.append(NotificationCenter.default.addObserver(forName: name, object: object, queue: .main, using: block))
+    }
+
+    deinit {
+        for token in tokens { NotificationCenter.default.removeObserver(token) }
     }
 }
 

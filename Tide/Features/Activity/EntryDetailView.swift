@@ -57,7 +57,7 @@ struct EntryDetailView: View {
             }
         }
         .sheet(item: $editorMode) { mode in
-            EntryEditorView(mode: mode)
+            EntryEditorSheet(mode: mode)
                 .tideSheetSize(minHeight: 680)
         }
         .addOtherPayer(isPresented: $addingOtherPayer, household: model.household) { name in
@@ -104,7 +104,9 @@ struct EntryDetailView: View {
                 }
             }
             Button("Save") {
-                let value = RevPoints.parse(pointsText) ?? 0
+                // Text that isn't a number changes nothing; empty clears.
+                let isEmpty = pointsText.trimmingCharacters(in: .whitespaces).isEmpty
+                let value = RevPoints.parse(pointsText) ?? (isEmpty ? 0 : entry.points)
                 if value != entry.points {
                     entry.points = value
                     entry.pointsManual = true
@@ -290,6 +292,7 @@ struct EntryDetailView: View {
                                      color: account.color, isSelected: entry.toAccount == account) {
                             entry.toAccount = account
                             if entry.toPocket?.account != account.balanceAccount { entry.toPocket = nil }
+                            AccountStore.splitDebtPayment(entry)
                             context.saveReporting()
                         }
                     }) {
@@ -414,7 +417,7 @@ struct EntryDetailView: View {
                 if entry.points != 0 || entry.kind == .expense {
                     divider
                     Button {
-                        pointsText = entry.points == 0 ? "" : RevPoints.format(entry.points)
+                        pointsText = entry.points == 0 ? "" : RevPoints.editText(entry.points)
                         editingPoints = true
                     } label: {
                         HStack(spacing: 12) {
@@ -589,7 +592,7 @@ struct EntryDetailView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Repeats · \(rule.displayName)")
                             .font(.subheadline.weight(.semibold))
-                        Text([rule.scheduleTitle, rule.nextDate.map { "next \($0.formatted(.dateTime.day().month(.abbreviated)))" }]
+                        Text([rule.scheduleTitle, rule.upcomingDate.map { "next \($0.formatted(.dateTime.day().month(.abbreviated)))" }]
                             .compactMap { $0 }.joined(separator: " · "))
                             .font(.caption)
                             .foregroundStyle(TidePalette.secondaryText)

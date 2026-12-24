@@ -27,7 +27,7 @@ struct ProjectionReportView: View {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
             }
         }
-        .task { if data == nil { data = ProjectionData.load(model.household, context: context, years: 10) } }
+        .task(id: model.dataVersion) { data = ProjectionData.load(model.household, context: context, years: 10) }
     }
 
     @ViewBuilder

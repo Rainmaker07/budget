@@ -96,7 +96,9 @@ struct UpcomingItem: Identifiable, Hashable {
     var kind: EntryKind
     var symbol: String
     var color: Color
-    var id: String { "\(name)|\(date.timeIntervalSince1970)" }
+    /// The transaction or recurring item behind it: two can share a name and a day.
+    var source: NSManagedObjectID?
+    var id: String { "\(source?.uriRepresentation().absoluteString ?? name)|\(date.timeIntervalSince1970)" }
 }
 
 /// Gathers the data behind every report. All of it leaves out money moving
@@ -137,14 +139,14 @@ enum ReportsStore {
         for entry in RecurringStore.pending(in: household, context: context) {
             guard let date = entry.date else { continue }
             items.append(UpcomingItem(date: date, name: entry.title, amount: entry.base, kind: entry.kind,
-                                      symbol: entry.category?.symbol ?? "repeat", color: entry.category?.color ?? .gray))
+                                      symbol: entry.category?.symbol ?? "repeat", color: entry.category?.color ?? .gray, source: entry.objectID))
         }
         for rule in RecurringStore.all(in: household, context: context) where !rule.isPaused {
             guard let recurrence = rule.recurrence else { continue }
             let from = max(start, rule.nextDate ?? recurrence.start)
             for date in recurrence.occurrences(from: from, through: end) {
                 items.append(UpcomingItem(date: date, name: rule.displayName, amount: rule.value, kind: rule.kind,
-                                          symbol: rule.category?.symbol ?? "repeat", color: rule.category?.color ?? .gray))
+                                          symbol: rule.category?.symbol ?? "repeat", color: rule.category?.color ?? .gray, source: rule.objectID))
             }
         }
         return items.sorted { $0.date < $1.date }

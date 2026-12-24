@@ -21,6 +21,7 @@ final class PrivacyMode: @unchecked Sendable {
         guard on != isOn else { return }
         isOn = on
         UserDefaults.standard.set(on, forKey: Self.key)
+        NotificationCenter.default.post(name: .tidePrivacyChanged, object: nil)
     }
 
     func toggle() { set(!isOn) }
@@ -29,4 +30,9 @@ final class PrivacyMode: @unchecked Sendable {
     static func install() {
         PrivacyMask.isHidden = { PrivacyMode.shared.isOn }
     }
+}
+
+extension Notification.Name {
+    /// "Hide amounts" was switched: Spotlight's texts follow.
+    static let tidePrivacyChanged = Notification.Name("tide.privacyChanged")
 }

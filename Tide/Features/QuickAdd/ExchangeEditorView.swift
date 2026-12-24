@@ -88,6 +88,8 @@ enum ExchangeService {
 struct ExchangeEditorView: View {
     /// The transaction to turn into (or edit as) an exchange; nil for a new one.
     var entry: LedgerEntry?
+    /// Fills in a new exchange (Duplicate).
+    var template: LedgerEntry?
     var onSaved: () -> Void = {}
 
     @Environment(AppModel.self) private var model
@@ -193,7 +195,7 @@ struct ExchangeEditorView: View {
         fromCurrency = home
         toCurrency = home == .usd ? .eur : .usd
         account = model.household.accountList.first { $0.kind == .current }
-        guard let entry else { return }
+        guard let entry = entry ?? template else { return }
         let suggestion = ExchangeStore.suggestion(for: entry)
         fromAmount = suggestion.from.amount
         fromCurrency = suggestion.from.currency
@@ -208,7 +210,7 @@ struct ExchangeEditorView: View {
         let target = entry ?? {
             let new = LedgerEntry(context: context)
             new.household = model.household
-            new.payer = account?.owner ?? model.household.memberList.first
+            new.payer = template?.payer ?? account?.owner ?? model.household.memberList.first
             new.sourceRaw = EntrySource.manual.rawValue
             return new
         }()

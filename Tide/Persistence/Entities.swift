@@ -772,6 +772,14 @@ final class RecurringRule: TideObject {
     }
 
     var scheduleTitle: String { cadence.title(every: max(1, Int(interval))) }
+
+    /// The next occurrence, nil once the schedule has ended (`nextDate` then
+    /// stays past the end, so nothing is added twice).
+    var upcomingDate: Date? {
+        guard let nextDate else { return nil }
+        if let endDate, nextDate > endDate { return nil }
+        return nextDate
+    }
 }
 
 @objc(TDHolding)

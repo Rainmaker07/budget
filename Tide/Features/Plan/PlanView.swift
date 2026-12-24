@@ -846,7 +846,7 @@ private struct RecurringRow: View {
 
     private var detail: String {
         if rule.isPaused { return "Paused · \(rule.scheduleTitle)" }
-        let next = rule.nextDate.map { "Next \($0.formatted(.dateTime.day().month(.abbreviated)))" }
+        let next = rule.upcomingDate.map { "Next \($0.formatted(.dateTime.day().month(.abbreviated)))" }
         return [rule.scheduleTitle, next].compactMap { $0 }.joined(separator: " · ")
     }
 

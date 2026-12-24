@@ -90,7 +90,7 @@ enum AccountStore {
     /// rates). Every screen asks for the same balances many times while it
     /// draws; going through all of an account's transactions each time made
     /// switching screens slow.
-    private static var cache: [String: Any] = [:]
+    private static var cache: [ObjectCacheKey: Any] = [:]
     private static var cacheStarted = Date.distantPast
     private static var observers: [NSObjectProtocol] = []
 
@@ -126,7 +126,7 @@ enum AccountStore {
             cache.removeAll()
             cacheStarted = .now
         }
-        let fullKey = "\(key)|\(account.objectID.uriRepresentation().absoluteString)"
+        let fullKey = ObjectCacheKey(name: key, object: account.objectID)
         if let hit = cache[fullKey] as? Value { return hit }
         let value = compute()
         cache[fullKey] = value
@@ -392,7 +392,7 @@ enum AccountStore {
     /// Accounts without a confirmed balance for the check-in month.
     static func pendingCheckIns(_ household: Household, now: Date = .now) -> [Account] {
         guard let month = checkInMonth(now: now) else { return [] }
-        return ownBalanceAccounts(household).filter { $0.holdingList.isEmpty && snapshot(for: $0, month: month) == nil }
+        return ownBalanceAccounts(household).filter { usesEnteredBalances($0) && snapshot(for: $0, month: month) == nil }
     }
 
     /// Makes the account's balance `target` right now. Balances run from the
@@ -436,24 +436,11 @@ enum AccountStore {
     static func savingsRates(_ household: Household, context: NSManagedObjectContext, months: Int = 12,
                              now: Date = .now) -> [(month: MonthKey, income: Decimal, expenses: Decimal, rate: Double?)] {
         let current = MonthKey(date: now)
-        let start = current.adding(months: -(months - 1)).firstDay()
-        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
-        request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND date >= %@ AND isPending == NO", household, start as NSDate))
-        var income: [MonthKey: Decimal] = [:]
-        var expenses: [MonthKey: Decimal] = [:]
-        for entry in (try? context.fetch(request)) ?? [] {
-            guard let date = entry.date else { continue }
-            let month = MonthKey(date: date)
-            switch entry.kind {
-            case .income: income[month, default: 0] += entry.counted
-            case .expense: expenses[month, default: 0] += entry.counted
-            case .transfer: break
-            }
-        }
         return (0..<months).reversed().map { offset in
             let month = current.adding(months: -offset)
-            let i = income[month] ?? 0
-            let e = expenses[month] ?? 0
+            let totals = MonthTotalsCache.shared.totals(for: month, household: household, context: context)
+            let i = totals.income
+            let e = totals.spending
             return (month, i, e, i > 0 ? ((i - e) / i).doubleValue : nil)
         }
     }
