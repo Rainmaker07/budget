@@ -10,12 +10,16 @@ struct CategoryMonthView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
     @State private var editingBudget = false
+    @State private var memo = Memo()
 
     var body: some View {
         let month = model.month
+        let key = "\(month.id)|\(model.dataVersion)|\(DataStamp.value)"
         let line = CategoryMonth.line(for: category, in: model.snapshot)
-        let parts = CategoryMonth.parts(of: category, in: month, household: model.household, context: context)
-        let history = CategoryMonth.history(of: category, ending: month, household: model.household, context: context)
+        let parts = memo("parts", key) { CategoryMonth.parts(of: category, in: month, household: model.household, context: context) }
+        let history = memo("history", key) {
+            CategoryMonth.history(of: category, ending: month, household: model.household, context: context)
+        }
         let children = category.allChildren.filter { !$0.isHidden || (model.snapshot.lines[$0.objectID]?.actual ?? 0) > 0 }
         let color = TidePalette.status(line.status, base: category.color)
 

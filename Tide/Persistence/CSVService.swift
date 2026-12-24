@@ -289,6 +289,8 @@ enum CSVService {
         var count = 0
         var merged: [String: LedgerEntry] = [:]
         var places = PlaceStore.Lookup()
+        let accounts = Dictionary(household.accountList.map { ($0.shortLabel, $0) }, uniquingKeysWith: { first, _ in first })
+        let members = household.memberList
         for row in rows where row.include && (!row.isDuplicate || row.keepDuplicate) {
             // Tide exports write split transactions as several rows; join them.
             if let external = row.externalID, external.contains("#part"), let entry = merged[baseID(external)] {
@@ -306,8 +308,7 @@ enum CSVService {
             entry.originalAmount = row.amount.number
             entry.originalCurrency = row.currency.rawValue
             func named(_ name: String?) -> Account? {
-                guard let name else { return nil }
-                return household.accountList.first { $0.shortLabel == name }
+                name.flatMap { accounts[$0] }
             }
             // A transfer with an empty side (a deposit) keeps it empty.
             entry.account = named(row.accountName) ?? (row.kind == .transfer && row.accountName == nil && row.toAccountName != nil ? nil : account)
@@ -317,8 +318,8 @@ enum CSVService {
                 entry.exchangeAmount = received.amount.number
                 entry.exchangeCurrency = received.currency.rawValue
             }
-            entry.payer = household.memberList.first { $0.displayName == row.payerName }
-                ?? entry.account?.defaultForMembersList.first ?? household.memberList.first
+            entry.payer = members.first { $0.displayName == row.payerName }
+                ?? entry.account?.defaultForMembersList.first ?? members.first
             entry.household = household
             entry.sourceRaw = EntrySource.bankImport.rawValue
             entry.externalID = row.externalID

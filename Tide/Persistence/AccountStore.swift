@@ -421,6 +421,12 @@ enum AccountStore {
         return true
     }
 
+    /// An amount typed for an account as the balance Tide keeps: debts are
+    /// typed as what's owed and kept as a negative balance.
+    static func signed(_ typed: Decimal, for account: Account) -> Decimal {
+        account.kind.isLiability ? -typed : typed
+    }
+
     /// Confirms (or corrects) an account's balance at the end of `month`.
     static func confirm(_ balance: Decimal, for account: Account, month: MonthKey, context: NSManagedObjectContext) {
         let snapshot = self.snapshot(for: account, month: month) ?? BalanceSnapshot(context: context)

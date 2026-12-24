@@ -614,10 +614,10 @@ struct ActivityView: View {
     }
 }
 
-/// What each transaction can be found by, put together once until the data
-/// changes, so typing in the search field stays quick.
+/// What each transaction can be found by (iPhone and Mac), put together once
+/// until the data changes, so typing in the search field stays quick.
 @MainActor
-private final class SearchTexts {
+final class SearchTexts {
     private var stamp = -1
     private var texts: [NSManagedObjectID: String] = [:]
 
@@ -627,8 +627,9 @@ private final class SearchTexts {
             texts.removeAll(keepingCapacity: true)
         }
         if let held = texts[entry.objectID] { return held }
-        let text = [entry.title, entry.category?.path ?? "", entry.note ?? "",
-                    entry.base.formatted(), entry.original.currency.rawValue, entry.otherPayer ?? ""]
+        let text = [entry.title, entry.category?.path ?? entry.typeTitle, entry.note ?? "",
+                    entry.base.formatted(), entry.original.currency.rawValue, entry.otherPayer ?? "",
+                    entry.account?.shortLabel ?? "", entry.toAccount?.shortLabel ?? ""]
             .map(PlaceName.key)
             .joined(separator: " ")
         texts[entry.objectID] = text

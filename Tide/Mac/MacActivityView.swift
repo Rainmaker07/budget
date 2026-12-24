@@ -42,6 +42,7 @@ struct MacActivityView: View {
     /// What the list is filtered by: `search` after a short pause in typing.
     @State private var query = ""
     @State private var memo = Memo()
+    @State private var searchTexts = SearchTexts()
     @State private var builtKey = ""
     @Environment(\.tideTabActive) private var tabActive
     @State private var selection: NSManagedObjectID?
@@ -129,6 +130,8 @@ struct MacActivityView: View {
                 .inspectorColumnWidth(min: 300, ideal: 350, max: 460)
         }
         .quickLookPreview($quickLookURL)
+        // The receipt's copy goes once Quick Look is closed.
+        .onChange(of: quickLookURL) { old, _ in if let old { try? FileManager.default.removeItem(at: old) } }
         .alert("Couldn't print", isPresented: Binding(get: { printError != nil }, set: { if !$0 { printError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -424,7 +427,7 @@ struct MacActivityView: View {
 
     private func buildRows() -> [Row] {
         let asked = self.asked
-        let words = asked.text.trimmingCharacters(in: .whitespaces).lowercased()
+        let words = PlaceName.key(asked.text)
         let currency = model.currency
         let scope = scopeIDs
         let interval = timeFrame.interval()
@@ -446,11 +449,7 @@ struct MacActivityView: View {
             }
             let category = entry.category?.path ?? entry.typeTitle
             let account = accountText(entry)
-            if !words.isEmpty {
-                let haystack = [entry.title, category, account, entry.note ?? "", entry.otherPayer ?? ""]
-                    .joined(separator: " ").lowercased()
-                guard haystack.contains(words) else { return nil }
-            }
+            if !words.isEmpty, !searchTexts.text(for: entry).contains(words) { return nil }
             let money = Money(entry.base, currency)
             let signed: Decimal
             let text: String

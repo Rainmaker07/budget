@@ -69,7 +69,10 @@ struct TideMacApp: App {
                 NSApp.activate(ignoringOtherApps: true)
                 openWindow(id: "main")
             }
-            Button("Open Tides") { NSApp.activate(ignoringOtherApps: true) }
+            Button("Open Tides") {
+                NSApp.activate(ignoringOtherApps: true)
+                if !NSApp.windows.contains(where: { $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized) }) { openWindow(id: "main") }
+            }
             Divider()
             Button("Quit Tides") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
@@ -146,9 +149,6 @@ private struct MacWindowContent: View {
     var body: some View {
         MacRootView()
             .undoToast()
-            .alert(model.notice ?? "", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
-                Button("OK", role: .cancel) {}
-            }
             .tideLiquidGlassSetting()
             .environment(model)
             .environment(\.managedObjectContext, model.context)

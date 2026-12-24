@@ -237,6 +237,10 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.9.3 — Cleaned up
+A full read through the code: fixes for recurring items, undo, debts and
+place merges, and less work while drawing.
+
 ### ✅ v0.9.2 — iPhone label
 The name under the iPhone icon is "Tide" again ("Tides" is taken at Apple).
 

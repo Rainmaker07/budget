@@ -21,7 +21,13 @@ final class AppModel {
     }
     /// Goes up after each burst of data changes; screens that cache their
     /// own calculations recompute when it changes.
-    private(set) var dataVersion = 0
+    /// Never the same number twice, in any window: screens keep figures by it.
+    private(set) var dataVersion = AppModel.nextVersion()
+    private static var versions = 0
+    private static func nextVersion() -> Int {
+        versions += 1
+        return versions
+    }
     /// The selected tab, so screens can send you elsewhere (e.g. Home → Plan).
     var selectedTab: AppTab = LaunchOptions.initialTab
     /// The Quick Add sheet is open.
@@ -128,7 +134,7 @@ final class AppModel {
         history.clear()
         month = MonthKey(date: .now)
         lastCurrentMonth = month
-        dataVersion += 1
+        dataVersion = Self.nextVersion()
         snapshot = MonthSnapshot.build(for: month, household: household, context: context, history: history)
     }
 
@@ -245,7 +251,7 @@ final class AppModel {
         ModelCache.clear()
         DataStamp.bump()
         followNewMonth()
-        dataVersion += 1
+        dataVersion = Self.nextVersion()
         refresh()
     }
 
@@ -309,7 +315,7 @@ final class AppModel {
             } else if let earliest = scope.earliestMonth {
                 history.invalidate(from: earliest)
             }
-            dataVersion += 1
+            dataVersion = Self.nextVersion()
             if isPrimary { SpotlightIndexer.shared.scheduleReindex(context: context) }
             NotificationService.scheduleCheck(self)
         }

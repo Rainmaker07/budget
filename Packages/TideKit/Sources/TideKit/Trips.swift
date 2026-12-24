@@ -165,7 +165,8 @@ public enum TripPlanner {
         let cut = calendar.startOfDay(for: day)
         guard cut > calendar.startOfDay(for: trip.start), cut <= calendar.startOfDay(for: trip.end),
               let dayBefore = calendar.date(byAdding: .day, value: -1, to: cut) else { return nil }
-        let members = items.filter { trip.itemIDs.contains($0.id) }
+        let ids = Set(trip.itemIDs)
+        let members = items.filter { ids.contains($0.id) }
         func countries(_ part: [TripItem]) -> [String] {
             var codes: [String] = []
             for item in part.sorted(by: { $0.date < $1.date }) where trip.countries.contains(item.country) && !codes.contains(item.country) {

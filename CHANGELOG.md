@@ -3,6 +3,32 @@
 All notable changes to Tides. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.9.3 — Cleaned up
+
+Every part of the code was read again for bugs and slow spots. No change to
+how your data is stored.
+
+### Fixed
+- **Recurring items that have ended** no longer add their transactions again each time the app opens.
+- **Net worth ▸ Fill in missing values:** a debt's month-end balance is kept as money owed; it was saved as money you have.
+- **Recurring debt payments** are split into interest and repayment, as they are when added by hand.
+- **Undo:** pressing ⌘Z and then the Undo bar no longer brings a transaction back twice. Deleting a refund opens the expenses it paid back, and undoing settles them again.
+- **Merging places** keeps recurring items, subscriptions and RevPoints rates.
+- **RevPoints:** amounts over 1,000 read back correctly, unreadable text no longer sets 0, and a place can't end up with two rates for the same person.
+- **Currency exchanges** open their own editor everywhere, also when duplicated.
+- **App left open overnight:** a new day or month is noticed at midnight, and what's due is added.
+- **Budget alerts** count money carried over, bill reminders work with the other alerts off, and hidden transactions stay out of alerts and Spotlight.
+- **Trading 212 import:** trades without an ISIN are matched by symbol.
+- Editing an overpaid credit card keeps its opening balance.
+- "Make it a pocket" stops if the backup before it can't be saved.
+- Search understands "über", "für" and "März".
+- **Mac:** messages no longer appear twice, "Open Tides" in the menu bar opens a window when none is left, two windows no longer share old figures, search works like on the iPhone (accents, amounts, accounts), and copies of receipts made for Quick Look are removed.
+
+### Faster
+- Amounts, months, exchange rates and long-running recurring items take less work to show.
+- Lists of places, category pages, the trip map, account pages, trades and cash movements only work out what's needed.
+- Search in Activity remembers each transaction's text while you type.
+
 ## 0.9.2
 
 - **iPhone:** the name under the icon is "Tide" again, because Apple doesn't allow "Tides" there (the name is taken). The app itself, the Mac app, reports and export files still say Tides.

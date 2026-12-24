@@ -115,6 +115,9 @@ public enum Comdirect {
         return Sparkasse.date(text, timeZone: timeZone)
     }
 
+    private static let labels = try? NSRegularExpression(
+        pattern: #"(Auftraggeber:|Empf.nger:|Kto/IBAN:|BLZ/BIC:|Buchungstext:)"#)
+
     /// The labelled parts of a Buchungstext:
     /// "Empfänger: NAME Kto/IBAN: DE… BLZ/BIC: … Buchungstext: MEMO Ref. CODE".
     static func fields(of text: String) -> (name: String, iban: String, memo: String, reference: String) {
@@ -125,7 +128,7 @@ public enum Comdirect {
             reference = tail.replacingOccurrences(of: "Ref.", with: "").trimmingCharacters(in: .whitespaces)
             body.removeSubrange(match)
         }
-        guard let regex = try? NSRegularExpression(pattern: #"(Auftraggeber:|Empf.nger:|Kto/IBAN:|BLZ/BIC:|Buchungstext:)"#) else {
+        guard let regex = labels else {
             return ("", "", body, reference)
         }
         let whole = NSRange(body.startIndex..., in: body)

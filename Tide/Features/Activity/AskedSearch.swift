@@ -7,6 +7,16 @@ import TideKit
 @MainActor
 struct AskedSearch {
     let parsed: ParsedSearch
+    private let categories: Set<String>
+    private let places: Set<String>
+    private let tags: Set<String>
+
+    init(parsed: ParsedSearch) {
+        self.parsed = parsed
+        categories = Set(parsed.categories.map { $0.lowercased() })
+        places = Set(parsed.places.map { PlaceName.key($0) })
+        tags = Set(parsed.tags.map { $0.lowercased() })
+    }
 
     /// A search typed as a question (nothing structured: plain text search).
     static func read(_ text: String, ignored: Set<String>, context: NSManagedObjectContext) -> AskedSearch {
@@ -40,23 +50,20 @@ struct AskedSearch {
             if income, entry.kind != .income { return false }
             if !income, entry.kind != .expense { return false }
         }
-        if !parsed.categories.isEmpty {
-            let names = Set(parsed.categories.map { $0.lowercased() })
+        if !categories.isEmpty {
             let hit = entry.allocations.contains { part in
                 guard let category = part.category else { return false }
-                return names.contains((category.name ?? "").lowercased())
-                    || names.contains((category.parent?.name ?? "").lowercased())
+                return categories.contains((category.name ?? "").lowercased())
+                    || categories.contains((category.parent?.name ?? "").lowercased())
             }
             if !hit { return false }
         }
-        if !parsed.places.isEmpty {
-            let names = Set(parsed.places.map { PlaceName.key($0) })
-            if !names.contains(PlaceName.key(entry.place?.displayName ?? entry.title)) { return false }
+        if !places.isEmpty {
+            if !places.contains(PlaceName.key(entry.place?.displayName ?? entry.title)) { return false }
         }
-        if !parsed.tags.isEmpty {
-            let names = Set(parsed.tags.map { $0.lowercased() })
+        if !tags.isEmpty {
             let own = Set((entry.tags as? Set<Tag> ?? []).map { $0.displayName.lowercased() })
-            if names.isDisjoint(with: own) { return false }
+            if tags.isDisjoint(with: own) { return false }
         }
         return true
     }

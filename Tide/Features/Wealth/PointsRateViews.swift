@@ -108,7 +108,8 @@ struct AccountPointsSection: View {
         case .rule(let rule):
             PointsRateSheet(title: "Place rate", rate: rule.rate, removable: true, choosesPlace: true,
                             member: rule.member, place: rule.place) { new, member, place in
-                rules.wrappedValue.removeAll { $0.id == rule.id }
+                // One rate per place and person: a changed one replaces its twin.
+                rules.wrappedValue.removeAll { $0.id == rule.id || (new != nil && $0.place == place && $0.member == member) }
                 if let new, let place { rules.wrappedValue.append(PointsRuleDraft(member: member, place: place, rate: new)) }
             }
         case .newPlace:

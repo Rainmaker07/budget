@@ -371,8 +371,7 @@ struct FillBalancesSheet: View {
     private func save() {
         for item in items {
             guard let value = values[item.id] else { continue }
-            // Debts are typed as the amount owed and kept as a negative balance.
-            AccountStore.confirm(item.account.kind.isLiability ? -value : value, for: item.account, month: item.month, context: context)
+            AccountStore.confirm(AccountStore.signed(value, for: item.account), for: item.account, month: item.month, context: context)
         }
         AccountStore.invalidateCache()
         done()

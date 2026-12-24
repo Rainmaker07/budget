@@ -181,8 +181,10 @@ struct MonthHistorySheet: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
 
+    @State private var memo = Memo()
+
     var body: some View {
-        let months = monthTotals()
+        let months = memo("months", "\(model.dataVersion)") { monthTotals() }
         let years = Dictionary(grouping: months.keys) { $0.year }
         NavigationStack {
             TideList {

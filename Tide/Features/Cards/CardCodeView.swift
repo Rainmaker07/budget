@@ -27,6 +27,9 @@ struct CardCodeView: View {
         .accessibilityLabel("\(type.title) for \(value)")
     }
 
+    /// Making one is slow; one serves every code.
+    private static let renderer = CIContext()
+
     static func image(type: CardCodeType, value: String) -> CGImage? {
         guard type.accepts(value) else { return nil }
         let data = Data(value.utf8)
@@ -53,7 +56,7 @@ struct CardCodeView: View {
         }
         guard let output else { return nil }
         let scaled = output.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
-        return CIContext().createCGImage(scaled, from: scaled.extent)
+        return renderer.createCGImage(scaled, from: scaled.extent)
     }
 }
 

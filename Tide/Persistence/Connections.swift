@@ -16,7 +16,15 @@ enum Keychain {
         case logoDev = "logodev.publishableKey"
     }
 
+    /// Keys already read (nil = known to be missing): asking the Keychain
+    /// takes a trip to another process, and screens ask while drawing.
+    private static var known: [Key: String?] = [:]
+    private static let lock = NSLock()
+
     static func get(_ key: Key) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let held = known[key] { return held }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "app.tide.Tide",
@@ -25,12 +33,18 @@ enum Keychain {
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data, let value = String(data: data, encoding: .utf8), !value.isEmpty else { return nil }
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        // Any other failure (still locked after a restart) is asked again.
+        guard status == errSecSuccess || status == errSecItemNotFound else { return nil }
+        let value = (result as? Data).flatMap { String(data: $0, encoding: .utf8) }.flatMap { $0.isEmpty ? nil : $0 }
+        known.updateValue(value, forKey: key)
         return value
     }
 
     static func set(_ value: String?, for key: Key) {
+        lock.lock()
+        defer { lock.unlock() }
+        known.removeValue(forKey: key)
         let base: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "app.tide.Tide",

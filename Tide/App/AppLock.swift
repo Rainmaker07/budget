@@ -28,7 +28,7 @@ final class AppLock {
     }
 
     /// Whether this iPhone can use Face ID / Touch ID or the passcode.
-    static var biometryName: String {
+    static let biometryName: String = {
         let context = LAContext()
         _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
         switch context.biometryType {
@@ -37,7 +37,7 @@ final class AppLock {
         case .opticID: return "Optic ID"
         default: return "Passcode"
         }
-    }
+    }()
 
     static var isAvailable: Bool {
         LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)

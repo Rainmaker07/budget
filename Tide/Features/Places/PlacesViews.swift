@@ -61,12 +61,14 @@ struct PlaceSummaryRow: View {
 struct PlacesScreen: View {
     @Environment(AppModel.self) private var model
     @FetchRequest(sortDescriptors: []) private var places: FetchedResults<Place>
-    // Observing entries keeps totals fresh when transactions change.
-    @FetchRequest(sortDescriptors: []) private var entries: FetchedResults<LedgerEntry>
     @State private var period: StatsPeriod = .month
+    @State private var memo = Memo()
 
     var body: some View {
-        let summaries = PlaceSummary.list(Array(places), period: period)
+        // Worked out again when the data changes, not on every redraw.
+        let summaries = memo("places", "\(period)|\(model.dataVersion)|\(DataStamp.value)|\(places.count)") {
+            PlaceSummary.list(Array(places), period: period)
+        }
         TideList {
             Section {
                 Picker("Period", selection: $period) {
@@ -511,8 +513,10 @@ struct MergePlaceSheet: View {
 
     private var candidates: [Place] {
         let others = PlaceStore.ranked(in: model.household, context: context).filter { $0 != source }
+        guard !search.isEmpty else { return others }
         let names = PlaceName.suggestions(for: search, in: others.map(\.displayName), limit: others.count)
-        return search.isEmpty ? others : names.compactMap { name in others.first { $0.displayName == name } }
+        let byName = Dictionary(others.map { ($0.displayName, $0) }, uniquingKeysWith: { first, _ in first })
+        return names.compactMap { byName[$0] }
     }
 }
 
@@ -536,6 +540,7 @@ struct PlaceLogoEditor: View {
     /// The chosen photo before cropping, and how it's cropped.
     @State private var original: Data?
     @State private var crop = LogoCrop()
+    @State private var photos = Memo()
     @State private var confirmingRemove = false
 
     var body: some View {
@@ -639,7 +644,11 @@ struct PlaceLogoEditor: View {
         }
     }
 
-    private var originalImage: UIImage? { original.flatMap(UIImage.init(data:)) }
+    /// Decoded once per photo, not on every step of a pinch or drag.
+    private var originalImage: UIImage? {
+        guard let original else { return nil }
+        return photos("photo", "\(original.count)|\(original.hashValue)") { UIImage(data: original) }
+    }
 
     /// The edited logo, before it's saved.
     private var previewAppearance: LogoAppearance {
