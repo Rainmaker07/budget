@@ -322,6 +322,7 @@ struct ConvertToPocketSheet: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var target: Account?
+    @State private var failed: String?
 
     var body: some View {
         NavigationStack {
@@ -364,7 +365,12 @@ struct ConvertToPocketSheet: View {
                     }
                     Section {
                         Button("Make it a pocket of \(target.displayName)", role: .destructive) {
-                            _ = try? AutoBackup.save(context: context, reason: "before pocket")
+                            do {
+                                try AutoBackup.save(context: context, reason: "before pocket")
+                            } catch {
+                                failed = "Couldn't save a backup first, so nothing was changed."
+                                return
+                            }
                             PocketStore.convert(source, into: target, context: context)
                             model.refresh()
                             dismiss()
@@ -377,6 +383,9 @@ struct ConvertToPocketSheet: View {
             }
             .navigationTitle("Make it a pocket")
             .inlineTitle()
+            .alert(failed ?? "", isPresented: Binding(get: { failed != nil }, set: { if !$0 { failed = nil } })) {
+                Button("OK", role: .cancel) {}
+            }
             .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
             }

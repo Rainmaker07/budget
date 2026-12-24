@@ -203,7 +203,7 @@ struct CashHistoryView: View {
                 .padding(.top, 8)
 
                 GlassCard(padding: 4) {
-                    VStack(spacing: 0) {
+                    LazyVStack(spacing: 0) {
                         if movements.isEmpty {
                             Text("No deposits, trades or dividends yet.")
                                 .font(.subheadline)
@@ -496,7 +496,7 @@ struct HoldingDetailView: View {
 
                 SectionHeader(title: "Trades", detail: "\(holding.tradeList.count)")
                 GlassCard(padding: 4) {
-                    VStack(spacing: 0) {
+                    LazyVStack(spacing: 0) {
                         ForEach(holding.tradeList.reversed(), id: \.objectID) { trade in
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
@@ -910,11 +910,13 @@ enum DividendStore {
     }
 
     static func upcoming(_ account: Account, months: Int = 12, now: Date = .now) -> [Upcoming] {
-        account.holdingList.filter { !$0.position.isClosed }.flatMap { holding in
-            DividendForecast.upcoming(history: history(of: holding), shares: holding.position.quantity, now: now, months: months)
-                .map { Upcoming(holding: holding, payment: $0) }
+        ModelCache.value("dividends|\(months)|\(Calendar.current.startOfDay(for: now).timeIntervalSince1970)", for: account) {
+            account.holdingList.filter { !$0.position.isClosed }.flatMap { holding in
+                DividendForecast.upcoming(history: history(of: holding), shares: holding.position.quantity, now: now, months: months)
+                    .map { Upcoming(holding: holding, payment: $0) }
+            }
+            .sorted { $0.payment.date < $1.payment.date }
         }
-        .sorted { $0.payment.date < $1.payment.date }
     }
 }
 

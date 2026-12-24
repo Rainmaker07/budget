@@ -29,22 +29,9 @@ struct WorldMap: View {
         let outlines = WorldOutlines.shared
         let accent = TidePalette.accent(for: .calm)
         Canvas { context, size in
-            // Equirectangular, cropped to 84°N–56°S (no Antarctica).
-            let top = 84.0, bottom = -56.0
-            func point(_ lon: Double, _ lat: Double) -> CGPoint {
-                CGPoint(x: (lon + 180) / 360 * size.width, y: (top - lat) / (top - bottom) * size.height)
-            }
-            for (code, rings) in outlines.countries {
-                var path = Path()
-                for ring in rings where ring.count >= 6 {
-                    path.move(to: point(ring[0], ring[1]))
-                    var index = 2
-                    while index + 1 < ring.count {
-                        path.addLine(to: point(ring[index], ring[index + 1]))
-                        index += 2
-                    }
-                    path.closeSubpath()
-                }
+            let scale = CGAffineTransform(scaleX: size.width / WorldOutlines.size.width, y: size.height / WorldOutlines.size.height)
+            for (code, outline) in outlines.paths {
+                let path = outline.applying(scale)
                 let isHome = code == home
                 let isVisited = highlighted.contains(code)
                 let fill: Color = isHome ? accent : (isVisited ? accent.opacity(0.65) : Color.primary.opacity(0.12))
@@ -60,16 +47,29 @@ struct WorldMap: View {
 /// ISO code → rings of [lon, lat, lon, lat, …]).
 final class WorldOutlines {
     static let shared = WorldOutlines()
-    let countries: [String: [[Double]]]
+    /// Equirectangular in degrees, cropped to 84°N–56°S (no Antarctica).
+    static let size = CGSize(width: 360, height: 140)
+    /// One path per country, built once; the map only scales them.
+    let paths: [String: Path]
 
     private init() {
         guard let url = Bundle.main.url(forResource: "WorldOutlines", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let decoded = try? JSONDecoder().decode([String: [[Double]]].self, from: data) else {
-            countries = [:]
+            paths = [:]
             return
         }
-        countries = decoded
+        paths = decoded.mapValues { rings in
+            var path = Path()
+            for ring in rings where ring.count >= 6 {
+                path.move(to: CGPoint(x: ring[0] + 180, y: 84 - ring[1]))
+                for index in stride(from: 2, to: ring.count - 1, by: 2) {
+                    path.addLine(to: CGPoint(x: ring[index] + 180, y: 84 - ring[index + 1]))
+                }
+                path.closeSubpath()
+            }
+            return path
+        }
     }
 }
 

@@ -196,8 +196,9 @@ struct NetWorthDetailView: View {
 
     /// The accounts of the picked month (the newest by default).
     private func monthDetail(_ data: AccountStore.NetWorthBreakdown) -> some View {
-        let month = selected ?? data.months.last ?? MonthKey(date: .now)
-        let index = data.months.firstIndex(of: month) ?? data.months.count - 1
+        // A picked month outside a shorter range falls back to the newest.
+        let index = selected.flatMap { data.months.firstIndex(of: $0) } ?? data.months.count - 1
+        let month = data.months.indices.contains(index) ? data.months[index] : MonthKey(date: .now)
         let current = MonthKey(date: .now)
         return VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: month.labelDate().formatted(.dateTime.month(.wide).year()),
@@ -370,7 +371,8 @@ struct FillBalancesSheet: View {
     private func save() {
         for item in items {
             guard let value = values[item.id] else { continue }
-            AccountStore.confirm(value, for: item.account, month: item.month, context: context)
+            // Debts are typed as the amount owed and kept as a negative balance.
+            AccountStore.confirm(item.account.kind.isLiability ? -value : value, for: item.account, month: item.month, context: context)
         }
         AccountStore.invalidateCache()
         done()

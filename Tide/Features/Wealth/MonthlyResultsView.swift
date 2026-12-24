@@ -9,7 +9,8 @@ enum MonthlyResultsStore {
     struct HoldingResult: Identifiable {
         var name: String
         var profit: Decimal
-        var id: String { name }
+        /// Two holdings can share a name.
+        let id = UUID()
     }
 
     struct Result {

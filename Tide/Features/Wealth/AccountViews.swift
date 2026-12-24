@@ -498,7 +498,6 @@ struct AccountDetailView: View {
 
     var body: some View {
         let balance = AccountStore.balance(of: account)
-        let history = AccountStore.balanceHistory(account)
         let data = detailData
         let entries = data.entries
         let trail = data.trail
@@ -533,7 +532,7 @@ struct AccountDetailView: View {
                                 .frame(height: 190)
                         } else {
                         Chart {
-                            ForEach(history, id: \.month) { point in
+                            ForEach(AccountStore.balanceHistory(account), id: \.month) { point in
                                 LineMark(x: .value("Month", point.month.labelDate(), unit: .month),
                                          y: .value("Balance", point.balance.doubleValue))
                                     .foregroundStyle(account.color)
@@ -725,7 +724,7 @@ struct CheckInView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var values: [NSManagedObjectID: Decimal] = [:]
 
-    private var accounts: [Account] { AccountStore.ownBalanceAccounts(model.household).filter(\.holdingList.isEmpty) }
+    private var accounts: [Account] { AccountStore.ownBalanceAccounts(model.household).filter(AccountStore.usesEnteredBalances) }
     private var monthEnd: Date { month.next.firstDay().addingTimeInterval(-1) }
 
     var body: some View {
