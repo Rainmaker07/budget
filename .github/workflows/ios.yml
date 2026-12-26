@@ -117,6 +117,11 @@ jobs:
             xcrun simctl launch "$UDID" "$BUNDLE_ID" -demo YES "$@"
             sleep 7
             xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
+            # An almost empty file is a blank screen (the simulator was busy).
+            if [ "$(stat -f%z "screenshots/$name.png")" -lt 60000 ]; then
+              sleep 8
+              xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
+            fi
           }
 
           for look in dark light; do
@@ -143,7 +148,10 @@ jobs:
             shoot "$look-21-subscriptions" -tab plan -subscriptions YES
             shoot "$look-22-monthly" -tab wealth -monthly YES
             shoot "$look-23-app-icons" -tab home -sheet settings -icons YES
-            for report in calendar breakdown cashFlow flow trends insights budgets year trips savings points income projection; do
+            shoot "$look-24-welcome" -welcome YES
+            shoot "$look-25-partner" -tab activity -partner YES
+            shoot "$look-26-widgets" -widgets YES
+            for report in calendar breakdown cashFlow flow trends insights budgets year trips savings points income projection recap yearRecap; do
               shoot "$look-17-report-$report" -tab reports -report "$report"
             done
           done

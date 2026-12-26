@@ -45,6 +45,11 @@ final class AppModel {
     var pocketFilter: NSManagedObjectID?
     /// An account Wealth should open (a Spotlight result).
     var accountRequest: NSManagedObjectID?
+    /// A recap to show over Home (its card there, or a tapped notification).
+    var recapRequest: RecapPeriod?
+    /// "Sam added 3 and changed 1": news from a shared budget, until looked at.
+    var partnerSummary: String?
+    @ObservationIgnored private var partnerTask: Task<Void, Never>?
     /// Something asked Activity to filter (a tapped card on Home).
     var activityRequest: ActivityRequest?
     /// Quick Add opens with the receipt scanner (Control Center → Scan receipt).
@@ -124,7 +129,10 @@ final class AppModel {
         if isPrimary {
             observers.add(.tidePrivacyChanged) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    if let self { SpotlightIndexer.shared.scheduleReindex(context: self.context) }
+                    if let self {
+                        SpotlightIndexer.shared.scheduleReindex(context: self.context)
+                        WidgetFeed.scheduleUpdate(self)
+                    }
                 }
             }
             observers.add(.tideNotificationTapped) { [weak self] _ in
@@ -240,6 +248,8 @@ final class AppModel {
         if dataChanged || !Calendar.current.isDateInToday(refreshedAt) { refresh() }
         AutoBackup.runIfDue(context: context)
         NotificationService.scheduleCheck(self)
+        lookForPartnerChanges()
+        WidgetFeed.scheduleUpdate(self)
         syncWithFolder()
         let household = household
         let context = context
@@ -341,8 +351,23 @@ final class AppModel {
             dataVersion = Self.nextVersion()
             if isPrimary { SpotlightIndexer.shared.scheduleReindex(context: context) }
             NotificationService.scheduleCheck(self)
+            lookForPartnerChanges()
         }
         snapshot = MonthSnapshot.build(for: month, household: household, context: context, history: history)
+        if isPrimary { WidgetFeed.scheduleUpdate(self) }
+    }
+
+    /// Finds out what your partner did, once changes have settled.
+    private func lookForPartnerChanges() {
+        guard isPrimary, ICloudSync.activeThisLaunch || LaunchOptions.isDemo else { return }
+        partnerTask?.cancel()
+        partnerTask = Task { [weak self] in
+            if !LaunchOptions.isDemo { try? await Task.sleep(for: .seconds(3)) }
+            guard !Task.isCancelled, let self, PartnerActivity.isShared(self.household) else { return }
+            let report = await PartnerActivity.load(self.household, since: PartnerActivity.lastSeen, context: self.context)
+            guard !Task.isCancelled else { return }
+            self.partnerSummary = PartnerActivity.summary(report.changes)
+        }
     }
 
     /// Many changes in a row (an import, a bulk edit, typing) cause one
@@ -386,6 +411,9 @@ final class AppModel {
         if id.hasPrefix("tide.n.large."), let entry = entry(withID: String(id.dropFirst("tide.n.large.".count))) {
             selectedTab = .activity
             activityRequest = .entry(entry.objectID)
+        } else if id.hasPrefix("tide.recap."), let period = RecapPeriod(id: String(id.dropFirst("tide.recap.".count))) {
+            selectedTab = .home
+            recapRequest = period
         } else if id.hasPrefix("tide.bill.") {
             selectedTab = .home
         } else if id.hasPrefix("tide.n.") {

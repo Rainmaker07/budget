@@ -228,6 +228,7 @@ struct PrivacySettings: View {
     @AppStorage(SettingsKey.lockEnabled) private var lockEnabled = false
     @AppStorage(SettingsKey.lockAfter) private var lockAfter = 60
     @State private var spotlightOn = SpotlightIndexer.shared.isOn
+    @State private var widgetAmounts = WidgetFeed.showsAmounts
 
     var body: some View {
         SettingsPage(title: SettingsGroup.privacy.title) {
@@ -268,6 +269,20 @@ struct PrivacySettings: View {
                     }
                 }
                 .onChange(of: spotlightOn) { SpotlightIndexer.shared.set(spotlightOn, context: model.context) }
+                #if os(iOS)
+                Toggle(isOn: $widgetAmounts) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Amounts in widgets")
+                        Text("Widgets can be seen without unlocking Tides. Off: they show ••• and only the bar and the names.")
+                            .font(.caption)
+                            .foregroundStyle(TidePalette.secondaryText)
+                    }
+                }
+                .onChange(of: widgetAmounts) {
+                    UserDefaults.standard.set(widgetAmounts, forKey: SettingsKey.widgetAmounts)
+                    WidgetFeed.scheduleUpdate(model)
+                }
+                #endif
             } footer: {
                 Text("Your data is encrypted on this device whenever it's locked.")
             }
@@ -281,6 +296,7 @@ struct DataSettings: View {
         SettingsPage(title: SettingsGroup.data.title) {
             Section {
                 NavigationLink { ICloudSyncView() } label: { Label("iCloud sync & partner", systemImage: "icloud.fill") }
+                NavigationLink { PartnerActivityView() } label: { Label("Who changed what", systemImage: "person.2.fill") }
             }
             Section {
                 NavigationLink { DataView() } label: { Label("Export, import & backups", systemImage: "externaldrive.fill") }

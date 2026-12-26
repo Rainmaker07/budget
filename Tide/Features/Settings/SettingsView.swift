@@ -161,6 +161,7 @@ struct SettingsItem: Identifiable {
             .init(title: "Hide amounts", words: "privacy dots", group: .privacy),
             .init(title: "Find in system search", words: "spotlight", group: .privacy),
             .init(title: "iCloud sync", words: "partner share invite devices", group: .data),
+            .init(title: "Who changed what", words: "partner activity history added", group: .data),
             .init(title: "Export, import & backups", words: "csv restore bank revolut sparkasse file", group: .data),
             .init(title: "Check my data", words: "duplicates errors", group: .data),
             .init(title: "Connections", words: "prices stocks api key logos", group: .data),
@@ -176,6 +177,7 @@ struct SettingsItem: Identifiable {
         ]
         #else
         items += [
+            .init(title: "Amounts in widgets", words: "home screen lock screen hide", group: .privacy),
             .init(title: "App icon", words: "home screen", group: .appearance),
             .init(title: "Transactions on account screens", words: "list rows", group: .appearance),
         ]

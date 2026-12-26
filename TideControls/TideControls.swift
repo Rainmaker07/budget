@@ -2,12 +2,15 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// Tide's Control Center buttons (also for the Lock Screen and the Action
-/// button). Each opens the app at the right screen; the extension never
-/// needs the app's data.
+/// Tide's widgets (`TideWidgets.swift`) and Control Center buttons (also for
+/// the Lock Screen and the Action button). Each button opens the app at the
+/// right screen; the widgets only read the figures the app leaves for them
+/// (`WidgetSnapshot`), never the app's data.
 @main
 struct TideControlsBundle: WidgetBundle {
     var body: some Widget {
+        SafeToSpendWidget()
+        UpcomingBillsWidget()
         AddTransactionControl()
         ScanReceiptControl()
     }

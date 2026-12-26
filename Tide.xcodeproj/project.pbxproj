@@ -584,6 +584,7 @@
 				CURRENT_PROJECT_VERSION = 72;
 				DEVELOPMENT_TEAM = KYBXFYJGQS;
 				GENERATE_INFOPLIST_FILE = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/TideControls.entitlements;
 				INFOPLIST_FILE = "Config/TideControls-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Tide;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -609,6 +610,7 @@
 				CURRENT_PROJECT_VERSION = 72;
 				DEVELOPMENT_TEAM = KYBXFYJGQS;
 				GENERATE_INFOPLIST_FILE = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/TideControls.entitlements;
 				INFOPLIST_FILE = "Config/TideControls-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Tide;
 				LD_RUNPATH_SEARCH_PATHS = (

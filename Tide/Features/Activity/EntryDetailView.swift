@@ -21,6 +21,8 @@ struct EntryDetailView: View {
     @State private var pointsText = ""
     @State private var offeringPoints = false
     @State private var tripName: String?
+    /// Who added it and who changed it last (shared budgets).
+    @State private var byline: String?
     @State private var assigningTrip = false
     @State private var showsReceipt = false
     @State private var addingOtherPayer = false
@@ -43,6 +45,12 @@ struct EntryDetailView: View {
                 recurringCard
                 subscriptionCard
                 actions
+                if let byline {
+                    Text(byline)
+                        .font(.caption)
+                        .foregroundStyle(TidePalette.secondaryText)
+                        .multilineTextAlignment(.center)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 32)
@@ -89,6 +97,7 @@ struct EntryDetailView: View {
             }
         }
         .task(id: model.dataVersion) {
+            byline = PartnerActivity.byline(for: entry, household: model.household)
             guard entry.kind == .expense else { return }
             tripName = TripStore.trip(for: entry, household: model.household, context: context)?.name
         }

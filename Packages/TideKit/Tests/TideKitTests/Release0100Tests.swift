@@ -80,4 +80,71 @@ struct Release0100KitTests {
         summary.headline = -600
         #expect(summary.headlineTitle == "Over budget")
     }
+
+    // MARK: Recaps
+
+    private func calendarDay(_ y: Int, _ m: Int, _ d: Int) -> Date {
+        Calendar.current.date(from: DateComponents(year: y, month: m, day: d, hour: 12))!
+    }
+
+    @Test func recapPeriodsKnowTheirNeighbours() {
+        #expect(RecapPeriod(id: "2026-12") == .month(MonthKey(year: 2026, month: 12)))
+        #expect(RecapPeriod(id: "2026") == .year(2026))
+        #expect(RecapPeriod(id: "soon") == nil)
+        #expect(RecapPeriod.month(MonthKey(year: 2026, month: 12)).next.id == "2027-01")
+        #expect(RecapPeriod.year(2026).months.count == 12)
+        #expect(RecapPeriod.fresh(at: calendarDay(2027, 1, 3)).map(\.id) == ["2026", "2026-12"])
+        #expect(RecapPeriod.fresh(at: calendarDay(2027, 1, 12)).map(\.id) == ["2026"])
+        #expect(RecapPeriod.fresh(at: calendarDay(2027, 3, 12)).isEmpty)
+    }
+
+    private func facts() -> RecapFacts {
+        var facts = RecapFacts()
+        facts.previousName = "November"
+        facts.income = 3000
+        facts.spent = 2000
+        facts.spentBefore = 2300
+        facts.usual = 2010
+        facts.categories = [
+            .init(name: "Home", amount: 1000, before: 1000, budget: 1000),
+            .init(name: "Food", amount: 600, before: 900, budget: 500),
+            .init(name: "Fun", amount: 400, before: 400, budget: 0),
+        ]
+        facts.places = [.init(name: "Bakery", amount: 30, count: 10), .init(name: "Sofa House", amount: 400, count: 1)]
+        return facts
+    }
+
+    @Test func aRecapSaysWhatHappened() {
+        let lines = Recap.lines(facts()) { "\($0)" }
+        let byID = Dictionary(uniqueKeysWithValues: lines.map { ($0.id, $0) })
+        #expect(byID["left"]?.title == "You kept 1000")
+        #expect(byID["left"]?.text.contains("33 %") == true)
+        #expect(byID["before"]?.title == "300 less spent than in November")
+        #expect(byID["before"]?.text.contains("usual month") == true)
+        #expect(byID["top"]?.title == "Most went to Home")
+        #expect(byID["mover"]?.tone == .good)
+        #expect(byID["budgets"]?.title == "1 of 2 budgets kept")
+        #expect(byID["budgets"]?.text == "Over: Food by 100.")
+        #expect(byID["place"]?.title == "10 times at Bakery")
+        #expect(byID["months"] == nil)
+    }
+
+    @Test func aRecapStaysQuietAboutWhatItDoesNotKnow() {
+        var empty = RecapFacts()
+        #expect(Recap.lines(empty) { "\($0)" }.isEmpty)
+        empty.spent = 50
+        #expect(Recap.lines(empty) { "\($0)" }.map(\.id) == ["left"])
+    }
+
+    @Test func aYearNamesItsMonths() {
+        var facts = facts()
+        facts.isYear = true
+        facts.months = [.init(name: "January", amount: 500), .init(name: "February", amount: 900), .init(name: "March", amount: 600)]
+        facts.worthBefore = 10
+        facts.worthAfter = 5
+        let byID = Dictionary(uniqueKeysWithValues: Recap.lines(facts) { "\($0)" }.map { ($0.id, $0) })
+        #expect(byID["months"]?.title == "February cost the most")
+        #expect(byID["worth"]?.title == "Net worth down 5")
+        #expect(byID["worth"]?.tone == .careful)
+    }
 }

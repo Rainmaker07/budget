@@ -43,6 +43,12 @@ enum LaunchOptions {
     /// `-demo YES -welcome YES` starts like a new device: the welcome screen.
     static var showsWelcome: Bool { defaults.bool(forKey: "welcome") }
 
+    /// `-partner YES` opens Activity → Who changed what.
+    static var opensPartner: Bool { defaults.bool(forKey: "partner") }
+
+    /// `-widgets YES` shows the widgets inside the app (screenshots).
+    static var showsWidgets: Bool { defaults.bool(forKey: "widgets") }
+
     /// `-metals YES` opens the precious metals account in Wealth.
     static var opensMetals: Bool { defaults.bool(forKey: "metals") }
 
@@ -61,7 +67,7 @@ enum LaunchOptions {
     /// `-portfolio YES` opens the investment account in Wealth.
     static var opensPortfolio: Bool { defaults.bool(forKey: "portfolio") }
 
-    /// `-report calendar|breakdown|cashFlow|flow|trends|insights|budgets|year|trips|savings|points|income|projection`
+    /// `-report calendar|breakdown|cashFlow|flow|trends|insights|budgets|year|trips|savings|points|income|projection|recap|yearRecap`
     /// opens that report in the Reports tab.
     static var reportPage: String? { defaults.string(forKey: "report") }
 

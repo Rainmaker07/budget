@@ -11,7 +11,7 @@ import UserNotifications
 @MainActor
 enum NotificationService {
     enum Kind: String, CaseIterable {
-        case budget, large, bills, price, goals
+        case budget, large, bills, price, goals, recap
 
         var key: String { "settings.notify.\(rawValue)" }
         var title: String {
@@ -21,6 +21,7 @@ enum NotificationService {
             case .bills: "Bills due soon"
             case .price: "Subscription price rises"
             case .goals: "Goals falling behind"
+            case .recap: "Recaps"
             }
         }
         var detail: String {
@@ -30,6 +31,7 @@ enum NotificationService {
             case .bills: "The day before a recurring bill is due."
             case .price: "When a subscription's latest charge is higher than the one before."
             case .goals: "Once a month, if a goal with a date is behind a steady pace."
+            case .recap: "On a new month's first morning, when last month's recap is ready, and in January the year's."
             }
         }
     }
@@ -62,7 +64,7 @@ enum NotificationService {
     static func check(_ model: AppModel) async {
         guard Kind.allCases.contains(where: isOn) else {
             // Bills already scheduled don't come either.
-            await scheduleBills(model)
+            await scheduleAhead(model)
             return
         }
         let items = pending(model)
@@ -77,7 +79,7 @@ enum NotificationService {
         let marked = seeded ? handedOver + fresh.filter { $0.title.isEmpty }.map(\.id) : fresh.map(\.id)
         UserDefaults.standard.set(remember(marked, in: sent), forKey: sentKey)
         UserDefaults.standard.set(true, forKey: seededKey)
-        await scheduleBills(model)
+        await scheduleAhead(model)
     }
 
     /// The announced things, oldest first, so the oldest are forgotten first.
@@ -182,21 +184,34 @@ enum NotificationService {
         "\(title)|\(body)|\(fire?.year ?? 0)-\(fire?.month ?? 0)-\(fire?.day ?? 0) \(fire?.hour ?? 0):\(fire?.minute ?? 0)"
     }
 
-    // MARK: Bills due soon
+    // MARK: Known ahead: bills due soon, and recaps
+
+    typealias Planned = (id: String, date: Date, title: String, body: String)
+
+    /// The morning a recap is ready: 10:00 on the first day of the next month,
+    /// and for the year on the first day of the next one.
+    static func recapsAhead(now: Date, calendar: Calendar = .current) -> [Planned] {
+        let month = MonthKey(date: now, calendar: calendar)
+        let periods: [RecapPeriod] = [.month(month), .year(month.year)]
+        return periods.compactMap { period in
+            guard let fire = calendar.date(bySettingHour: 10, minute: period.id.count == 4 ? 5 : 0, second: 0, of: period.interval.end),
+                  fire > now, fire < now.addingTimeInterval(45 * 86_400) else { return nil }
+            return ("tide.recap.\(period.id)", fire, "Your \(RecapStore.title(period)) recap is ready",
+                    "Where the money went and how it compares, in plain words.")
+        }
+    }
 
     /// A notification at 9:00 the day before each recurring bill that comes
-    /// up in the next two weeks. Replaced on every check.
-    private static func scheduleBills(_ model: AppModel) async {
+    /// up in the next two weeks, and one for the next recap. Replaced on
+    /// every check.
+    private static func scheduleAhead(_ model: AppModel) async {
         let center = UNUserNotificationCenter.current()
-        let old = await center.pendingNotificationRequests().filter { $0.identifier.hasPrefix("tide.bill.") }
-        guard isOn(.bills) else {
-            center.removePendingNotificationRequests(withIdentifiers: old.map(\.identifier))
-            return
-        }
+        let old = await center.pendingNotificationRequests()
+            .filter { $0.identifier.hasPrefix("tide.bill.") || $0.identifier.hasPrefix("tide.recap.") }
         let now = Date.now
         let calendar = Calendar.current
-        var wanted: [(id: String, date: Date, title: String, body: String)] = []
-        for rule in RecurringStore.all(in: model.household, context: model.context)
+        var wanted: [Planned] = isOn(.recap) ? recapsAhead(now: now) : []
+        for rule in isOn(.bills) ? RecurringStore.all(in: model.household, context: model.context) : []
         where !rule.isPaused && rule.kind == .expense {
             guard let due = rule.upcomingDate, due > now, due < now.addingTimeInterval(14 * 86_400),
                   let day = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: due)),

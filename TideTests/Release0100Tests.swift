@@ -133,4 +133,81 @@ struct Release0100Tests {
         #expect(SettingsItem.search("xyzzy").isEmpty)
         #expect(Set(SettingsItem.all.map(\.id)).count == SettingsItem.all.count)
     }
+
+    // MARK: Recaps
+
+    @Test func aMonthsRecapComesFromItsTransactions() {
+        let (controller, context, household) = household()
+        defer { _ = controller }
+        let month = MonthKey(year: 2026, month: 5)
+        for day in [2, 9, 16] { _ = entry(10, at: "Corner Cafe", on: month.date(ofDay: day), in: household, context) }
+        _ = entry(70, at: "Sofa House", on: month.date(ofDay: 20), in: household, context)
+        _ = entry(60, on: month.previous.date(ofDay: 5), in: household, context)
+        context.saveReporting()
+        let facts = RecapStore.facts(.month(month), household, context: context, now: month.next.next.firstDay())
+        #expect(facts.spent == 100)
+        #expect(facts.spentBefore == 60)
+        #expect(facts.biggest?.name == "Sofa House")
+        #expect(facts.places.first { $0.name == "Corner Cafe" }?.count == 3)
+        #expect(facts.daysWithoutSpending == 27)
+        #expect(facts.categories.reduce(Decimal(0)) { $0 + $1.amount } == 100)
+        #expect(RecapStore.hasData(.year(2026), household, context: context))
+        #expect(!RecapStore.hasData(.year(2019), household, context: context))
+    }
+
+    @Test func recapsAreAnnouncedOnTheFirstMorning() {
+        func at(_ y: Int, _ m: Int, _ d: Int) -> Date {
+            Calendar.current.date(from: DateComponents(year: y, month: m, day: d, hour: 12))!
+        }
+        #expect(NotificationService.recapsAhead(now: at(2026, 5, 10)).map(\.id) == ["tide.recap.2026-05"])
+        let december = NotificationService.recapsAhead(now: at(2026, 12, 20))
+        #expect(december.map(\.id) == ["tide.recap.2026-12", "tide.recap.2026"])
+        #expect(december.allSatisfy { Calendar.current.component(.hour, from: $0.date) == 10 })
+    }
+
+    // MARK: Partner activity
+
+    @Test func partnerNewsNamesOnlyOthers() {
+        let (controller, context, household) = household()
+        defer { _ = controller }
+        let item = entry(10, at: "Corner Cafe", in: household, context)
+        func change(_ who: String, _ verb: PartnerActivity.Verb, mine: Bool = false) -> PartnerActivity.Change {
+            .init(id: item.objectID, date: .now, verb: verb, isMine: mine, who: who, title: "", detail: "", symbol: "")
+        }
+        #expect(PartnerActivity.summary([change("You", .added, mine: true)]) == nil)
+        #expect(PartnerActivity.summary([change("Sam", .added), change("Sam", .added), change("Sam", .changed), change("You", .changed, mine: true)])
+                == "Sam added 2 and changed 1")
+        #expect(PartnerActivity.words(for: item)?.title == "Corner Cafe")
+        let start = Date(timeIntervalSince1970: 0)
+        #expect(PartnerActivity.verb(created: start, changed: start.addingTimeInterval(5)) == .added)
+        #expect(PartnerActivity.verb(created: start, changed: start.addingTimeInterval(5000)) == .changed)
+    }
+
+    // MARK: Widgets
+
+    @Test func widgetsLeaveOutPastBillsAndSurviveSaving() throws {
+        let day = { (offset: Double) in Date.now.addingTimeInterval(offset * 86_400) }
+        var snapshot = WidgetSnapshot.sample
+        snapshot.bills = [.init(name: "Old", symbol: "", date: day(-2), amount: ""), .init(name: "Next", symbol: "", date: day(2), amount: "")]
+        #expect(snapshot.bills(from: .now).map(\.name) == ["Next"])
+        let copy = try JSONDecoder().decode(WidgetSnapshot.self, from: JSONEncoder().encode(snapshot))
+        #expect(copy.bills.count == 2 && copy.title == snapshot.title)
+    }
+
+    @Test func widgetsShowTheSameNumberAsHome() {
+        let (controller, context, household) = household()
+        defer { _ = controller }
+        if let category = household.pickableCategories([.expense]).first {
+            BudgetStore.setBudget(500, rollsOver: false, for: category, month: MonthKey(date: .now), context: context)
+        }
+        _ = entry(120, in: household, context)
+        context.saveReporting()
+        let model = AppModel(context: context)
+        let widget = WidgetFeed.snapshot(model)
+        #expect(widget.title == model.snapshot.summary.headlineTitle)
+        if WidgetFeed.showsAmounts, !PrivacyMode.shared.isOn {
+            #expect(widget.amount == model.money(model.snapshot.summary.headline).formatted(cents: false))
+        }
+        #expect(widget.spent != nil)
+    }
 }

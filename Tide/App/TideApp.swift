@@ -37,7 +37,8 @@ struct TideApp: App {
         WindowGroup {
             Group {
                 switch launcher.stage {
-                case .ready(let model): root(model)
+                case .ready(let model):
+                    if LaunchOptions.showsWidgets { WidgetGallery().environment(model) } else { root(model) }
                 case .setup(let model):
                     WelcomeSetupView { launcher.finishSetup() }
                         .environment(model)

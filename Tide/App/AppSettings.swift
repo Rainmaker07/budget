@@ -36,6 +36,7 @@ enum SettingsKey {
 
     // Privacy and data
     static let hideAmounts = "settings.hideAmounts"
+    static let widgetAmounts = "settings.widgets.amounts"
     static let spotlight = "settings.spotlight"
     static let lockEnabled = "settings.lock.enabled"
     static let lockAfter = "settings.lock.after"
@@ -60,6 +61,8 @@ enum SettingsKey {
     static let folderWritten = "sync.written"
 
     // Answers and one-time steps
+    static let recapsSeen = "recap.seen"
+    static let partnerSeen = "partner.seen"
     static let dataCheckIgnored = "dataCheck.ignored"
     static let savingsSuggestionIgnored = "savings.suggestion.ignoredMonth"
     static let reimbursementsDismissed = "reimbursement.dismissed"

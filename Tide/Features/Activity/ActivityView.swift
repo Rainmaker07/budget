@@ -71,6 +71,7 @@ struct ActivityView: View {
     @State private var confirmingBulkDelete = false
     @State private var bulkEditing = false
     @State private var importingCSV = false
+    @State private var showsPartner = LaunchOptions.opensPartner
 
     var body: some View {
         // Filtered and grouped once per update (it's the expensive part).
@@ -93,6 +94,7 @@ struct ActivityView: View {
             .onDisappear {
                 editMode = .inactive
             }
+            .navigationDestination(isPresented: $showsPartner) { PartnerActivityView() }
             .bankCSVImporter(isPresented: $importingCSV)
             .sheet(isPresented: $bulkEditing) {
                 BulkEditView(entries: selectedEntries) {
@@ -179,6 +181,7 @@ struct ActivityView: View {
                     Button("Select", systemImage: "checkmark.circle") { withTideAnimation { editMode = .active } }
                         .disabled(entries.isEmpty)
                     Button("Import from bank (CSV)…", systemImage: "square.and.arrow.down") { importingCSV = true }
+                    Button("Who changed what", systemImage: "person.2") { showsPartner = true }
                 }
                 .equatable()
             }

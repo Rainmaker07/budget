@@ -104,7 +104,7 @@ struct ReportsView: View {
     }
 
     enum Page: String, Hashable, CaseIterable {
-        case calendar, breakdown, cashFlow, flow, trends, insights, budgets, year, trips, savings, points, income, projection, planner
+        case calendar, breakdown, cashFlow, flow, trends, insights, budgets, year, trips, savings, points, income, projection, planner, recap, yearRecap
     }
 
     var body: some View {
@@ -160,6 +160,14 @@ struct ReportsView: View {
                     #endif
 
                     LazyVGrid(columns: tileColumns, spacing: 14) {
+                        tile(.recap, title: "Monthly recap", symbol: "sparkles",
+                             detail: RecapStore.title(.latestMonth(at: .now))) {
+                            TileBars(values: flow.map { $0.spending.doubleValue }, color: TidePalette.accent(for: .calm))
+                        }
+                        tile(.yearRecap, title: "Yearly recap", symbol: "calendar.badge.checkmark",
+                             detail: RecapStore.title(yearRecap)) {
+                            TileBars(values: flow.map { $0.spending.doubleValue }, color: TidePalette.accent(for: .calm))
+                        }
                         tile(.income, title: "Income", symbol: "arrow.down.circle",
                              detail: flow.last.map { "\(model.money($0.income).formatted(cents: false)) this month" }) {
                             TileBars(values: flow.map { $0.income.doubleValue }, color: TidePalette.income)
@@ -231,6 +239,8 @@ struct ReportsView: View {
                 case .income: IncomeReportView()
                 case .projection: ProjectionReportView()
                 case .planner: WhatIfReportView()
+                case .recap: RecapView(period: .latestMonth(at: .now))
+                case .yearRecap: RecapView(period: yearRecap)
                 }
             }
             .task(id: model.dataVersion) {
@@ -248,6 +258,12 @@ struct ReportsView: View {
                 }
             }
         }
+    }
+
+    /// Last year's in January, else the year so far.
+    private var yearRecap: RecapPeriod {
+        let month = MonthKey(date: .now)
+        return .year(month.month == 1 ? month.year - 1 : month.year)
     }
 
     private func card<Content: View>(_ page: Page, title: String, symbol: String, detail: String,

@@ -44,6 +44,8 @@ struct HomeView: View {
                     }
 
                     DoubledCard()
+                    RecapCard()
+                    PartnerCard()
 
                     ComparisonCard()
                         .monthSwipe(latest: MonthKey(date: .now))
@@ -136,6 +138,17 @@ struct HomeView: View {
                 }
             }
             .sheet(isPresented: $showsReinstall) { ReinstallSheet() }
+            .sheet(item: Binding(get: { model.recapRequest }, set: { model.recapRequest = $0 })) { period in
+                NavigationStack {
+                    RecapView(period: period)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Close", systemImage: "xmark") { model.recapRequest = nil }
+                            }
+                        }
+                }
+                .tideSheetSize(minWidth: 520, minHeight: 640)
+            }
             .sheet(item: $sheet) { sheet in
                 switch sheet {
                 case .settings:
