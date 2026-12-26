@@ -318,7 +318,7 @@ public enum Insights {
         if input.subscriptions.count >= 3, monthly > 0 {
             let names = input.subscriptions.sorted { $0.monthly > $1.monthly }.prefix(3).map(\.name).joined(separator: ", ")
             tips.append(Insight(kind: .subscriptions, title: "\(format(monthly)) a month in recurring bills",
-                                detail: "\(format(monthly * 12)) a year across \(input.subscriptions.count) items (biggest: \(names)). Cancel the ones you don't use.",
+                                detail: "\(format(monthly * 12)) a year across \(input.subscriptions.count) items (biggest: \(names)). Worth a look now and then: prices creep up.",
                                 amount: monthly, symbol: "repeat"))
         }
 

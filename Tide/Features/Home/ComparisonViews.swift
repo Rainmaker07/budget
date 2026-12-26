@@ -191,7 +191,7 @@ struct ComparisonCard: View {
                         Text(subline(result))
                             .font(.subheadline)
                             .foregroundStyle(result.baselineTotal == 0 ? Color.secondary
-                                             : result.difference > 0 ? TidePalette.accent(for: .watch) : TidePalette.income)
+                                             : result.difference > 0 ? TidePalette.watch : TidePalette.income)
                         Divider()
                         let day = hoverDay.map { min(max(1, $0), max(1, result.current.count)) } ?? result.day
                         let now = hoverDay == nil ? result.currentTotal : SpendingComparison.total(result.current, onDay: min(day, result.day))
@@ -211,7 +211,7 @@ struct ComparisonCard: View {
                     Text(subline(result))
                         .font(.subheadline)
                         .foregroundStyle(result.baselineTotal == 0 ? Color.secondary
-                                         : result.difference > 0 ? TidePalette.accent(for: .watch) : TidePalette.income)
+                                         : result.difference > 0 ? TidePalette.watch : TidePalette.income)
                     ComparisonChart(result: result, compact: true)
                         .frame(height: 90)
                 }
@@ -416,7 +416,7 @@ struct ComparisonDetailView: View {
                         if difference != 0 {
                             Label(model.money(abs(difference)).formatted(cents: false),
                                   systemImage: difference > 0 ? "arrow.up" : "arrow.down")
-                                .foregroundStyle(difference > 0 ? TidePalette.accent(for: .over) : TidePalette.income)
+                                .foregroundStyle(difference > 0 ? TidePalette.watch : TidePalette.income)
                         }
                     }
                     .font(.caption2.weight(.medium))

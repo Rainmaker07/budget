@@ -17,14 +17,38 @@ struct PlanView: View {
     @State private var notice: String?
     @State private var opensSubscriptions = LaunchOptions.opensSubscriptions
     @State private var showsBills = false
+    @State private var memo = Memo()
 
     private var snapshot: MonthSnapshot { model.snapshot }
     private var month: MonthKey { model.month }
 
+    /// The page's sections. On the iPhone only what's near the screen is built
+    /// (budget cards are the page's own rows), so opening Plan stays quick.
+    private func sections<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        #if os(iOS)
+        LazyVStack(alignment: .leading, spacing: 24) { content() }
+        #else
+        TideSections(spacing: 24) { content() }
+        #endif
+    }
+
+    /// The main categories of a kind, looked up once per change.
+    private func topCategories(_ kind: CategoryKind) -> [BudgetCategory] {
+        memo("tops.\(kind.rawValue)", "\(model.dataVersion)") { model.household.topCategories(kind) }
+    }
+
+    private func card(_ top: BudgetCategory) -> some View {
+        CategoryBudgetCard(top: top, snapshot: snapshot, version: model.dataVersion, currency: model.currency,
+                           compact: compactCards, hidesAmounts: PrivacyMode.shared.isOn) { category in
+            editingBudget = ObjectRef(object: category)
+        }
+        .equatable()
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                TideSections(spacing: 24) {
+                sections {
                     #if os(macOS)
                     HStack(spacing: 16) {
                         MonthStepper()
@@ -55,16 +79,11 @@ struct PlanView: View {
                     macBudgetBoard
                     #else
                     ForEach(CategoryKind.assignable) { kind in
-                        let tops = model.household.topCategories(kind)
+                        let tops = topCategories(kind)
                         if !tops.isEmpty {
-                            VStack(alignment: .leading, spacing: 12) {
-                                SectionHeader(title: kind.title, detail: sectionDetail(tops))
-                                ForEach(tops, id: \.objectID) { top in
-                                    CategoryBudgetCard(top: top, snapshot: snapshot, currency: model.currency, compact: compactCards) { category in
-                                        editingBudget = ObjectRef(object: category)
-                                    }
-                                }
-                            }
+                            SectionHeader(title: kind.title, detail: sectionDetail(tops))
+                            // Rows of the page itself, closer together than sections.
+                            ForEach(tops, id: \.objectID) { top in card(top).padding(.top, -12) }
                         }
                     }
 
@@ -88,6 +107,7 @@ struct PlanView: View {
             .tideBackground(snapshot.summary.health)
             .navigationTitle("Plan")
             .tidePhoneToolbar {
+                ToolbarItem(placement: .tideLeading) { AddButton() }
                 ToolbarItem(placement: .tideTrailing) { planMenu }
             }
             .navigationDestination(isPresented: $opensSubscriptions) { SubscriptionsView() }
@@ -118,16 +138,10 @@ struct PlanView: View {
     /// Income categories with what's planned and what came in (0.5.9).
     @ViewBuilder
     private var incomeSection: some View {
-        let tops = model.household.topCategories(.income)
+        let tops = topCategories(.income)
         if !tops.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                SectionHeader(title: CategoryKind.income.title, detail: incomeDetail(tops))
-                ForEach(tops, id: \.objectID) { top in
-                    CategoryBudgetCard(top: top, snapshot: snapshot, currency: model.currency, compact: compactCards) { category in
-                        editingBudget = ObjectRef(object: category)
-                    }
-                }
-            }
+            SectionHeader(title: CategoryKind.income.title, detail: incomeDetail(tops))
+            ForEach(tops, id: \.objectID) { top in card(top).padding(.top, -12) }
         }
     }
 
@@ -267,14 +281,17 @@ struct PlanView: View {
     // MARK: - Recurring
 
     private var recurringSection: some View {
-        let rules = RecurringStore.all(in: model.household, context: context)
-        let monthly = rules.filter { !$0.isPaused }.reduce(Decimal(0)) { total, rule in
-            guard rule.kind == .expense else { return total }
-            switch rule.cadence {
-            case .monthly: return total + rule.value / Decimal(max(1, Int(rule.interval)))
-            case .weekly: return total + rule.value * Decimal(52) / Decimal(12 * max(1, Int(rule.interval)))
-            case .yearly: return total + rule.value / Decimal(12 * max(1, Int(rule.interval)))
+        let (rules, monthly) = memo("recurring", "\(model.dataVersion)") {
+            let rules = RecurringStore.all(in: model.household, context: context)
+            let monthly = rules.filter { !$0.isPaused }.reduce(Decimal(0)) { total, rule in
+                guard rule.kind == .expense else { return total }
+                switch rule.cadence {
+                case .monthly: return total + rule.value / Decimal(max(1, Int(rule.interval)))
+                case .weekly: return total + rule.value * Decimal(52) / Decimal(12 * max(1, Int(rule.interval)))
+                case .yearly: return total + rule.value / Decimal(12 * max(1, Int(rule.interval)))
+                }
             }
+            return (rules, monthly)
         }
         return VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "Recurring",
@@ -319,10 +336,10 @@ extension PlanView {
     /// a column layout inside another measured every card many times).
     @ViewBuilder
     fileprivate var macBudgetBoard: some View {
-        let income = model.household.topCategories(.income)
-        let saving = model.household.topCategories(.savings) + model.household.topCategories(.investment)
-        let debts = model.household.topCategories(.debt)
-        let expenses = model.household.topCategories(.expense)
+        let income = topCategories(.income)
+        let saving = topCategories(.savings) + topCategories(.investment)
+        let debts = topCategories(.debt)
+        let expenses = topCategories(.expense)
         MacBudgetBar(items: snapshot.expenseCategories, currency: model.currency) { category in
             editingBudget = ObjectRef(object: category)
         }
@@ -333,11 +350,7 @@ extension PlanView {
         if !expenses.isEmpty {
             SectionHeader(title: CategoryKind.expense.title, detail: sectionDetail(expenses))
                 .spansColumns()
-            ForEach(expenses, id: \.objectID) { top in
-                CategoryBudgetCard(top: top, snapshot: snapshot, currency: model.currency, compact: compactCards) { category in
-                    editingBudget = ObjectRef(object: category)
-                }
-            }
+            ForEach(expenses, id: \.objectID) { top in card(top) }
         }
     }
 
@@ -346,11 +359,7 @@ extension PlanView {
         if !tops.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeader(title: title, detail: detail)
-                ForEach(tops, id: \.objectID) { top in
-                    CategoryBudgetCard(top: top, snapshot: snapshot, currency: model.currency, compact: compactCards) { category in
-                        editingBudget = ObjectRef(object: category)
-                    }
-                }
+                ForEach(tops, id: \.objectID) { top in card(top) }
             }
         }
     }
@@ -365,7 +374,7 @@ struct MonthStepper: View {
     var body: some View {
         HStack {
             Button {
-                withAnimation(.snappy) { model.month = model.month.previous }
+                withTideAnimation(.snappy) { model.month = model.month.previous }
             } label: {
                 Image(systemName: "chevron.left")
                     .frame(width: 36, height: 36)
@@ -393,7 +402,7 @@ struct MonthStepper: View {
             Spacer()
 
             Button {
-                withAnimation(.snappy) { model.month = model.month.next }
+                withTideAnimation(.snappy) { model.month = model.month.next }
             } label: {
                 Image(systemName: "chevron.right")
                     .frame(width: 36, height: 36)
@@ -407,7 +416,7 @@ struct MonthStepper: View {
     }
 }
 
-/// Limits: what's left to spend, with a bar of spent (and bills still to
+/// Limits: what's safe to spend, with a bar of spent (and bills still to
 /// come) against the budget and a tick for today. Every Euro: ready to assign.
 /// The figures come from the month's summary; the bar is one Canvas.
 private struct PlanHeader: View {
@@ -473,11 +482,12 @@ private struct PlanHeader: View {
         BudgetPace(summary: summary, monthProgress: month.progress(at: .now))
     }
 
-    private var statusText: String {
-        switch summary.health {
-        case .over: "Over budget"
-        case .watch: "Ahead of pace"
-        case .calm: "On track"
+    /// The status has its own colour, whatever the background does.
+    private func color(_ status: BudgetPace.Status) -> Color {
+        switch status {
+        case .onTrack, .slightlyAhead: TidePalette.calm
+        case .ahead, .short: TidePalette.watch
+        case .over: TidePalette.over
         }
     }
 
@@ -491,7 +501,7 @@ private struct PlanHeader: View {
     }
 
     private func budgetedLine(_ font: Font) -> some View {
-        Text("of \(money(summary.expenseBudgeted)) budgeted · \(money(summary.expenseSpent)) spent")
+        Text("\(money(summary.expenseSpent)) spent of \(money(summary.expenseBudgeted)) budgeted")
             .font(font)
             .foregroundStyle(TidePalette.secondaryText)
             .monospacedDigit()
@@ -501,23 +511,24 @@ private struct PlanHeader: View {
 
     @ViewBuilder private var limits: some View {
         let pace = pace
-        let over = pace.left < 0
-        let accent = TidePalette.accent(for: summary.health)
+        let accent = color(pace.status)
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(over ? "OVER BUDGET BY" : "LEFT TO SPEND")
+                    // The same number as Home: what's left after upcoming bills.
+                    Text(summary.headlineTitle)
+                        .textCase(.uppercase)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(TidePalette.secondaryText)
-                    AmountText(money: Money(abs(pace.left), currency), cents: false)
+                    AmountText(money: Money(summary.headline, currency), cents: false)
                         .font(.tideNumber(40, weight: .bold))
-                        .foregroundStyle(over ? accent : .primary)
+                        .foregroundStyle(summary.headline < 0 ? accent : .primary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                 }
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 6) {
-                    Text(statusText)
+                    Text(pace.status.title)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(accent)
                         .padding(.horizontal, 10)
@@ -538,8 +549,8 @@ private struct PlanHeader: View {
                 budgetedLine(.subheadline)
                 budgetedLine(.footnote)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("of \(money(summary.expenseBudgeted)) budgeted")
                     Text("\(money(summary.expenseSpent)) spent")
+                    Text("of \(money(summary.expenseBudgeted)) budgeted")
                 }
                 .font(.footnote)
                 .foregroundStyle(TidePalette.secondaryText)
@@ -554,7 +565,7 @@ private struct PlanHeader: View {
                     .padding(.top, 2)
             }
             #endif
-            PaceBar(pace: pace, color: over ? accent : TidePalette.accent(for: .calm))
+            PaceBar(pace: pace, color: accent)
                 .padding(.top, 6)
             HStack {
                 Text("\(pace.spentPercent)% spent")
@@ -645,13 +656,22 @@ private struct PaceBar: View {
 }
 
 /// One category with its subcategories' budgets.
-private struct CategoryBudgetCard: View {
+private struct CategoryBudgetCard: View, Equatable {
     let top: BudgetCategory
     let snapshot: MonthSnapshot
+    /// The data the snapshot was built from: with the same version and month
+    /// the card looks the same and isn't built again.
+    let version: Int
     let currency: CurrencyCode
     /// Plan ▸ Compact cards (read once by the page, not by every card).
     var compact = false
+    var hidesAmounts = false
     var onSelect: (BudgetCategory) -> Void
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.top === rhs.top && lhs.version == rhs.version && lhs.snapshot.month == rhs.snapshot.month
+            && lhs.currency == rhs.currency && lhs.compact == rhs.compact && lhs.hidesAmounts == rhs.hidesAmounts
+    }
 
     var body: some View {
         let children = top.childList

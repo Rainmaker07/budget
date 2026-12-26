@@ -46,7 +46,7 @@ struct CategoryChips: View {
     private func chip(_ category: BudgetCategory) -> some View {
         let isSelected = selection == category
         return Button {
-            withAnimation(.snappy) { selection = category }
+            withTideAnimation(.snappy) { selection = category }
         } label: {
             HStack(spacing: 6) {
                 SymbolImage(name: category.symbol, size: 15)

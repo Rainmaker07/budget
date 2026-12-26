@@ -11,7 +11,7 @@ extension EntryEditorView {
                 #if os(macOS)
                 amountFocusRequest += 1
                 #else
-                withAnimation(.snappy) { showsPad.toggle() }
+                withTideAnimation(.snappy) { showsPad.toggle() }
                 #endif
             } label: {
                 VStack(spacing: 2) {
@@ -23,7 +23,7 @@ extension EntryEditorView {
                             .font(.tideNumber(54, weight: .bold))
                             .monospacedDigit()
                             .contentTransition(.numericText())
-                            .animation(.snappy(duration: 0.2), value: input)
+                            .tideAnimation(.snappy(duration: 0.2), value: input)
                             .foregroundStyle(input.isEmpty ? HierarchicalShapeStyle.tertiary : HierarchicalShapeStyle.primary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.4)
@@ -174,6 +174,6 @@ extension EntryEditorView {
 
     func hidePad() {
         guard showsPad else { return }
-        withAnimation(.snappy) { showsPad = false }
+        withTideAnimation(.snappy) { showsPad = false }
     }
 }

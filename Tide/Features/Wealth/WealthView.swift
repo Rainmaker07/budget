@@ -174,8 +174,10 @@ struct WealthView: View {
                 }
             }
             .tidePhoneToolbar {
+                ToolbarItem(placement: .tideLeading) { AddButton() }
+                // In words: the "+" on every tab adds a transaction.
                 ToolbarItem(placement: .tideTrailing) {
-                    Button("Add account", systemImage: "plus") { editing = .new }
+                    Button("New account") { editing = .new }
                 }
             }
             .sheet(item: $editing) { target in

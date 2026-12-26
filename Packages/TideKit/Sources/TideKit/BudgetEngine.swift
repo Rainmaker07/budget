@@ -92,7 +92,8 @@ public struct MonthSummary: Hashable, Sendable {
     public var headlineTitle: String {
         switch mode {
         case .limits where !hasExpenseBudget: "Spent this month"
-        case .limits: headline >= 0 ? "Safe to spend" : "Over budget"
+        // Money can be left in the budget and still all be promised to bills.
+        case .limits: headline >= 0 ? "Safe to spend" : expenseSpent > expenseBudgeted ? "Over budget" : "Short, after bills"
         case .everyDollar: headline >= 0 ? "Ready to assign" : "Over-assigned"
         }
     }

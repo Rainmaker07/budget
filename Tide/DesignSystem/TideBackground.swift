@@ -18,6 +18,7 @@ struct TideBackground: View {
     @AppStorage(TideBackground.moodKey) private var followsBudget = false
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private static let points: [SIMD2<Float>] = [
         SIMD2(0, 0), SIMD2(0.56, 0), SIMD2(1, 0),
@@ -33,9 +34,12 @@ struct TideBackground: View {
     var body: some View {
         if provided {
             Color.clear
+        } else if reduceTransparency {
+            // One even colour behind everything.
+            colors[0].ignoresSafeArea()
         } else {
             MeshGradient(width: 3, height: 3, points: Self.points, colors: colors)
-                .animation(.easeInOut(duration: 1.2), value: shown)
+                .tideAnimation(.easeInOut(duration: 1.2), value: shown)
                 .ignoresSafeArea()
         }
     }

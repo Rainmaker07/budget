@@ -131,7 +131,7 @@ struct RevPointsReportView: View {
                         }
                         if byPlace.count > 8 {
                             Button(showsAllShops ? "Show fewer" : "Show all \(byPlace.count)") {
-                                withAnimation(.snappy) { showsAllShops.toggle() }
+                                withTideAnimation(.snappy) { showsAllShops.toggle() }
                             }
                             .font(.subheadline.weight(.semibold))
                             .padding(.vertical, 10)

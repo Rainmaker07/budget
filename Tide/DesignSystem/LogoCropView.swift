@@ -120,15 +120,15 @@ struct LogoCropView: View {
             .accessibilityLabel("Logo crop. Pinch to zoom, drag to move.")
 
             HStack(spacing: 8) {
-                Button("Fit") { withAnimation(.snappy) { crop.scale = 1; crop.x = 0; crop.y = 0 } }
+                Button("Fit") { withTideAnimation(.snappy) { crop.scale = 1; crop.x = 0; crop.y = 0 } }
                 Button("Fill") {
-                    withAnimation(.snappy) {
+                    withTideAnimation(.snappy) {
                         crop.scale = LogoCrop.fillScale(width: image.size.width, height: image.size.height)
                         crop.x = 0
                         crop.y = 0
                     }
                 }
-                Button("Reset") { withAnimation(.snappy) { crop = LogoCrop(background: crop.background) } }
+                Button("Reset") { withTideAnimation(.snappy) { crop = LogoCrop(background: crop.background) } }
             }
             .buttonStyle(.glass)
 

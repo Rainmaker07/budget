@@ -33,7 +33,7 @@ struct UndoToastHost: ViewModifier {
                     .id(toast.id)
                 }
             }
-            .animation(.snappy, value: center.toast)
+            .tideAnimation(.snappy, value: center.toast)
     }
 }
 

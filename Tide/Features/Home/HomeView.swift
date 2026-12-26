@@ -175,7 +175,7 @@ private struct HeroSummary: View {
                 .font(.tideNumber(64, weight: .bold))
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
-                .foregroundStyle(summary.headline < 0 && summary.hasExpenseBudget ? TidePalette.accent(for: .over) : .primary)
+                .foregroundStyle(summary.headline < 0 && summary.hasExpenseBudget ? TidePalette.over : .primary)
 
             Text(subtitle)
                 .font(.subheadline)
@@ -371,7 +371,7 @@ struct GoalJar: View {
             }
             .overlay(Capsule().stroke(.white.opacity(0.3), lineWidth: 1))
         }
-        .animation(.spring(duration: 1, bounce: 0.25), value: progress)
+        .tideAnimation(.spring(duration: 1, bounce: 0.25), value: progress)
     }
 }
 
@@ -491,14 +491,14 @@ private struct PendingCard: View {
                             .buttonStyle(.plain)
                             HStack(spacing: 8) {
                                 Button {
-                                    withAnimation(.snappy) { RecurringStore.skip(entry, context: context) }
+                                    withTideAnimation(.snappy) { RecurringStore.skip(entry, context: context) }
                                 } label: {
                                     Label("Skip", systemImage: "xmark")
                                         .font(.subheadline.weight(.semibold))
                                 }
                                 .buttonStyle(.glass)
                                 Button {
-                                    withAnimation(.snappy) { RecurringStore.confirm(entry, context: context) }
+                                    withTideAnimation(.snappy) { RecurringStore.confirm(entry, context: context) }
                                 } label: {
                                     Label("Confirm", systemImage: "checkmark")
                                         .font(.subheadline.weight(.semibold))

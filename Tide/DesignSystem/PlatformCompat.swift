@@ -253,8 +253,22 @@ private struct TideCardModifier: ViewModifier {
     var tint: Color?
     var interactive: Bool
     @Environment(\.tideLiquidGlass) private var liquidGlass
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
+        if reduceTransparency {
+            // A plain card with an edge: nothing shows through the text.
+            content
+                .background((tint ?? .clear), in: .rect(cornerRadius: cornerRadius))
+                .background(TidePalette.solidCard, in: .rect(cornerRadius: cornerRadius))
+                .overlay { RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(.primary.opacity(0.18), lineWidth: 1) }
+        } else {
+            card(content)
+        }
+    }
+
+    @ViewBuilder
+    private func card(_ content: Content) -> some View {
         #if os(macOS)
         if LaunchOptions.solidCards {
             content.background(Color.gray.opacity(0.25), in: .rect(cornerRadius: cornerRadius))
@@ -301,7 +315,7 @@ private struct TideHoverModifier: ViewModifier {
                     .allowsHitTesting(false)
             }
             .scaleEffect(hovering ? 1.006 : 1)
-            .animation(.easeOut(duration: 0.12), value: hovering)
+            .tideAnimation(.easeOut(duration: 0.12), value: hovering)
             .onHover { hovering = $0 }
     }
 }

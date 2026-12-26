@@ -33,7 +33,7 @@ struct DoubledCard: View {
                                 Divider()
                             }
                             Button("Keep \(pair.entries.count == 2 ? "both" : "all \(pair.entries.count)")") {
-                                withAnimation(.snappy) {
+                                withTideAnimation(.snappy) {
                                     DataCheck.ignored.insert(pair.id)
                                     answered += 1
                                 }
@@ -48,7 +48,7 @@ struct DoubledCard: View {
     }
 
     private func keep(_ entry: LedgerEntry, of pair: RecurringStore.Doubled) {
-        withAnimation(.snappy) {
+        withTideAnimation(.snappy) {
             UndoCenter.shared.delete(pair.entries.filter { $0 != entry }, named: "Delete Duplicate", context: context)
             answered += 1
         }

@@ -44,7 +44,7 @@ struct BudgetEditorView: View {
                             .font(.tideNumber(54, weight: .bold))
                             .monospacedDigit()
                             .contentTransition(.numericText())
-                            .animation(.snappy(duration: 0.2), value: input)
+                            .tideAnimation(.snappy(duration: 0.2), value: input)
                             .foregroundStyle(input.isEmpty ? HierarchicalShapeStyle.tertiary : HierarchicalShapeStyle.primary)
                     }
                     .frame(maxWidth: .infinity)

@@ -57,6 +57,8 @@ struct ActivityView: View {
     @State private var memo = Memo()
     @State private var period: StatsPeriod = .month
     @State private var editing: ObjectRef<LedgerEntry>?
+    @State private var duplicating: ObjectRef<LedgerEntry>?
+    @State private var recategorizing: ObjectRef<LedgerEntry>?
     @State private var deleting: ObjectRef<LedgerEntry>?
     @State private var path = NavigationPath()
     @State private var advanced = AdvancedFilter()
@@ -121,6 +123,12 @@ struct ActivityView: View {
             .sheet(item: $editing) { ref in
                 EntryEditorSheet(mode: .edit(ref.object))
             }
+            .sheet(item: $duplicating) { ref in
+                EntryEditorSheet(mode: .duplicate(ref.object))
+            }
+            .sheet(item: $recategorizing) { ref in
+                QuickCategoryPicker(entry: ref.object).tideSheetSize()
+            }
             .confirmationDialog("Delete this transaction?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                 titleVisibility: .visible, presenting: deleting) { ref in
                 Button("Delete", role: .destructive) {
@@ -157,7 +165,7 @@ struct ActivityView: View {
                 }
             }
             ToolbarItem(placement: .tideTrailing) {
-                Button("Done") { withAnimation { editMode = .inactive } }
+                Button("Done") { withTideAnimation { editMode = .inactive } }
                     .fontWeight(.semibold)
             }
         } else {
@@ -168,7 +176,7 @@ struct ActivityView: View {
         if !isSelecting, mode == .transactions {
             ToolbarItem(placement: .tideTrailing) {
                 StableMenu(key: entries.isEmpty, accessibilityLabel: "Activity options") {
-                    Button("Select", systemImage: "checkmark.circle") { withAnimation { editMode = .active } }
+                    Button("Select", systemImage: "checkmark.circle") { withTideAnimation { editMode = .active } }
                         .disabled(entries.isEmpty)
                     Button("Import from bank (CSV)…", systemImage: "square.and.arrow.down") { importingCSV = true }
                 }
@@ -223,7 +231,7 @@ struct ActivityView: View {
                                  context: context)
         model.refresh()
         selection.removeAll()
-        withAnimation { editMode = .inactive }
+        withTideAnimation { editMode = .inactive }
     }
 
 
@@ -329,7 +337,7 @@ struct ActivityView: View {
         Menu {
             ForEach(TimeFrame.presets, id: \.self) { frame in
                 Button {
-                    withAnimation(.snappy) { timeFrame = frame }
+                    withTideAnimation(.snappy) { timeFrame = frame }
                 } label: {
                     if frame == timeFrame { Label(frame.title(), systemImage: "checkmark") } else { Text(frame.title()) }
                 }
@@ -400,7 +408,7 @@ struct ActivityView: View {
 
     private func chip(_ title: String, isOn: Bool, member: Member? = nil, action: @escaping () -> Void) -> some View {
         Button {
-            withAnimation(.snappy) { action() }
+            withTideAnimation(.snappy) { action() }
         } label: {
             HStack(spacing: 6) {
                 if let member { MemberAvatar(member: member, size: 18) }
@@ -426,6 +434,19 @@ struct ActivityView: View {
                         EntryRow(entry: entry)
                     }
                     .listRowBackground(Rectangle().fill(.ultraThinMaterial))
+                    .swipeActions(edge: .leading) {
+                        Button("Duplicate", systemImage: "plus.square.on.square") {
+                            duplicating = ObjectRef(object: entry)
+                        }
+                        .tint(.teal)
+                        // Split ones and exchanges have no single category.
+                        if !entry.isSplit, !entry.isExchange {
+                            Button("Category", systemImage: "square.grid.2x2") {
+                                recategorizing = ObjectRef(object: entry)
+                            }
+                            .tint(.orange)
+                        }
+                    }
                     .swipeActions(edge: .trailing) {
                         Button("Delete", systemImage: "trash", role: .destructive) {
                             deleting = ObjectRef(object: entry)

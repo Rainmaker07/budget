@@ -14,11 +14,36 @@ public struct BudgetPace: Hashable, Sendable {
     public var today: Double?
     /// Share of the budget actually spent, uncapped (for the "61% spent" text).
     public var spentPercent: Int
+    /// How the month is going, in one word or two.
+    public var status: Status
+
+    public enum Status: Hashable, Sendable {
+        case onTrack
+        /// A little more of the budget is used than of the month.
+        case slightlyAhead
+        case ahead
+        /// The bills still to come don't fit in what's left.
+        case short
+        case over
+
+        public var title: String {
+            switch self {
+            case .onTrack: "On track"
+            case .slightlyAhead: "Slightly ahead"
+            case .ahead: "Ahead of pace"
+            case .short: "Short for bills"
+            case .over: "Over budget"
+            }
+        }
+    }
+
+    /// Spending this far ahead of the month still counts as on track.
+    public static let closeEnough = 0.02
 
     public init(summary: MonthSummary, monthProgress: Double) {
         left = summary.expenseBudgeted - summary.expenseSpent
         guard summary.expenseBudgeted > 0 else {
-            spent = 0; bills = 0; today = nil; spentPercent = 0
+            spent = 0; bills = 0; today = nil; spentPercent = 0; status = .onTrack
             return
         }
         let budget = summary.expenseBudgeted
@@ -27,5 +52,11 @@ public struct BudgetPace: Hashable, Sendable {
         bills = min(1 - spent, max(0, (summary.upcomingBills / budget).doubleValue))
         today = monthProgress > 0 && monthProgress < 1 ? monthProgress : nil
         spentPercent = Int((spentShare * 100).rounded())
+        let lead = spentShare - monthProgress
+        status = left < 0 ? .over
+            : summary.upcomingBills > left ? .short
+            : lead > BudgetEngine.paceTolerance ? .ahead
+            : lead > Self.closeEnough && today != nil ? .slightlyAhead
+            : .onTrack
     }
 }

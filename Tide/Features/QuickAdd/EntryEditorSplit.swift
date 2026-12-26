@@ -15,7 +15,7 @@ extension EntryEditorView {
                         .font(.footnote.weight(.semibold))
                         .buttonStyle(.glass)
                     Button {
-                        withAnimation(.snappy) { endSplit() }
+                        withTideAnimation(.snappy) { endSplit() }
                     } label: {
                         Image(systemName: "xmark")
                     }
@@ -86,7 +86,7 @@ extension EntryEditorView {
 
     func startSplit() {
         hidePad()
-        withAnimation(.snappy) {
+        withTideAnimation(.snappy) {
             splits = [SplitDraft(category: category, amountText: NSDecimalNumber(decimal: baseAmount ?? 0).stringValue), SplitDraft()]
         }
     }

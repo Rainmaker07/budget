@@ -47,7 +47,7 @@ struct RootView: View {
     }
 }
 
-/// The round "+" at the top left of Home and Activity.
+/// The round "+" at the top left of every tab.
 struct AddButton: View {
     @Environment(AppModel.self) private var model
 

@@ -76,14 +76,10 @@ struct EntryRow: View {
             parts.append(parent.displayName)
         }
         if entry.isSplit { parts.append("Split · \(entry.splitList.count)") }
-        if let account = entry.account, (entry.household?.spendingAccounts.count ?? 0) > 1 {
-            parts.append(account.shortLabel)
-        }
-        if !PocketStore.isPocketMove(entry), let pockets = PocketStore.label(for: entry) { parts.append(pockets) }
+        // Only what changes how the amount counts; the badge shows who paid,
+        // and account, pocket and country are on the transaction's page.
         if entry.isPending { parts.append("To confirm") }
-        if let name = entry.paidByName { parts.insert("Paid by \(name)", at: min(1, parts.count)) }
-        if let counting = EntryCountingLabel.text(for: entry, currency: currency) { parts.insert(counting, at: min(1, parts.count)) }
-        if entry.isAbroad { parts.insert(Country.flag(entry.country), at: 0) }
+        if let counting = EntryCountingLabel.text(for: entry, currency: currency) { parts.append(counting) }
         return parts.joined(separator: " · ")
     }
 
@@ -114,7 +110,7 @@ struct VerifyButton: View {
 
     var body: some View {
         Button {
-            withAnimation(.snappy) { entry.setVerified(!entry.verified) }
+            withTideAnimation(.snappy) { entry.setVerified(!entry.verified) }
             entry.managedObjectContext?.saveReporting()
         } label: {
             Image(systemName: entry.verified ? "checkmark.circle.fill" : "circle")

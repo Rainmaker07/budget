@@ -212,6 +212,9 @@ struct ReportsView: View {
             .scrollIndicators(.hidden)
             .tideBackground(model.snapshot.summary.health)
             .navigationTitle("Reports")
+            .tidePhoneToolbar {
+                ToolbarItem(placement: .tideLeading) { AddButton() }
+            }
             .navigationDestination(for: Page.self) { page in
                 switch page {
                 case .calendar: CalendarReportView()

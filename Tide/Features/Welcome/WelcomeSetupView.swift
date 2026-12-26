@@ -170,7 +170,7 @@ struct WelcomeSetupView: View {
 
     private func move(_ by: Int) {
         guard let index = steps.firstIndex(of: step), steps.indices.contains(index + by) else { return }
-        withAnimation(.snappy) { step = steps[index + by] }
+        withTideAnimation(.snappy) { step = steps[index + by] }
     }
 
     private func next() {

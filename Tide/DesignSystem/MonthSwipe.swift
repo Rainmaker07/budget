@@ -20,7 +20,7 @@ private struct MonthSwipe: ViewModifier {
                             blocked += 1
                             return
                         }
-                        withAnimation(.snappy) { model.month = target }
+                        withTideAnimation(.snappy) { model.month = target }
                     }
             )
             .sensoryFeedback(.selection, trigger: model.month)

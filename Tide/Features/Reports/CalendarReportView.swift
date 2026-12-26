@@ -76,7 +76,7 @@ struct CalendarReportView: View {
 
     private func step(_ delta: Int) {
         selectedDay = nil
-        withAnimation(.snappy) { month = month.adding(months: delta) }
+        withTideAnimation(.snappy) { month = month.adding(months: delta) }
     }
 
     // MARK: Spent

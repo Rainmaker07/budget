@@ -36,7 +36,7 @@ struct ProgressRing: View {
                 .rotationEffect(.degrees(-90))
                 .shadow(color: color.opacity(0.45), radius: 4)
         }
-        .animation(.spring(duration: 0.8, bounce: 0.2), value: progress)
+        .tideAnimation(.spring(duration: 0.8, bounce: 0.2), value: progress)
     }
 }
 
@@ -47,17 +47,30 @@ struct ProgressCapsule: View {
     var height: CGFloat = 10
 
     var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.12))
-                Capsule()
+        Capsule()
+            .fill(.white.opacity(0.12))
+            .overlay {
+                FilledCapsule(progress: progress)
                     .fill(LinearGradient(colors: [color.opacity(0.7), color], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: max(height, proxy.size.width * min(1, max(0, progress))))
-                    .shadow(color: color.opacity(0.5), radius: 6)
+                    // The glow of a thin bar can't be seen, only paid for.
+                    .shadow(color: height >= 8 ? color.opacity(0.5) : .clear, radius: height >= 8 ? 6 : 0)
             }
-        }
         .frame(height: height)
-        .animation(.spring(duration: 0.8, bounce: 0.2), value: progress)
+        .tideAnimation(.spring(duration: 0.8, bounce: 0.2), value: progress)
+    }
+}
+
+/// The filled part of a bar, from the leading edge (at least a dot).
+private struct FilledCapsule: Shape {
+    var progress: Double
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let width = min(rect.width, max(rect.height, rect.width * min(1, max(0, progress))))
+        return Path(roundedRect: CGRect(x: rect.minX, y: rect.minY, width: width, height: rect.height), cornerRadius: rect.height / 2)
     }
 }
 
@@ -100,7 +113,7 @@ struct AmountText: View {
         Text(money.formatted(cents: cents, signed: signed))
             .monospacedDigit()
             .contentTransition(.numericText(value: money.amount.doubleValue))
-            .animation(.snappy, value: money.amount)
+            .tideAnimation(.snappy, value: money.amount)
     }
 }
 

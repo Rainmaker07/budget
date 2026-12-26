@@ -43,7 +43,7 @@ extension EntryEditorView {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .animation(.snappy, value: focusedField == .place)
+        .tideAnimation(.snappy, value: focusedField == .place)
     }
 
     @ViewBuilder
@@ -139,7 +139,7 @@ extension EntryEditorView {
         if !countryChosenByUser { suggestCountry() }
         if !categoryChosenByUser || category == nil,
            let usual = PlaceStore.usualCategory(for: candidate, kind: kind) {
-            withAnimation(.snappy) { category = usual }
+            withTideAnimation(.snappy) { category = usual }
         }
     }
 

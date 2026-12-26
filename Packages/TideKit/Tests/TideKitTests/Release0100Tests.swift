@@ -51,4 +51,33 @@ struct Release0100KitTests {
         #expect(ids == [2, 8, 5])
         #expect(FrequentPurchases.rank([item(1, "a", 1), item(2, "a", 2)], limit: 0).isEmpty)
     }
+
+    @Test func theStatusSaysHowTheMonthIsGoing() {
+        func status(_ spent: Decimal, bills: Decimal = 0, month: Double) -> BudgetPace.Status {
+            var summary = MonthSummary.empty(mode: .limits)
+            summary.expenseBudgeted = 1000
+            summary.expenseSpent = spent
+            summary.upcomingBills = bills
+            return BudgetPace(summary: summary, monthProgress: month).status
+        }
+        #expect(status(300, month: 0.3) == .onTrack)
+        #expect(status(315, month: 0.3) == .onTrack)
+        #expect(status(370, month: 0.3) == .slightlyAhead)
+        #expect(status(450, month: 0.3) == .ahead)
+        #expect(status(700, bills: 400, month: 0.8) == .short)
+        #expect(status(1100, bills: 400, month: 0.8) == .over)
+        #expect(status(990, month: 1) == .onTrack)
+    }
+
+    @Test func beingShortForBillsIsNotOverBudget() {
+        var summary = MonthSummary.empty(mode: .limits)
+        summary.expenseBudgeted = 1000
+        summary.expenseSpent = 700
+        summary.upcomingBills = 400
+        summary.headline = -100
+        #expect(summary.headlineTitle == "Short, after bills")
+        summary.expenseSpent = 1200
+        summary.headline = -600
+        #expect(summary.headlineTitle == "Over budget")
+    }
 }

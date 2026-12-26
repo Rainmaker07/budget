@@ -85,6 +85,9 @@ enum TidePalette {
         }
     }
 
+    /// Cards while the system's Reduce Transparency is on.
+    static let solidCard = adaptive(light: (1, 1, 1), dark: (0.10, 0.14, 0.20))
+
     static let income = adaptive(light: (0.08, 0.50, 0.25), dark: (0.35, 0.85, 0.55))
 }
 

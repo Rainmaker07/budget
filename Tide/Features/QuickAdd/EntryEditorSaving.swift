@@ -141,7 +141,7 @@ extension EntryEditorView {
     /// "Add again": the same purchase, today (or on the remembered date).
     func addAgain(_ source: LedgerEntry) {
         hidePad()
-        withAnimation(.snappy) { fillPurchase(from: source) }
+        withTideAnimation(.snappy) { fillPurchase(from: source) }
         if let used = source.account, !used.isArchived, !accountChosenByUser { account = used }
     }
 
