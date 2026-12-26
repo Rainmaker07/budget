@@ -182,7 +182,7 @@ enum PartnerActivity {
         let others = Dictionary(grouping: changes.filter { !$0.isMine }, by: \.who)
         guard !others.isEmpty else { return nil }
         return others.sorted { $0.key < $1.key }.map { who, list in
-            let added = list.count { $0.verb == .added }, changed = list.count - added
+            let added = list.filter { $0.verb == .added }.count, changed = list.count - added
             let parts = [added > 0 ? "added \(added)" : nil, changed > 0 ? "changed \(changed)" : nil].compactMap { $0 }
             return "\(who) \(parts.joined(separator: " and "))"
         }

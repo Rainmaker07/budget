@@ -13,7 +13,8 @@ struct WidgetProvider: TimelineProvider {
     func placeholder(in context: Context) -> WidgetEntry { WidgetEntry(date: .now, snapshot: .sample) }
 
     func getSnapshot(in context: Context, completion: @escaping (WidgetEntry) -> Void) {
-        completion(WidgetEntry(date: .now, snapshot: context.isPreview ? WidgetSnapshot.load() ?? .sample : .load()))
+        let saved = WidgetSnapshot.load()
+        completion(WidgetEntry(date: .now, snapshot: context.isPreview ? saved ?? .sample : saved))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WidgetEntry>) -> Void) {

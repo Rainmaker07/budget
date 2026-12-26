@@ -28,7 +28,7 @@ final class AppLock {
     }
 
     /// Whether this iPhone can use Face ID / Touch ID or the passcode.
-    static let biometryName: String = {
+    nonisolated static let biometryName: String = {
         let context = LAContext()
         _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
         switch context.biometryType {

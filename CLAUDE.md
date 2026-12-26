@@ -103,6 +103,19 @@ green releases to `main`. Never push unfinished or red work to `main`.
   `TideControls/` (the Control Center extension) are picked up without editing
   the project file. Info.plist additions live in `Config/`; code used by both the app and the
   extension (the Control Center intents) lives in `Shared/`.
+- **Starting:** `Launcher` (`Tide/App/Launcher.swift`) decides what's shown
+  first (budget, welcome, waiting for iCloud, a problem). Reading must never
+  create a household: use `HouseholdBootstrap.existing`; only the welcome
+  screen's choice calls `create`.
+- **Widgets** (iPhone, in the TideControls extension) read `WidgetSnapshot`
+  (`Shared/`) from the App Group `group.app.tide.Tide`; `WidgetFeed` writes it.
+  Their views are in `Shared/WidgetViews.swift` so CI can screenshot them.
+- **Settings keys** are all in `SettingsKey` (`Tide/App/AppSettings.swift`).
+  Never change a key's text. A new setting also gets a line in
+  `SettingsItem.all` (the search in Settings).
+- **Reads and animations:** fetch with `context.readAll` / `countAll` (errors
+  are reported), animate with `withTideAnimation` / `.tideAnimation` (Reduce
+  Motion).
 - CI (`.github/workflows/ios.yml`) runs on GitHub macOS runners: TideKit
   tests, app build + tests, simulator screenshots (published to the
   `ci-screenshots` branch), and release tags. If the runner lacks Xcode 27
@@ -110,5 +123,6 @@ green releases to `main`. Never push unfinished or red work to `main`.
 - Launch arguments for demos/screenshots: `-demo YES`, `-tab`, `-quickadd YES`,
   `-mode everyDollar`, `-activity places`, `-detail YES`, `-sheet settings|categories`,
   `-scrollBottom YES`, `-portfolio YES`, `-subscriptions YES`, `-monthly YES`,
-  `-icons YES` (with `-sheet settings`); tabs: `home|activity|plan|wealth|reports`
+  `-icons YES` (with `-sheet settings`), `-welcome YES`, `-partner YES`,
+  `-widgets YES`, `-report recap|yearRecap`; tabs: `home|activity|plan|wealth|reports`
   (`-tab plan` for the Plan tab).

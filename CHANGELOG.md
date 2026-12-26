@@ -3,6 +3,39 @@
 All notable changes to Tides. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.10.0 — Widgets, welcome, recaps
+
+### New
+- **Widgets (iPhone):** "Safe to spend" for the Home Screen and Lock Screen, with a button to add a transaction, and "Upcoming bills". They only get finished figures, never your data. Settings → Privacy → **Amounts in widgets** hides the numbers (off from the start if Tides is locked with Face ID).
+- **Welcome setup:** a new device asks what you want: start a new budget (names, currency, accounts with today's balances, first budgets, inviting your partner), open the one in iCloud, join your partner's, or restore a backup.
+- **Who changed what:** in a budget shared through iCloud, see who added or changed transactions, budgets, accounts, goals, recurring items, categories and subscriptions in the last 30 days (Settings → Data & iCloud, or Activity → ⋯). Home tells you what your partner did since you last looked, and a transaction's page names who added it and who changed it last.
+- **Monthly and yearly recap:** the month or year in plain words: what you kept, how it compares, where the money went, which budgets held. In Reports, on Home in the first days of a month, and as a notification you can switch off. Written on your device by fixed rules.
+- **Add again:** purchases you make often, one tap away when adding a transaction.
+- Settings → Adding transactions → **Open the number pad straight away** (iPhone).
+- **Activity (iPhone):** swipe right on a transaction to duplicate it or change its category.
+
+### Changed
+- **+ on every tab (iPhone)**, top left as on Home. In Wealth, adding an account now says "New account".
+- **Settings** is six groups with a search instead of one long list.
+- **Plan** leads with the same "Safe to spend" as Home, after upcoming bills. The status next to it has its own colour and a "Slightly ahead" and "Short for bills" step.
+- Spending more than last month is shown in amber instead of the calm teal.
+- **Transaction rows** show time and category; the badge says who paid. Account, pocket and country are on the transaction's page.
+- The tip about recurring bills no longer suggests cancelling your rent.
+- **Reduce Motion and Reduce Transparency** are respected.
+
+### Fixed
+- **Starting:** if your data can't be opened, Tides says so and offers to try again, restore a backup or download it from iCloud, instead of showing an empty budget. A new budget is only made when you ask for one. Damaged files are kept, never deleted.
+- **Locked iPhone:** when iCloud wakes Tides in the background before the first unlock, it waits.
+- **Recurring items added twice** by two devices are pointed out on Home; you choose which one stays.
+- **Notifications** appear while Tides is open, and only count as sent when they were. Tapping one opens what it's about.
+- **Old amounts in other currencies** use the exchange rate of their day (the ECB's full history, not only the last 90 days), so past net worth can change a little.
+- **Spotlight** opens the transaction or account itself.
+- Plan's "today" label is no longer cut off.
+- Reading errors are reported instead of showing up as missing data.
+
+### Faster
+- **Plan** builds its cards as you scroll and looks categories and recurring items up once.
+
 ## 0.9.3 — Cleaned up
 
 Every part of the code was read again for bugs and slow spots. No change to

@@ -1,6 +1,6 @@
 # Tides
 
-**Version 0.9.3** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
+**Version 0.10.0** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
 
 A calm, Liquid Glass budget app for couples, for iOS 27 and macOS 27.
 
@@ -35,7 +35,12 @@ any currency allowed for spending abroad.
   year overview, trips with a world map, savings & investing, income per
   month (received vs. planned, by category and source), net worth ahead
   (projected from past income and spending); PDF/CSV export
-- **Brand logos** for places (logo.dev), set up in Settings → Connections
+- **Recaps**: each month and year in plain words, written on the device
+- **Widgets** (iPhone): safe to spend and upcoming bills, on the Home Screen
+  and Lock Screen
+- **Together**: share the budget with a partner through iCloud and see who
+  added or changed what
+- **Brand logos** for places (logo.dev), set up in Settings → Data & iCloud → Connections
 - **Transaction detail & editing**: edit, duplicate, delete, split across
   categories, quick changes (who paid, account, category, country)
 - **Your data**: full backups (.tide), CSV export, weekly automatic
@@ -76,7 +81,7 @@ before; just press **Run** in Xcode again (your data stays).
    under *Signing & Capabilities* if Xcode asks).
 
 The Mac app keeps its own data. To bring your iPhone data over, on the
-iPhone go to Settings → Data → Back up now and send the `.tide` file to the
+iPhone go to Settings → Data & iCloud → Export, import & backups and send the `.tide` file to the
 Mac (AirDrop). On the Mac, use **Import & Export** (⇧⌘I) → Restore. The same
 way works back to the iPhone. iCloud sync replaces this later.
 
