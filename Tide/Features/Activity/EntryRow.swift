@@ -7,7 +7,7 @@ struct EntryRow: View {
     @ObservedObject var entry: LedgerEntry
     /// Show the date instead of the time (for lists not grouped by day).
     var showsDate = false
-    @AppStorage("settings.verify.enabled") private var verifyEnabled = false
+    @AppStorage(SettingsKey.verifyEnabled) private var verifyEnabled = false
 
     var body: some View {
         HStack(spacing: 12) {

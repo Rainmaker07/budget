@@ -150,7 +150,7 @@ struct ReinstallSheet: View {
                 } header: {
                     Text("Why the date didn't move")
                 } footer: {
-                    Text("Don't delete Tides from the iPhone: that deletes its data. Make a backup first in Settings → Export, import & backups if you're unsure.")
+                    Text("Don't delete Tides from the iPhone: that deletes its data. Make a backup first in Settings → Data & iCloud → Export, import & backups if you're unsure.")
                 }
             }
             .font(.subheadline)

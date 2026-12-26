@@ -3,7 +3,7 @@ import CoreData
 /// Remembers which accounts were picked last, so the account menus in the
 /// transaction editor list those first. Stored per device.
 enum RecentAccounts {
-    private static let key = "editor.recentAccounts"
+    private static let key = SettingsKey.recentAccounts
     private static let keep = 12
 
     private static var ids: [String] {

@@ -48,7 +48,7 @@ enum DataCheck {
 
     // MARK: Ignored
 
-    private static let ignoredKey = "dataCheck.ignored"
+    private static let ignoredKey = SettingsKey.dataCheckIgnored
 
     static var ignored: Set<String> {
         get { Set(UserDefaults.standard.stringArray(forKey: ignoredKey) ?? []) }
@@ -61,7 +61,7 @@ enum DataCheck {
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         request.predicate = NSPredicate(format: "household == %@", household)
         request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
-        let entries = (try? context.fetch(request)) ?? []
+        let entries = context.readAll(request)
         let accounts = Array((household.accounts as? Set<Account>) ?? []).sorted { $0.shortLabel < $1.shortLabel }
 
         var found = signs(accounts, context: context)

@@ -73,7 +73,7 @@ enum OtherPayerStore {
         request.predicate = name.map { NSPredicate(format: "household == %@ AND paidByOther == YES AND otherPayer == %@", household, $0) }
             ?? NSPredicate(format: "household == %@ AND paidByOther == YES", household)
         request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
-        return (try? context.fetch(request)) ?? []
+        return context.readAll(request)
     }
 
     struct Total: Identifiable, Hashable {

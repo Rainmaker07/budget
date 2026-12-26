@@ -8,7 +8,7 @@ extension Notification.Name {
 
 /// "Budget month starts on day …" (0.7.17). 1 is the calendar month.
 enum MonthStart {
-    static let key = "settings.monthStartDay"
+    static let key = SettingsKey.monthStartDay
 
     /// The saved day (1 in demo mode, so the demo data lines up).
     static var stored: Int {

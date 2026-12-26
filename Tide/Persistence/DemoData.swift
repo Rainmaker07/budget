@@ -412,12 +412,12 @@ enum DemoData {
         // A work dinner waiting to be reimbursed.
         let sushi = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         sushi.predicate = NSPredicate(format: "payee == %@", "Sushi bar")
-        if let dinner = try? context.fetch(sushi).first { dinner.reimbursement = .open }
+        if let dinner = context.readAll(sushi).first { dinner.reimbursement = .open }
 
         // A receipt split across two categories.
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         request.predicate = NSPredicate(format: "payee == %@", "IKEA")
-        if let ikea = try? context.fetch(request).first, let householdCategory = categories["Household"], let hobbies = categories["Hobbies"] {
+        if let ikea = context.readAll(request).first, let householdCategory = categories["Household"], let hobbies = categories["Hobbies"] {
             for (index, part) in [(householdCategory, Decimal(string: "32.90")!, "Storage boxes"), (hobbies, Decimal(15), "Picture frames")].enumerated() {
                 let split = EntrySplit(context: context)
                 split.category = part.0
@@ -454,7 +454,7 @@ enum DemoData {
         // RevPoints on Sam's card (one point per 10 €), and one redemption.
         joint.collectsPoints = true
         joint.pointsPerEuro = NSDecimalNumber(decimal: Decimal(string: "0.1")!)
-        let spending = (try? context.fetch(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry"))) ?? []
+        let spending = context.readAll(NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry"))
         for entry in spending where entry.kind == .expense && entry.account == samCard {
             entry.points = RevPoints.points(for: entry.base, rate: Decimal(string: "0.1")!)
         }

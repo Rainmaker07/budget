@@ -7,14 +7,14 @@ enum BudgetStore {
     static func budgets(for month: MonthKey, in household: Household, context: NSManagedObjectContext) -> [MonthlyBudget] {
         let request = NSFetchRequest<MonthlyBudget>(entityName: "MonthlyBudget")
         request.predicate = NSPredicate(format: "household == %@ AND monthID == %@", household, month.id)
-        return (try? context.fetch(request)) ?? []
+        return context.readAll(request)
     }
 
     static func budget(for category: BudgetCategory, month: MonthKey, context: NSManagedObjectContext) -> MonthlyBudget? {
         let request = NSFetchRequest<MonthlyBudget>(entityName: "MonthlyBudget")
         request.predicate = NSPredicate(format: "category == %@ AND monthID == %@", category, month.id)
         request.fetchLimit = 1
-        return try? context.fetch(request).first
+        return context.readAll(request).first
     }
 
     /// Sets (or with 0 and no rollover, removes) a category's budget for a month.
@@ -116,7 +116,7 @@ enum BudgetStore {
         request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND date >= %@ AND date < %@ AND isPending == NO",
                                                             household, start as NSDate, end as NSDate))
         var result: [MonthKey: [NSManagedObjectID: Decimal]] = [:]
-        for entry in (try? context.fetch(request)) ?? [] {
+        for entry in context.readAll(request) {
             guard let date = entry.date else { continue }
             for part in entry.allocations {
                 guard let category = part.category else { continue }

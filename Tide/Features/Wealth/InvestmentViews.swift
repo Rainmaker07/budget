@@ -265,7 +265,7 @@ struct CashHistoryView: View {
 struct SoldPerformanceChart: View {
     var holdings: [Holding]
     var currency: CurrencyCode
-    @AppStorage("investments.soldByPercent") private var byPercent = false
+    @AppStorage(SettingsKey.soldByPercent) private var byPercent = false
 
     struct Item: Identifiable {
         var holding: Holding
@@ -787,8 +787,8 @@ struct Trading212ImportView: View {
 struct InvestmentChartCard: View {
     @ObservedObject var account: Account
     @Environment(AppModel.self) private var model
-    @AppStorage("investments.chartRange") private var rangeRaw = InvestmentHistory.Range.year.rawValue
-    @AppStorage("investments.chartProfit") private var showsProfit = false
+    @AppStorage(SettingsKey.investmentChartRange) private var rangeRaw = InvestmentHistory.Range.year.rawValue
+    @AppStorage(SettingsKey.investmentChartProfit) private var showsProfit = false
     @State private var summary: InvestmentHistory.Summary?
     @State private var selected: Date?
 

@@ -13,7 +13,7 @@ struct RevPointsReportView: View {
     @State private var askingOwners = false
     @State private var showsAllShops = false
 
-    private static let askedKey = "points.askedRedemptionOwners056"
+    private static let askedKey = SettingsKey.askedRedemptionOwners
 
     var body: some View {
         let household = model.household

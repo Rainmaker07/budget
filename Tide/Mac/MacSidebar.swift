@@ -7,7 +7,7 @@ import TideKit
 /// (Settings → Accounts sidebar, the toolbar button or View ▸ Accounts Sidebar).
 /// Stored as the comma-separated tabs that hide it.
 enum MacSidebarSetting {
-    static let key = "mac.sidebar.hidden"
+    static let key = SettingsKey.macHiddenSidebars
 
     static func hidden(_ raw: String) -> Set<String> {
         Set(raw.split(separator: ",").map(String.init))

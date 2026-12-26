@@ -9,7 +9,7 @@ struct PlanView: View {
     @Environment(\.managedObjectContext) private var context
 
     @State private var editingBudget: ObjectRef<BudgetCategory>?
-    @AppStorage("plan.compact") private var compactCards = false
+    @AppStorage(SettingsKey.planCompact) private var compactCards = false
     @State private var goalTarget: GoalEditorView.Target?
     @State private var recurringTarget: RecurringEditorView.Target?
     @State private var movingMoney = false
@@ -555,8 +555,7 @@ private struct PlanHeader: View {
             }
             #endif
             PaceBar(pace: pace, color: over ? accent : TidePalette.accent(for: .calm))
-                .frame(height: 30)
-                .padding(.top, 10)
+                .padding(.top, 6)
             HStack {
                 Text("\(pace.spentPercent)% spent")
                 Spacer()
@@ -601,11 +600,14 @@ private struct PlanHeader: View {
 private struct PaceBar: View {
     var pace: BudgetPace
     var color: Color
+    /// Room for the bar, the tick and "today" above it (it follows the text size).
+    @ScaledMetric(relativeTo: .caption2) private var labelHeight: CGFloat = 16
+    static let barSpace: CGFloat = 24
 
     var body: some View {
         Canvas { context, size in
             let barHeight: CGFloat = 10
-            let top = size.height - barHeight - 4
+            let top = size.height - barHeight - 5
             let track = CGRect(x: 0, y: top, width: size.width, height: barHeight)
             context.fill(Path(roundedRect: track, cornerRadius: barHeight / 2), with: .color(.primary.opacity(0.09)))
             if pace.spent > 0 {
@@ -637,6 +639,7 @@ private struct PaceBar: View {
                 context.draw(label, at: CGPoint(x: labelX, y: top - 7 - labelSize.height / 2))
             }
         }
+        .frame(height: Self.barSpace + labelHeight)
         .accessibilityHidden(true)
     }
 }

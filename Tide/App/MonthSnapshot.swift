@@ -54,7 +54,7 @@ struct MonthSnapshot {
                                                                  household, range.start as NSDate, range.end as NSDate))
         entryRequest.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
         entryRequest.relationshipKeyPathsForPrefetching = ["category", "splits", "place"]
-        let entries = (try? context.fetch(entryRequest)) ?? []
+        let entries = context.readAll(entryRequest)
 
         let budgets = BudgetStore.budgets(for: month, in: household, context: context)
 
@@ -159,7 +159,7 @@ struct MonthSnapshot {
         let request = NSFetchRequest<MonthlyBudget>(entityName: "MonthlyBudget")
         request.predicate = NSPredicate(format: "household == %@ AND monthID >= %@ AND monthID < %@",
                                         household, first.id, month.id)
-        let past = (try? context.fetch(request)) ?? []
+        let past = context.readAll(request)
         // Only categories that rolled over last month can carry anything in.
         let candidates = Set(past.filter { $0.rollsOver && $0.monthID == month.previous.id }.compactMap { $0.category?.objectID })
         guard !candidates.isEmpty else { return [:] }
@@ -192,11 +192,11 @@ struct MonthSnapshot {
         let incomeRequest = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         incomeRequest.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND kindRaw == %@ AND isPending == NO AND date < %@",
                                                                   household, EntryKind.income.rawValue, month.firstDay() as NSDate))
-        let incomeBefore = ((try? context.fetch(incomeRequest)) ?? []).reduce(Decimal(0)) { $0 + $1.counted }
+        let incomeBefore = context.readAll(incomeRequest).reduce(Decimal(0)) { $0 + $1.counted }
 
         let budgetRequest = NSFetchRequest<MonthlyBudget>(entityName: "MonthlyBudget")
         budgetRequest.predicate = NSPredicate(format: "household == %@ AND monthID < %@", household, month.id)
-        let assignedBefore = ((try? context.fetch(budgetRequest)) ?? [])
+        let assignedBefore = context.readAll(budgetRequest)
             .filter { budget in budget.category.map { CategoryKind.assignable.contains($0.kind) } ?? false }
             .reduce(Decimal(0)) { $0 + $1.value }
 

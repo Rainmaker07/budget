@@ -36,7 +36,7 @@ enum AccountStore {
     static func value(of entry: LedgerEntry, in account: Account) -> Decimal {
         if entry.original.currency == account.currency { return entry.original.amount }
         if account.currency == (entry.household?.currency ?? .eur) { return entry.base }
-        let rate = ExchangeRateService.shared.rates?.rate(from: entry.household?.currency ?? .eur, to: account.currency,
+        let rate = ExchangeRateService.shared.rate(from: entry.household?.currency ?? .eur, to: account.currency,
                                                            on: entry.date ?? .now)
         return rate.map { $0.convert(Money(entry.base, $0.from)).amount } ?? entry.base
     }
@@ -204,7 +204,7 @@ enum AccountStore {
     static func inBase(_ amount: Decimal, account: Account, on date: Date) -> Decimal {
         let base = account.household?.currency ?? .eur
         guard account.currency != base else { return amount }
-        guard let rate = ExchangeRateService.shared.rates?.rate(from: account.currency, to: base, on: date) else { return amount }
+        guard let rate = ExchangeRateService.shared.rate(from: account.currency, to: base, on: date) else { return amount }
         return (amount * rate.rate).rounded(scale: 2)
     }
 

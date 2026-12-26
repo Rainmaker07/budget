@@ -220,7 +220,7 @@ extension View {
 
 /// Settings key: draw Mac cards with Liquid Glass (prettier, slower with many
 /// cards) instead of the lighter frosted material.
-let tideLiquidGlassKey = "mac.liquidGlass"
+let tideLiquidGlassKey = SettingsKey.macLiquidGlass
 
 private struct LiquidGlassKey: EnvironmentKey { static let defaultValue = true }
 

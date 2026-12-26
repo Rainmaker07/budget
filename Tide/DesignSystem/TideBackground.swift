@@ -2,7 +2,7 @@ import SwiftUI
 import TideKit
 
 /// The gradient behind every screen. By default it is always the calm
-/// blue-teal. With Settings → "Background follows budget" on, it drifts toward
+/// blue-teal. With Settings → Appearance → "Background follows budget" on, it drifts toward
 /// amber when spending runs ahead of the month and toward a soft coral when
 /// over budget, only part of the way, so it never turns harsh. Liquid Glass
 /// refracts it. It's still on purpose: an animated background makes every
@@ -11,7 +11,7 @@ struct TideBackground: View {
     var health: BudgetHealth
 
     /// UserDefaults key of the Settings toggle (off by default).
-    static let moodKey = "settings.background.mood"
+    static let moodKey = SettingsKey.backgroundMood
     /// How far each mood moves away from calm (0 = calm, 1 = full color).
     static let strength: [BudgetHealth: Double] = [.calm: 0, .watch: 0.35, .over: 0.4]
 

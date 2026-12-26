@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 @MainActor
 final class SpotlightIndexer {
     static let shared = SpotlightIndexer()
-    static let key = "settings.spotlight"
+    static let key = SettingsKey.spotlight
     static let domain = "app.tide.spotlight"
     /// Newest transactions to index.
     static let transactionLimit = 500
@@ -58,7 +58,7 @@ final class SpotlightIndexer {
         request.predicate = LedgerEntry.visible(NSPredicate(value: true))
         request.fetchLimit = Self.transactionLimit
         request.relationshipKeyPathsForPrefetching = ["place", "category"]
-        for entry in (try? context.fetch(request)) ?? [] {
+        for entry in context.readAll(request) {
             let attributes = CSSearchableItemAttributeSet(contentType: .content)
             attributes.title = entry.title
             var parts: [String] = []
@@ -70,7 +70,7 @@ final class SpotlightIndexer {
                                           domainIdentifier: Self.domain, attributeSet: attributes))
         }
 
-        for place in (try? context.fetch(NSFetchRequest<Place>(entityName: "Place"))) ?? [] {
+        for place in context.readAll(NSFetchRequest<Place>(entityName: "Place")) {
             guard let name = place.name, !name.isEmpty else { continue }
             let attributes = CSSearchableItemAttributeSet(contentType: .content)
             attributes.title = name
@@ -78,7 +78,7 @@ final class SpotlightIndexer {
             items.append(CSSearchableItem(uniqueIdentifier: "place:\(name)", domainIdentifier: Self.domain, attributeSet: attributes))
         }
 
-        for account in (try? context.fetch(NSFetchRequest<Account>(entityName: "Account"))) ?? [] {
+        for account in context.readAll(NSFetchRequest<Account>(entityName: "Account")) {
             let attributes = CSSearchableItemAttributeSet(contentType: .content)
             attributes.title = account.displayName
             attributes.contentDescription = "Account in Tides"

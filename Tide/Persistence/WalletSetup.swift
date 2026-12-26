@@ -14,9 +14,9 @@ struct WalletSetup {
     var passTypeIdentifier: String
     var teamIdentifier: String
 
-    private static let typeKey = "wallet.passTypeID"
-    private static let teamKey = "wallet.teamID"
-    private static let wwdrKey = "wallet.wwdr"
+    private static let typeKey = SettingsKey.walletPassType
+    private static let teamKey = SettingsKey.walletTeam
+    private static let wwdrKey = SettingsKey.walletCertificate
     private static let service = "app.tide.wallet"
 
     /// nil until every piece is in place.

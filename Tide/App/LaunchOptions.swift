@@ -40,6 +40,9 @@ enum LaunchOptions {
     /// `-sheet settings` or `-sheet categories` opens that screen on launch.
     static var sheet: String? { defaults.string(forKey: "sheet") }
 
+    /// `-demo YES -welcome YES` starts like a new device: the welcome screen.
+    static var showsWelcome: Bool { defaults.bool(forKey: "welcome") }
+
     /// `-metals YES` opens the precious metals account in Wealth.
     static var opensMetals: Bool { defaults.bool(forKey: "metals") }
 

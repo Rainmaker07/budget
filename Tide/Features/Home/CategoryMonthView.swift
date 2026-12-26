@@ -196,7 +196,7 @@ enum CategoryMonth {
         request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND isPending == NO AND date >= %@ AND date < %@",
                                                             household, range.start as NSDate, range.end as NSDate))
         request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
-        return ((try? context.fetch(request)) ?? []).compactMap { entry in
+        return context.readAll(request).compactMap { entry in
             let amount = entry.allocations.filter { $0.category.map { ids.contains($0.objectID) } ?? false }
                 .reduce(Decimal(0)) { $0 + $1.amount }
             return amount != 0 ? (entry, amount) : nil

@@ -7,8 +7,8 @@ import TideKit
 enum TripStore {
     /// Days without spending abroad that still count as one trip.
     static var maxGap: Int {
-        get { UserDefaults.standard.object(forKey: "trips.maxGap") as? Int ?? 7 }
-        set { UserDefaults.standard.set(newValue, forKey: "trips.maxGap") }
+        get { UserDefaults.standard.object(forKey: SettingsKey.tripMaxGap) as? Int ?? 7 }
+        set { UserDefaults.standard.set(newValue, forKey: SettingsKey.tripMaxGap) }
     }
 
     nonisolated static func key(_ object: NSManagedObject) -> String { object.objectID.uriRepresentation().absoluteString }
@@ -38,7 +38,7 @@ enum TripStore {
     static func savedTrips(_ household: Household, context: NSManagedObjectContext) -> [Trip] {
         let request = NSFetchRequest<Trip>(entityName: "Trip")
         request.predicate = NSPredicate(format: "household == %@", household)
-        return (try? context.fetch(request)) ?? []
+        return context.readAll(request)
     }
 
     private static let planCache = StampedCache<String, Plan>()
@@ -58,7 +58,7 @@ enum TripStore {
             request.predicate = NSPredicate(format: "household == %@ AND includesHome == YES AND start <= %@ AND end >= %@",
                                             household, date as NSDate, Calendar.current.startOfDay(for: date) as NSDate)
             request.fetchLimit = 1
-            guard ((try? context.count(for: request)) ?? 0) > 0 else { return nil }
+            guard context.countAll(request) > 0 else { return nil }
         }
         return trip(containing: entry, plan: plan(household, context: context))
     }
@@ -295,7 +295,7 @@ enum TripStore {
         request.predicate = NSPredicate(format: "household == %@ AND countryCode != nil AND countryCode != %@", household, household.home)
         request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
         request.fetchLimit = 600
-        var used: [(date: Date, code: String)] = ((try? context.fetch(request)) ?? []).compactMap { row in
+        var used: [(date: Date, code: String)] = context.readAll(request).compactMap { row in
             guard let date = row["date"] as? Date, let code = row["countryCode"] as? String else { return nil }
             return (date, code)
         }

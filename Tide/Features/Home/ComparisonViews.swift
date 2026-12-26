@@ -41,7 +41,7 @@ enum ComparisonStore {
         request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND kindRaw == %@ AND isPending == NO AND date >= %@ AND date < %@",
                                                             household, EntryKind.expense.rawValue, range.start as NSDate, range.end as NSDate))
         var items: [(date: Date, amount: Decimal)] = []
-        for entry in (try? context.fetch(request)) ?? [] {
+        for entry in context.readAll(request) {
             guard let date = entry.date else { continue }
             let amount: Decimal
             if let categoryIDs {
@@ -100,7 +100,7 @@ enum ComparisonStore {
         request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND kindRaw == %@ AND isPending == NO AND date >= %@ AND date < %@",
                                                             household, EntryKind.expense.rawValue, interval.start as NSDate, interval.end as NSDate))
         request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
-        return (try? context.fetch(request)) ?? []
+        return context.readAll(request)
     }
 
     /// Spending per category up to `day`, this month vs. the baseline

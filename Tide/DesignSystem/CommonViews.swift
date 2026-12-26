@@ -229,7 +229,7 @@ struct MonthHistorySheet: View {
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@", model.household))
         var totals: [MonthKey: Decimal] = [MonthKey(date: .now): 0]
-        for entry in (try? context.fetch(request)) ?? [] {
+        for entry in context.readAll(request) {
             guard let date = entry.date else { continue }
             totals[MonthKey(date: date), default: 0] += entry.kind == .expense && !entry.isPending ? entry.counted : 0
         }

@@ -43,6 +43,8 @@ struct HomeView: View {
                         PendingCard(entries: snapshot.pendingEntries)
                     }
 
+                    DoubledCard()
+
                     ComparisonCard()
                         .monthSwipe(latest: MonthKey(date: .now))
                         .spansColumnsOnMac()

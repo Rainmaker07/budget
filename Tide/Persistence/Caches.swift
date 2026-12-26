@@ -262,7 +262,7 @@ final class MonthTotalsCache {
                                                             household, range.start as NSDate, range.end as NSDate))
         request.relationshipKeyPathsForPrefetching = ["category", "splits"]
         var totals = Totals()
-        for entry in (try? context.fetch(request)) ?? [] {
+        for entry in context.readAll(request) {
             switch entry.kind {
             case .income: totals.income += entry.counted
             case .expense: totals.spending += entry.counted

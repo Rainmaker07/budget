@@ -130,7 +130,7 @@ enum PocketStore {
 
     private static func base(_ amount: Decimal, currency: CurrencyCode, on date: Date, household: Household) -> Decimal {
         guard currency != household.currency,
-              let rate = ExchangeRateService.shared.rates?.rate(from: currency, to: household.currency, on: date)
+              let rate = ExchangeRateService.shared.rate(from: currency, to: household.currency, on: date)
         else { return amount }
         return rate.convert(Money(amount, currency)).amount
     }

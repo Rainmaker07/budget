@@ -51,7 +51,7 @@ enum ReimbursementStore {
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         request.predicate = NSPredicate(format: "household == %@ AND reimbursementRaw == %@", household, LedgerEntry.Reimbursement.open.rawValue)
         request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: true)]
-        return (try? context.fetch(request)) ?? []
+        return context.readAll(request)
     }
 
     static func owed(_ household: Household, context: NSManagedObjectContext) -> Decimal {
@@ -129,8 +129,8 @@ enum ReimbursementStore {
         request.predicate = NSPredicate(format: "household == %@ AND kindRaw == %@ AND reimbursementRaw == nil AND countedAmount == nil AND date >= %@",
                                         household, EntryKind.income.rawValue, earliest as NSDate)
         request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
-        let incomes = ((try? context.fetch(request)) ?? []).filter { !$0.isInvestmentInternal }
-        let dismissed = Set(UserDefaults.standard.stringArray(forKey: "reimbursement.dismissed") ?? [])
+        let incomes = context.readAll(request).filter { !$0.isInvestmentInternal }
+        let dismissed = Set(UserDefaults.standard.stringArray(forKey: SettingsKey.reimbursementsDismissed) ?? [])
         var used = Set<NSManagedObjectID>()
         var result: [Suggestion] = []
         let total = open.reduce(Decimal(0)) { $0 + $1.base }
@@ -151,8 +151,8 @@ enum ReimbursementStore {
     }
 
     static func dismiss(_ suggestion: Suggestion) {
-        var dismissed = UserDefaults.standard.stringArray(forKey: "reimbursement.dismissed") ?? []
+        var dismissed = UserDefaults.standard.stringArray(forKey: SettingsKey.reimbursementsDismissed) ?? []
         dismissed.append(suggestion.refund.objectID.uriRepresentation().absoluteString)
-        UserDefaults.standard.set(dismissed, forKey: "reimbursement.dismissed")
+        UserDefaults.standard.set(dismissed, forKey: SettingsKey.reimbursementsDismissed)
     }
 }

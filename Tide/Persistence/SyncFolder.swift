@@ -10,12 +10,12 @@ import TideKit
 /// put in the folder.
 @MainActor
 enum SyncFolder {
-    private static let bookmarkKey = "sync.folder.bookmark"
-    private static let nameKey = "sync.folder.name"
-    private static let seenKey = "sync.seen"
-    private static let lastWriteKey = "sync.lastWrite"
-    private static let deviceKey = "sync.device"
-    private static let writtenKey = "sync.written"
+    private static let bookmarkKey = SettingsKey.folderBookmark
+    private static let nameKey = SettingsKey.folderName
+    private static let seenKey = SettingsKey.folderSeen
+    private static let lastWriteKey = SettingsKey.folderLastWrite
+    private static let deviceKey = SettingsKey.deviceID
+    private static let writtenKey = SettingsKey.folderWritten
     private nonisolated static let prefix = "Tide Sync "
     /// Between automatic writes when the app comes to the front.
     private static let interval: TimeInterval = 600
@@ -70,7 +70,7 @@ enum SyncFolder {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         if stale, let fresh = try? url.bookmarkData(options: bookmarkOptions, includingResourceValuesForKeys: nil, relativeTo: nil) {
-            UserDefaults.standard.set(fresh, forKey: "sync.folder.bookmark")
+            UserDefaults.standard.set(fresh, forKey: SettingsKey.folderBookmark)
         }
         return try? body(url)
     }

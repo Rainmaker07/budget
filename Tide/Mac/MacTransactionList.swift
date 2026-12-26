@@ -69,7 +69,7 @@ struct MacTransactionSort: Equatable {
 /// controls (borderless buttons, for one) in its rows.
 struct MacTransactionList<RowMenu: View>: View {
     /// Settings → Transactions per page (Mac): 25, 50 (default) or 100.
-    static var pageSizeKey: String { "settings.mac.pageSize" }
+    static var pageSizeKey: String { SettingsKey.macPageSize }
     static var pageSize: Int {
         let size = UserDefaults.standard.integer(forKey: pageSizeKey)
         return size > 0 ? size : 50
@@ -91,7 +91,7 @@ struct MacTransactionList<RowMenu: View>: View {
     let menu: (NSManagedObjectID) -> RowMenu
 
     @FocusState private var focused: Bool
-    @AppStorage("settings.mac.pageSize") private var pageSize = 50
+    @AppStorage(SettingsKey.macPageSize) private var pageSize = 50
 
     init(rows: [MacTransactionRow], columns: [MacTransactionSort.Column], sort: Binding<MacTransactionSort>,
          selection: Binding<NSManagedObjectID?>, page: Binding<Int>, scrolls: Bool = true,

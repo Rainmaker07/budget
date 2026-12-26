@@ -26,7 +26,7 @@ enum CSVService {
         formatter.dateFormat = "yyyy-MM-dd HH:mm"
 
         var rows: [[String]] = []
-        for entry in (try? context.fetch(request)) ?? [] {
+        for entry in context.readAll(request) {
             // The real amounts, whether or not they count in budgets.
             let parts = entry.splitList.isEmpty ? [(category: entry.category, amount: entry.base)] : entry.splitList.map { (category: $0.category, amount: $0.value) }
             for (index, part) in parts.enumerated() {
@@ -260,7 +260,7 @@ enum CSVService {
         request.predicate = NSPredicate(format: "household == %@", household)
         var ids = Set<String>()
         var candidates: [DuplicateCandidate] = []
-        for entry in (try? context.fetch(request)) ?? [] {
+        for entry in context.readAll(request) {
             if let external = entry.externalID { ids.insert(external) }
             if let id = entry.id { ids.insert("\(id.uuidString)#part1") }
             if let date = entry.date {
@@ -375,87 +375,5 @@ enum CSVService {
 extension Account {
     var defaultForMembersList: [Member] {
         ((value(forKey: "defaultForMembers") as? Set<Member>) ?? []).inStableOrder(\.sortOrder)
-    }
-}
-
-/// App settings stored on this device.
-enum AppSettings {
-    private static var defaults: UserDefaults { .standard }
-
-    /// Card-terminal entry: 8 → 0,08 €.
-    static var centsFirst: Bool {
-        get { defaults.bool(forKey: "settings.centsFirst") }
-        set { defaults.set(newValue, forKey: "settings.centsFirst") }
-    }
-
-    /// Minutes to remember the last transaction date (0 = off). Default 5.
-    static var rememberDateMinutes: Int {
-        get { defaults.object(forKey: "settings.rememberDateMinutes") as? Int ?? 5 }
-        set { defaults.set(newValue, forKey: "settings.rememberDateMinutes") }
-    }
-
-    /// How many transactions an account screen lists before "Show all" (0 = all). Default 15.
-    static var accountTransactionLimit: Int {
-        get { defaults.object(forKey: "settings.accountTransactions") as? Int ?? 15 }
-        set { defaults.set(newValue, forKey: "settings.accountTransactions") }
-    }
-
-    /// Pre-fill RevPoints on card payments from a rate.
-    static var suggestsPoints: Bool {
-        get { defaults.bool(forKey: "settings.points.suggest") }
-        set { defaults.set(newValue, forKey: "settings.points.suggest") }
-    }
-
-    /// Euros spent per point (e.g. 10 = one point per 10 €): the rate new
-    /// accounts that collect points start with.
-    static var eurosPerPoint: Decimal {
-        get {
-            defaults.string(forKey: "settings.points.eurosPerPoint")
-                .flatMap { Decimal(string: $0.replacingOccurrences(of: ",", with: "."), locale: Locale(identifier: "en_US_POSIX")) } ?? 10
-        }
-        set { defaults.set(NSDecimalNumber(decimal: newValue).stringValue, forKey: "settings.points.eurosPerPoint") }
-    }
-
-
-    static var weeklyBackup: Bool {
-        get { defaults.object(forKey: "settings.weeklyBackup") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "settings.weeklyBackup") }
-    }
-
-    static var recentCurrencies: [String] {
-        get { defaults.stringArray(forKey: "settings.recentCurrencies") ?? [] }
-        set { defaults.set(Array(newValue.prefix(5)), forKey: "settings.recentCurrencies") }
-    }
-
-    static func noteCurrencyUsed(_ code: CurrencyCode) {
-        recentCurrencies = [code.rawValue] + recentCurrencies.filter { $0 != code.rawValue }
-    }
-
-    static var csvMappings: [String: CSVService.Mapping] {
-        get {
-            guard let data = defaults.data(forKey: "settings.csvMappings") else { return [:] }
-            return (try? JSONDecoder().decode([String: CSVService.Mapping].self, from: data)) ?? [:]
-        }
-        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "settings.csvMappings") }
-    }
-
-    // MARK: Remembered date
-
-    /// The date to start a new transaction on: the last one entered if it was
-    /// saved within the last few minutes, else now.
-    static func startDate(now: Date = .now) -> (date: Date, remembered: Bool) {
-        let minutes = rememberDateMinutes
-        guard minutes > 0,
-              let saved = defaults.object(forKey: "editor.lastSavedAt") as? Date,
-              let date = defaults.object(forKey: "editor.lastDate") as? Date,
-              now.timeIntervalSince(saved) < TimeInterval(minutes * 60),
-              !Calendar.current.isDate(date, inSameDayAs: now)
-        else { return (now, false) }
-        return (date, true)
-    }
-
-    static func rememberDate(_ date: Date, now: Date = .now) {
-        defaults.set(date, forKey: "editor.lastDate")
-        defaults.set(now, forKey: "editor.lastSavedAt")
     }
 }

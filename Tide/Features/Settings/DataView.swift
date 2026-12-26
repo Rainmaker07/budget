@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 struct DataView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
-    @AppStorage("settings.weeklyBackup") private var weeklyBackup = true
+    @AppStorage(SettingsKey.weeklyBackup) private var weeklyBackup = true
 
     @State private var shared: SharedFile?
     @State private var importing: ImportKind?

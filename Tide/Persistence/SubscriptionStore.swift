@@ -11,7 +11,7 @@ enum SubscriptionStore {
     static func all(_ household: Household, context: NSManagedObjectContext) -> [Subscription] {
         let request = NSFetchRequest<Subscription>(entityName: "Subscription")
         request.predicate = NSPredicate(format: "household == %@", household)
-        return ((try? context.fetch(request)) ?? []).sorted {
+        return context.readAll(request).sorted {
             ($0.renewsOn ?? $0.endsOn ?? .distantFuture, $0.displayName) < ($1.renewsOn ?? $1.endsOn ?? .distantFuture, $1.displayName)
         }
     }
@@ -56,8 +56,8 @@ enum SubscriptionStore {
     }
 
     private static var dismissed: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: "subscriptions.dismissed") ?? []) }
-        set { UserDefaults.standard.set(Array(newValue), forKey: "subscriptions.dismissed") }
+        get { Set(UserDefaults.standard.stringArray(forKey: SettingsKey.subscriptionsDismissed) ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: SettingsKey.subscriptionsDismissed) }
     }
 
     static func dismiss(_ suggestion: Suggestion) {
@@ -85,7 +85,7 @@ enum SubscriptionStore {
                                                             household, EntryKind.expense.rawValue))
         request.relationshipKeyPathsForPrefetching = ["place"]
         var byPlace: [NSManagedObjectID: (place: Place, entries: [LedgerEntry])] = [:]
-        for entry in (try? context.fetch(request)) ?? [] {
+        for entry in context.readAll(request) {
             guard let place = entry.place, !recurringPlaces.contains(place.objectID) else { continue }
             byPlace[place.objectID, default: (place, [])].entries.append(entry)
         }
@@ -208,7 +208,7 @@ enum SubscriptionStore {
         request.predicate = NSPredicate(format: "household == %@ AND subscription == nil AND subscriptionChecked == NO AND kindRaw == %@ AND isPending == NO AND place IN %@",
                                         household, EntryKind.expense.rawValue, Array(places))
         request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: true)]
-        let entries = (try? context.fetch(request)) ?? []
+        let entries = context.readAll(request)
         guard !entries.isEmpty else { return 0 }
         var linked = 0
         for entry in entries {
@@ -313,7 +313,7 @@ enum SubscriptionStore {
     // MARK: Reminders
 
     static var remindsEnabled: Bool {
-        UserDefaults.standard.object(forKey: "settings.subscriptions.remind") as? Bool ?? true
+        UserDefaults.standard.object(forKey: SettingsKey.subscriptionReminders) as? Bool ?? true
     }
 
     /// The reminders to schedule: 3 days before each renewal, and 3 days

@@ -9,7 +9,7 @@ import TideKit
 @Observable
 final class PrivacyMode: @unchecked Sendable {
     static let shared = PrivacyMode()
-    static let key = "settings.hideAmounts"
+    static let key = SettingsKey.hideAmounts
 
     private(set) var isOn: Bool
 

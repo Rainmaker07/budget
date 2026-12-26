@@ -23,7 +23,7 @@ struct ActivityView: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
-    @AppStorage("settings.verify.enabled") private var verifyEnabled = false
+    @AppStorage(SettingsKey.verifyEnabled) private var verifyEnabled = false
 
     @FetchRequest(fetchRequest: ActivityView.entriesRequest)
     private var entries: FetchedResults<LedgerEntry>
@@ -102,7 +102,7 @@ struct ActivityView: View {
                 Button("Delete", role: .destructive) { deleteSelection() }
             } message: {
                 Text(selection.count >= 10
-                     ? "A backup is saved first (Settings → Data → Saved backups), so this can be undone with Restore."
+                     ? "A backup is saved first (Settings → Data & iCloud → Export, import & backups), so this can be undone with Restore."
                      : "Recurring items, accounts, places and categories stay.")
             }
             .navigationDestination(for: NSManagedObjectID.self) { id in
@@ -490,6 +490,8 @@ struct ActivityView: View {
             timeFrame = .any
             filter = .all
             search = text
+        case .entry(let id):
+            path = NavigationPath([id])
         }
     }
 

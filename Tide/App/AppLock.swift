@@ -13,14 +13,14 @@ final class AppLock {
     @ObservationIgnored private var leftAt: Date?
 
     static var isEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: "settings.lock.enabled") }
-        set { UserDefaults.standard.set(newValue, forKey: "settings.lock.enabled") }
+        get { UserDefaults.standard.bool(forKey: SettingsKey.lockEnabled) }
+        set { UserDefaults.standard.set(newValue, forKey: SettingsKey.lockEnabled) }
     }
 
     /// Seconds away before locking again; default 1 minute.
     static var lockAfter: Int {
-        get { UserDefaults.standard.object(forKey: "settings.lock.after") as? Int ?? 60 }
-        set { UserDefaults.standard.set(newValue, forKey: "settings.lock.after") }
+        get { UserDefaults.standard.object(forKey: SettingsKey.lockAfter) as? Int ?? 60 }
+        set { UserDefaults.standard.set(newValue, forKey: SettingsKey.lockAfter) }
     }
 
     init() {

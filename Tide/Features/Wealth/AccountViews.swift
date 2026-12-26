@@ -327,7 +327,7 @@ struct AccountDetailView: View {
     @State private var listPage = 0
     @State private var openedEntry: LedgerEntry?
     @State private var deletingEntry: NSManagedObjectID?
-    @AppStorage("settings.verify.enabled") private var verifyEnabled = false
+    @AppStorage(SettingsKey.verifyEnabled) private var verifyEnabled = false
     #endif
 
     /// The transactions, the balance after each and the graph's points:

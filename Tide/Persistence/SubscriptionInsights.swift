@@ -4,7 +4,7 @@ import TideKit
 
 /// Price-rise warnings and the "Still using this?" check-in (0.7.16).
 extension SubscriptionStore {
-    static let checkInMonthsKey = "settings.subscriptions.checkInMonths"
+    static let checkInMonthsKey = SettingsKey.checkInMonths
 
     /// Months between check-ins; 0 means off. Every 3 months by default.
     static var checkInMonths: Int {

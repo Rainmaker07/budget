@@ -2,12 +2,42 @@ import CoreData
 
 /// Owns the Core Data stack.
 ///
-/// Uses `NSPersistentCloudKitContainer` from day one, with CloudKit switched
-/// off for now. v0.5 turns on iCloud sync and adds a second store for
-/// budgets shared with a partner — that needs a CloudKit container ID and an
-/// Apple Developer team, which this version doesn't require.
+/// With iCloud sync on (Settings) it mirrors your private store and opens a
+/// second one for a budget a partner shared with you. If the data can't be
+/// opened, `problem` says why; it never starts an empty budget in its place.
 final class PersistenceController {
-    static let shared = PersistenceController(inMemory: LaunchOptions.isDemo)
+    /// Replaced only by `reopen()`, before any screen uses the data.
+    nonisolated(unsafe) private(set) static var shared = PersistenceController(inMemory: LaunchOptions.isDemo)
+
+    /// Why the data couldn't be opened (nil: all is well). Nothing may read
+    /// or write while this is set; `Launcher` shows what can be done.
+    private(set) var problem: StartProblem?
+
+    /// iCloud couldn't start, so the data was opened without it.
+    private(set) var cloudError: String?
+
+    /// The files behind the stores, for moving damaged ones aside.
+    private(set) var storeURLs: [URL] = []
+
+    /// Closes the data and opens it again: after unlocking, "Try again", or
+    /// switching iCloud on before there is a budget.
+    @MainActor
+    static func reopen() {
+        let coordinator = shared.container.persistentStoreCoordinator
+        for store in coordinator.persistentStores { try? coordinator.remove(store) }
+        ICloudSync.activeThisLaunch = false
+        ICloudStatus.shared.startupError = nil
+        shared = PersistenceController(inMemory: LaunchOptions.isDemo)
+    }
+
+    /// Whether the file exists but can't be read, which is what a locked
+    /// iPhone does with Tide's data (it's encrypted until you unlock).
+    nonisolated static func isLockedAway(_ url: URL) -> Bool {
+        guard FileManager.default.fileExists(atPath: url.path) else { return false }
+        let file = open(url.path, O_RDONLY)
+        guard file < 0 else { close(file); return false }
+        return errno == EPERM || errno == EACCES
+    }
 
     let container: NSPersistentCloudKitContainer
 
@@ -83,31 +113,52 @@ final class PersistenceController {
             descriptions = ICloudSync.isParticipant ? [shared, description] : [description, shared]
         }
         container.persistentStoreDescriptions = descriptions
+        storeURLs = inMemory ? [] : [description.url, sharedURL].compactMap { $0 }
 
-        for url in [description.url, sharedURL].compactMap({ $0 }) where !inMemory {
+        // iCloud can start Tide in the background while the iPhone is locked.
+        if storeURLs.contains(where: Self.isLockedAway) {
+            problem = .locked
+            return
+        }
+        for url in storeURLs {
             do {
                 try StoreMigrator.migrateIfNeeded(storeAt: url)
+            } catch StoreMigrator.MigrationError.unknownModel {
+                problem = .newerVersion
+                return
             } catch {
-                fatalError("Tides could not upgrade its data store: \(error)")
+                problem = .upgrade(ICloudSync.describeFully(error))
+                return
             }
         }
 
+        // The first failure counts, whichever store it is.
         nonisolated(unsafe) var loadError: Error?
-        container.loadPersistentStores { _, error in loadError = error }
+        container.loadPersistentStores { _, error in loadError = loadError ?? error }
         if let loadError, usesCloud {
             // iCloud couldn't start (no iCloud capability in this build, say):
             // open the same data without it instead of not at all.
-            let plain = description.copy() as! NSPersistentStoreDescription // swiftlint:disable:this force_cast
-            plain.cloudKitContainerOptions = nil
-            container.persistentStoreDescriptions = [plain]
+            let coordinator = container.persistentStoreCoordinator
+            for store in coordinator.persistentStores { try? coordinator.remove(store) }
+            // A partner's budget is in the shared store: that one, too.
+            container.persistentStoreDescriptions = (ICloudSync.isParticipant ? descriptions : [description]).map { original in
+                let plain = original.copy() as! NSPersistentStoreDescription // swiftlint:disable:this force_cast
+                plain.cloudKitContainerOptions = nil
+                return plain
+            }
             nonisolated(unsafe) var retryError: Error?
-            container.loadPersistentStores { _, error in retryError = error }
-            if let retryError { fatalError("Tides could not open its data store: \(retryError)") }
+            container.loadPersistentStores { _, error in retryError = retryError ?? error }
+            if let retryError {
+                problem = .open(ICloudSync.describeFully(retryError))
+                return
+            }
+            if ICloudSync.isParticipant, let sharedURL { sharedStore = coordinator.persistentStore(for: sharedURL) }
             let message = loadError.localizedDescription
+            cloudError = message
             Task { @MainActor in ICloudStatus.shared.startupError = message }
         } else if let loadError {
-            // A store that can't open is unrecoverable at this stage.
-            fatalError("Tides could not open its data store: \(loadError)")
+            problem = .open(ICloudSync.describeFully(loadError))
+            return
         } else if usesCloud {
             ICloudSync.activeThisLaunch = true
             if let sharedURL { sharedStore = container.persistentStoreCoordinator.persistentStore(for: sharedURL) }
@@ -160,4 +211,40 @@ final class PersistenceController {
         DemoData.populate(controller.viewContext)
         return controller
     }()
+}
+
+/// Why Tides can't show your budget right now.
+enum StartProblem: Equatable {
+    /// Started while the iPhone is locked: opens by itself after unlocking.
+    case locked
+    /// The data was made by a newer version of Tides.
+    case newerVersion
+    case upgrade(String)
+    case open(String)
+    /// The budget a partner shared isn't here (yet).
+    case sharedMissing
+    /// iCloud hasn't answered, so whether it holds a budget isn't known.
+    case cloudSilent
+    /// iCloud couldn't start and this device has no budget of its own.
+    case cloudFailed(String)
+}
+
+extension PersistenceController {
+    /// Moves the damaged data files out of the way, keeping them under a new
+    /// name in the same folder (nothing is deleted). Close the stores first.
+    nonisolated static func moveAside(_ urls: [URL], now: Date = .now) throws {
+        let files = FileManager.default
+        let stamp = now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false)).replacingOccurrences(of: ":", with: "-")
+        for url in urls {
+            let folder = url.deletingLastPathComponent()
+            let name = url.deletingPathExtension().lastPathComponent
+            let aside = "\(name) kept \(stamp)"
+            let pairs = ["", "-wal", "-shm"].map { ("\(name).sqlite\($0)", "\(aside).sqlite\($0)") }
+                // Photos and other large values live beside the file.
+                + [(".\(name)_SUPPORT", ".\(aside)_SUPPORT")]
+            for (old, new) in pairs where files.fileExists(atPath: folder.appendingPathComponent(old).path) {
+                try files.moveItem(at: folder.appendingPathComponent(old), to: folder.appendingPathComponent(new))
+            }
+        }
+    }
 }

@@ -43,6 +43,8 @@ final class AppModel {
     /// A newer backup from another device found in the sync folder, waiting for a choice.
     var pendingSync: RestoreRequest?
     var pocketFilter: NSManagedObjectID?
+    /// An account Wealth should open (a Spotlight result).
+    var accountRequest: NSManagedObjectID?
     /// Something asked Activity to filter (a tapped card on Home).
     var activityRequest: ActivityRequest?
     /// Quick Add opens with the receipt scanner (Control Center → Scan receipt).
@@ -112,6 +114,10 @@ final class AppModel {
         observers.add(.NSCalendarDayChanged) { [weak self] _ in
             MainActor.assumeIsolated { self?.dayChanged() }
         }
+        // Balances in other currencies are worked out again.
+        observers.add(.tideRatesChanged) { [weak self] _ in
+            MainActor.assumeIsolated { self?.ratesChanged() }
+        }
         observers.add(.tideMonthStartChanged) { [weak self] _ in
             MainActor.assumeIsolated { self?.monthStartChanged() }
         }
@@ -120,6 +126,9 @@ final class AppModel {
                 MainActor.assumeIsolated {
                     if let self { SpotlightIndexer.shared.scheduleReindex(context: self.context) }
                 }
+            }
+            observers.add(.tideNotificationTapped) { [weak self] _ in
+                MainActor.assumeIsolated { self?.openTappedNotification() }
             }
             observers.add(.tideControlAction) { [weak self] note in
                 let action = (note.userInfo?["action"] as? String).flatMap(ControlAction.init(rawValue:))
@@ -166,8 +175,8 @@ final class AppModel {
         if fixedPoints > 0 {
             notice = "Rounded \(fixedPoints) suggested RevPoints \(fixedPoints == 1 ? "amount" : "amounts") down by 0,01, the way Revolut counts them."
         }
-        if !LaunchOptions.isDemo, !UserDefaults.standard.bool(forKey: "fix.revolutStartedDates") {
-            UserDefaults.standard.set(true, forKey: "fix.revolutStartedDates")
+        if !LaunchOptions.isDemo, !UserDefaults.standard.bool(forKey: SettingsKey.fixedRevolutDates) {
+            UserDefaults.standard.set(true, forKey: SettingsKey.fixedRevolutDates)
             let fixed = RevolutImport.fixStartedDates(household, context: context)
             if fixed > 0 {
                 notice = "Updated the date on \(fixed) Revolut \(fixed == 1 ? "transaction" : "transactions") to when it started (not when Revolut completed it)."
@@ -182,6 +191,14 @@ final class AppModel {
         DataStamp.bump()
         pendingScope.everything = true
         scheduleRefresh(dataChanged: true)
+    }
+
+    private func ratesChanged() {
+        AccountStore.invalidateCache()
+        ModelCache.clear()
+        DataStamp.bump()
+        dataVersion = Self.nextVersion()
+        scheduleRefresh()
     }
 
     private func cloudCaughtUp() {
@@ -208,6 +225,7 @@ final class AppModel {
     /// due, move to the new month if one started, refresh exchange rates.
     func becameActive() {
         handleControlAction()
+        openTappedNotification()
         if !ICloudSync.activeThisLaunch {
             RecurringStore.postDue(in: household, context: context)
         } else if ICloudStatus.shared.isCaughtUp {
@@ -290,7 +308,12 @@ final class AppModel {
 
     /// After restoring a backup the household object may have changed.
     func reload() {
-        household = HouseholdBootstrap.ensureHousehold(in: context)
+        do {
+            household = try HouseholdBootstrap.existing(in: context) ?? HouseholdBootstrap.create(in: context)
+        } catch {
+            notice = "Your data couldn't be read: \(error.localizedDescription)"
+            return
+        }
         PlaceStore.backfill(household, context: context)
         refresh()
     }
@@ -356,19 +379,47 @@ final class AppModel {
         }
     }
 
-    /// A Spotlight result was tapped: show it in Activity.
+    /// A notification was tapped: show what it's about.
+    func openTappedNotification() {
+        guard let id = NotificationPresenter.tapped else { return }
+        NotificationPresenter.tapped = nil
+        if id.hasPrefix("tide.n.large."), let entry = entry(withID: String(id.dropFirst("tide.n.large.".count))) {
+            selectedTab = .activity
+            activityRequest = .entry(entry.objectID)
+        } else if id.hasPrefix("tide.bill.") {
+            selectedTab = .home
+        } else if id.hasPrefix("tide.n.") {
+            selectedTab = .plan
+        }
+    }
+
+    private func entry(withID text: String) -> LedgerEntry? {
+        guard let id = UUID(uuidString: text) else { return nil }
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        request.predicate = NSPredicate(format: "id == %@", id as NSUUID)
+        request.fetchLimit = 1
+        return context.readAll(request).first
+    }
+
+    /// A Spotlight result was tapped: open the transaction or account, or
+    /// list a place's transactions.
     func openSpotlight(identifier: String) {
         selectedTab = .activity
         if let text = SpotlightIndexer.searchText(for: identifier) {
             activityRequest = .search(text)
-        } else if identifier.hasPrefix("tx:"), let url = URL(string: String(identifier.dropFirst(3))),
-                  let id = context.persistentStoreCoordinator?.managedObjectID(forURIRepresentation: url),
-                  let entry = try? context.existingObject(with: id) as? LedgerEntry {
-            activityRequest = .search(entry.title)
-        } else if identifier.hasPrefix("account:"), let url = URL(string: String(identifier.dropFirst(8))),
-                  let id = context.persistentStoreCoordinator?.managedObjectID(forURIRepresentation: url) {
-            accountFilter = id
+        } else if identifier.hasPrefix("tx:"), let entry = object(String(identifier.dropFirst(3))) as? LedgerEntry {
+            activityRequest = .entry(entry.objectID)
+        } else if identifier.hasPrefix("account:"), let account = object(String(identifier.dropFirst(8))) as? Account {
+            selectedTab = .wealth
+            accountRequest = account.objectID
         }
+    }
+
+    /// The object behind a saved address, if it still exists.
+    func object(_ address: String) -> NSManagedObject? {
+        guard let url = URL(string: address),
+              let id = context.persistentStoreCoordinator?.managedObjectID(forURIRepresentation: url) else { return nil }
+        return try? context.existingObject(with: id)
     }
 
     func money(_ amount: Decimal) -> Money {
@@ -397,6 +448,8 @@ enum ActivityRequest: Equatable {
     case monthIncome(MonthKey)
     /// A Spotlight result: search for its name.
     case search(String)
+    /// Open one transaction.
+    case entry(NSManagedObjectID)
 }
 
 #if os(iOS)

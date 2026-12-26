@@ -186,6 +186,11 @@ struct WealthView: View {
                     AccountDetailView(account: account)
                 }
             }
+            .onChange(of: model.accountRequest, initial: true) {
+                guard let id = model.accountRequest else { return }
+                model.accountRequest = nil
+                path = NavigationPath([id])
+            }
             .task {
                 if LaunchOptions.opensMetals, path.isEmpty,
                    let metals = model.household.accountList.first(where: { $0.kind == .metals }) {

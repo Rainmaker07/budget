@@ -24,7 +24,7 @@ struct MacActivityView: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
-    @AppStorage("settings.verify.enabled") private var verifyEnabled = false
+    @AppStorage(SettingsKey.verifyEnabled) private var verifyEnabled = false
 
     @FetchRequest(fetchRequest: MacActivityView.entriesRequest)
     private var entries: FetchedResults<LedgerEntry>
@@ -108,6 +108,14 @@ struct MacActivityView: View {
                 timeFrame = .any
                 filter = .all
                 search = text
+            case .entry(let id):
+                timeFrame = .any
+                filter = .all
+                advanced = AdvancedFilter()
+                model.accountFilter = nil
+                model.pocketFilter = nil
+                selection = id
+                showsInspector = true
             }
         }
         .onChange(of: sort) {

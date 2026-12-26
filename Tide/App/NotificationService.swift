@@ -38,8 +38,8 @@ enum NotificationService {
         UserDefaults.standard.object(forKey: kind.key) as? Bool ?? true
     }
 
-    private static let sentKey = "notify.sent"
-    private static let seededKey = "notify.seeded"
+    private static let sentKey = SettingsKey.notificationsSent
+    private static let seededKey = SettingsKey.notificationsSeeded
     private static var checkTask: Task<Void, Never>?
 
     /// Checks soon after the data stops changing.
@@ -71,11 +71,12 @@ enum NotificationService {
         let fresh = items.filter { !known.contains($0.id) }
         let seeded = UserDefaults.standard.bool(forKey: seededKey)
         // Three at a time; the rest aren't marked, so they follow later.
+        // One that couldn't be handed over isn't marked either.
         let visible = seeded ? Array(fresh.filter { !$0.title.isEmpty }.prefix(3)) : []
-        let marked = seeded ? visible + fresh.filter { $0.title.isEmpty } : fresh
-        UserDefaults.standard.set(remember(marked.map(\.id), in: sent), forKey: sentKey)
+        let handedOver = visible.isEmpty ? [] : await deliver(visible)
+        let marked = seeded ? handedOver + fresh.filter { $0.title.isEmpty }.map(\.id) : fresh.map(\.id)
+        UserDefaults.standard.set(remember(marked, in: sent), forKey: sentKey)
         UserDefaults.standard.set(true, forKey: seededKey)
-        if !visible.isEmpty { await deliver(visible) }
         await scheduleBills(model)
     }
 
@@ -117,7 +118,7 @@ enum NotificationService {
             let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
             request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND isPending == NO AND date >= %@ AND date <= %@",
                                                                 household, now.addingTimeInterval(-2 * 86_400) as NSDate, now as NSDate))
-            for entry in (try? context.fetch(request)) ?? [] where entry.kind == .expense {
+            for entry in context.readAll(request) where entry.kind == .expense {
                 guard let category = entry.category, let date = entry.date, let id = entry.id else { continue }
                 let history = ((category.entries as? Set<LedgerEntry>) ?? [])
                     .filter { $0.kind == .expense && !$0.isPending && ($0.date ?? .distantFuture) < date && $0 != entry }
@@ -153,14 +154,18 @@ enum NotificationService {
         return items
     }
 
-    private static func deliver(_ items: [Item]) async {
+    /// Returns the ones dealt with: handed to the system, or not wanted
+    /// (notifications are off for Tides).
+    private static func deliver(_ items: [Item]) async -> [String] {
+        let all = items.map(\.id)
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         if settings.authorizationStatus == .notDetermined {
-            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return all }
         } else if settings.authorizationStatus == .denied {
-            return
+            return all
         }
+        var done: [String] = []
         for item in items {
             let content = UNMutableNotificationContent()
             content.title = item.title
@@ -168,8 +173,9 @@ enum NotificationService {
             content.sound = .default
             let request = UNNotificationRequest(identifier: "tide.n.\(item.id)", content: content,
                                                 trigger: UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false))
-            try? await center.add(request)
+            if (try? await center.add(request)) != nil { done.append(item.id) }
         }
+        return done
     }
 
     private static func signature(_ title: String, _ body: String, _ fire: DateComponents?) -> String {
@@ -227,4 +233,32 @@ enum NotificationService {
                                                         trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)))
         }
     }
+}
+
+/// Shows Tides' notifications while it's open, too (iOS keeps them silent
+/// otherwise, and most are found out right after you add something), and
+/// opens what a tapped one is about.
+final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = NotificationPresenter()
+    /// A tapped notification, until a budget is open to show it in.
+    @MainActor static var tapped: String?
+
+    static func install() {
+        UNUserNotificationCenter.current().delegate = shared
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
+        -> UNNotificationPresentationOptions { [.banner, .list, .sound] }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let id = response.notification.request.identifier
+        await MainActor.run {
+            Self.tapped = id
+            NotificationCenter.default.post(name: .tideNotificationTapped, object: nil)
+        }
+    }
+}
+
+extension Notification.Name {
+    static let tideNotificationTapped = Notification.Name("tide.notificationTapped")
 }

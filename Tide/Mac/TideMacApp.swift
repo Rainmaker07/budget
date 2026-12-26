@@ -10,35 +10,28 @@ import TideKit
 /// iPhone and the Mac with backups or a sync folder until iCloud sync.
 @main
 struct TideMacApp: App {
-    /// Nil while a new Mac still looks for its budget in iCloud.
-    @State private var model: AppModel?
+    @State private var launcher = Launcher()
+    private var model: AppModel? { launcher.model }
     @State private var lock = AppLock()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openWindow) private var openWindow
     @NSApplicationDelegateAdaptor(TideMacDelegate.self) private var appDelegate
 
-    init() {
-        let persistence = PersistenceController.shared
-        if LaunchOptions.isDemo {
-            DemoData.populate(persistence.viewContext, mode: LaunchOptions.budgetMode ?? .limits)
-        }
-        let waits = ICloudSync.needsWait(persistence.viewContext)
-        _model = State(initialValue: waits ? nil : AppModel(context: persistence.viewContext))
-        // iCloud tells the Mac about changes with silent pushes.
-        if ICloudSync.activeThisLaunch { NSApplication.shared.registerForRemoteNotifications() }
-    }
-
     var body: some Scene {
         WindowGroup("Tides", id: "main") {
-            if let model {
-                MacWindowRoot(primary: model, lock: lock)
-            } else {
-                CloudWaitView(context: PersistenceController.shared.viewContext) {
-                    // Another window may have finished first.
-                    if model == nil { model = AppModel(context: PersistenceController.shared.viewContext) }
-                    model?.becameActive()
+            Group {
+                switch launcher.stage {
+                case .ready(let model): MacWindowRoot(primary: model, lock: lock)
+                case .setup(let model):
+                    WelcomeSetupView { launcher.finishSetup() }
+                        .environment(model)
+                        .environment(\.managedObjectContext, model.context)
+                case .welcome: WelcomeView(launcher: launcher)
+                case .waiting: CloudWaitView(launcher: launcher)
+                case .problem(let problem): StartProblemView(launcher: launcher, problem: problem)
                 }
             }
+            .onChange(of: SharingService.shared.needsRestart, initial: true) { launcher.invitationAccepted() }
         }
         .defaultSize(width: 1320, height: 860)
         .windowToolbarStyle(.unified)
@@ -47,7 +40,7 @@ struct TideMacApp: App {
             switch scenePhase {
             case .active:
                 lock.willBecomeActive()
-                model?.becameActive()
+                launcher.becameActive()
             case .background:
                 lock.didEnterBackground()
             default:

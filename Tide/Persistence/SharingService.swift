@@ -21,7 +21,7 @@ final class SharingService {
     var needsRestart = false
     var message: String?
 
-    private static let pendingKey = "sync.pendingShare"
+    private static let pendingKey = SettingsKey.pendingShare
     private init() {}
 
     struct Prepared: @unchecked Sendable {
@@ -88,10 +88,10 @@ final class SharingService {
         guard !ICloudSync.isParticipant, let shared = persistence.sharedStore else { return }
         let budgets = NSFetchRequest<NSManagedObject>(entityName: "Household")
         budgets.affectedStores = [shared]
-        guard ((try? persistence.viewContext.count(for: budgets)) ?? 0) > 0 else { return }
+        guard persistence.viewContext.countAll(budgets) > 0 else { return }
         let own = NSFetchRequest<NSManagedObject>(entityName: "LedgerEntry")
         own.affectedStores = persistence.container.persistentStoreCoordinator.persistentStores.filter { $0 != shared }
-        guard ((try? persistence.viewContext.count(for: own)) ?? 0) == 0 else {
+        guard persistence.viewContext.countAll(own) == 0 else {
             SharingService.shared.message = "A budget shared with you arrived, but this device has transactions of its own, so Tides keeps showing them. Open the invitation link here to switch."
             return
         }
@@ -136,6 +136,12 @@ struct CloudSharingView: UIViewControllerRepresentable {
 
 /// Receives the invitation when the partner opens the link.
 final class TideAppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        NotificationPresenter.install()
+        return true
+    }
+
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
@@ -166,6 +172,10 @@ enum MacSharing {
 }
 
 final class TideMacDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NotificationPresenter.install()
+    }
+
     func application(_ application: NSApplication, userDidAcceptCloudKitShareWith metadata: CKShare.Metadata) {
         SharingService.accept(metadata)
     }

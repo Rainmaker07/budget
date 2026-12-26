@@ -67,7 +67,7 @@ struct AccountPointsSection: View {
         } footer: {
             Text(collects
                  ? "The most specific rate wins: a person at a place, then the place, then the person, then the account. Points keep their decimals."
-                 : "Transactions on this account get a RevPoints field (Settings → RevPoints can fill it in for you).")
+                 : "Transactions on this account get a RevPoints field (Settings → Adding transactions can fill it in for you).")
         }
     }
 

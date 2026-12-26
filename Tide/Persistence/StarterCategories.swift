@@ -115,7 +115,7 @@ extension StarterCategories {
     /// the taxi symbol and Subscriptions its new symbol. Runs once.
     @MainActor
     static func addNew050(_ household: Household, context: NSManagedObjectContext) {
-        let key = "fix.categories050"
+        let key = SettingsKey.addedCategories050
         guard !UserDefaults.standard.bool(forKey: key) else { return }
         UserDefaults.standard.set(true, forKey: key)
         let all = household.categoryList
@@ -148,25 +148,37 @@ extension StarterCategories {
 }
 
 enum HouseholdBootstrap {
-    /// Returns the household, creating a fresh one on first launch.
+    /// The household on this device, nil if there is none. Throws when the
+    /// data can't be read: that is not the same as having no budget.
     @MainActor
-    static func ensureHousehold(in context: NSManagedObjectContext) -> Household {
+    static func existing(in context: NSManagedObjectContext) throws -> Household? {
         let request = NSFetchRequest<Household>(entityName: "Household")
         request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: true)]
         request.fetchLimit = 1
         // A partner's device shows the budget shared with it, even if it once
-        // made an empty one of its own.
-        if ICloudSync.isParticipant, ICloudSync.activeThisLaunch,
-           let shared = PersistenceController.shared.sharedStore,
+        // made one of its own.
+        if ICloudSync.isParticipant, let shared = PersistenceController.shared.sharedStore,
            context.persistentStoreCoordinator === shared.persistentStoreCoordinator {
             request.affectedStores = [shared]
-            if let existing = try? context.fetch(request).first { return existing }
-            request.affectedStores = nil
         }
-        if let existing = try? context.fetch(request).first {
-            return existing
-        }
+        return try context.fetch(request).first
+    }
 
+    /// Returns the household, creating a fresh one if there is none. The app
+    /// asks first (`Launcher`), so a failed read never gets this far.
+    @MainActor
+    static func ensureHousehold(in context: NSManagedObjectContext) -> Household {
+        do {
+            if let found = try existing(in: context) { return found }
+        } catch {
+            fatalError("Tides could not read its data store: \(error)")
+        }
+        return create(in: context)
+    }
+
+    /// A new budget: one person, one account and the starter categories.
+    @MainActor
+    static func create(in context: NSManagedObjectContext) -> Household {
         let household = Household(context: context)
         household.name = "Our Budget"
         household.baseCurrency = CurrencyCode.eur.rawValue

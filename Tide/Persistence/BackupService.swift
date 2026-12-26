@@ -156,7 +156,10 @@ enum BackupService {
     @discardableResult
     static func restore(_ root: [String: Any], mode: RestoreMode, context: NSManagedObjectContext) throws -> Int {
         if context.hasChanges { try context.save() }
-        try AutoBackup.save(context: context, reason: "before restore")
+        // Nothing to back up when a new or repaired Tides restores a backup.
+        if try context.count(for: NSFetchRequest<NSManagedObject>(entityName: "Household")) > 0 {
+            try AutoBackup.save(context: context, reason: "before restore")
+        }
         do {
             return try apply(root, mode: mode, context: context)
         } catch {
@@ -183,7 +186,7 @@ enum BackupService {
             for entity in model.entities {
                 guard let name = entity.name else { continue }
                 var map: [UUID: NSManagedObject] = [:]
-                for object in (try? context.fetch(NSFetchRequest<NSManagedObject>(entityName: name))) ?? [] {
+                for object in try context.fetch(NSFetchRequest<NSManagedObject>(entityName: name)) {
                     if let id = object.value(forKey: "id") as? UUID { map[id] = object }
                 }
                 existingByID[name] = map
@@ -253,7 +256,7 @@ private struct MergeMatcher {
     init(context: NSManagedObjectContext) {
         let request = NSFetchRequest<Household>(entityName: "Household")
         request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: true)]
-        household = try? context.fetch(request).first
+        household = context.readAll(request).first
     }
 
     func match(entity: String, record: [String: Any], resolved: [UUID: NSManagedObject]) -> NSManagedObject? {

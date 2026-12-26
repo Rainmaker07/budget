@@ -73,8 +73,8 @@ enum RevolutImport {
 
     /// Names you said aren't your accounts (people, shops…).
     static var notMine: Set<String> {
-        get { Set(defaults.stringArray(forKey: "revolut.notMine") ?? []) }
-        set { defaults.set(Array(newValue), forKey: "revolut.notMine") }
+        get { Set(defaults.stringArray(forKey: SettingsKey.revolutNotMine) ?? []) }
+        set { defaults.set(Array(newValue), forKey: SettingsKey.revolutNotMine) }
     }
 
     /// `Revolut.nameKey` of every label on every account → account key.
@@ -94,7 +94,7 @@ enum RevolutImport {
         request.predicate = NSPredicate(format: "household == %@ AND (externalID BEGINSWITH %@ OR externalID BEGINSWITH %@ OR externalID BEGINSWITH %@)",
                                         household, "revolut|", "sparkasse|", "comdirect|")
         var ids = Set<String>()
-        for entry in (try? context.fetch(request)) ?? [] {
+        for entry in context.readAll(request) {
             for part in (entry.externalID ?? "").components(separatedBy: " & ") { ids.insert(part) }
         }
         return ids
@@ -115,7 +115,7 @@ enum RevolutImport {
         // German banks list booking days without a time.
         func dateOnly(_ id: String?) -> Bool { (id ?? "").hasPrefix("sparkasse|") || (id ?? "").hasPrefix("comdirect|") }
         let itemIsDateOnly = dateOnly(item.id)
-        return ((try? context.fetch(request)) ?? []).contains { entry in
+        return context.readAll(request).contains { entry in
             guard entry.original.amount == item.amount, let date = entry.date,
                   entry.pocket.map({ key($0) }) == item.pocket, entry.toPocket.map({ key($0) }) == item.toPocket else { return false }
             let close = abs(date.timeIntervalSince(item.date)) <= 600
@@ -132,7 +132,7 @@ enum RevolutImport {
                                         household, (item.kind == .expense ? EntryKind.expense : .income).rawValue, account,
                                         EntrySource.manual.rawValue,
                                         item.date.addingTimeInterval(-86_400 * 1.5) as NSDate, item.date.addingTimeInterval(86_400 * 1.5) as NSDate)
-        return ((try? context.fetch(request)) ?? []).contains { $0.original.amount == item.amount && $0.original.currency == item.currency }
+        return context.readAll(request).contains { $0.original.amount == item.amount && $0.original.currency == item.currency }
     }
 
     // MARK: Started dates (0.4.5)
@@ -146,7 +146,7 @@ enum RevolutImport {
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         request.predicate = NSPredicate(format: "household == %@ AND externalID BEGINSWITH %@", household, "revolut|")
         var count = 0
-        for entry in (try? context.fetch(request)) ?? [] {
+        for entry in context.readAll(request) {
             guard let id = entry.externalID, !id.hasSuffix("#fee"), let current = entry.date,
                   let started = Revolut.startedDate(fromImportID: id) else { continue }
             let delay = current.timeIntervalSince(started)
@@ -273,7 +273,7 @@ enum RevolutImport {
 
     private static func base(_ item: Revolut.Item, household: Household) -> Decimal {
         guard item.currency != household.currency,
-              let rate = ExchangeRateService.shared.rates?.rate(from: item.currency, to: household.currency, on: item.date)
+              let rate = ExchangeRateService.shared.rate(from: item.currency, to: household.currency, on: item.date)
         else { return item.amount }
         return rate.convert(Money(item.amount, item.currency)).amount
     }

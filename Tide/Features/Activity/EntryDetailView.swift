@@ -24,7 +24,7 @@ struct EntryDetailView: View {
     @State private var assigningTrip = false
     @State private var showsReceipt = false
     @State private var addingOtherPayer = false
-    @AppStorage("settings.verify.enabled") private var verifyEnabled = false
+    @AppStorage(SettingsKey.verifyEnabled) private var verifyEnabled = false
 
     var body: some View {
         let currency = model.currency

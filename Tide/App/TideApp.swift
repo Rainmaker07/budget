@@ -5,20 +5,10 @@ import TideKit
 #if os(iOS)
 @main
 struct TideApp: App {
-    /// Nil while a new device still looks for its budget in iCloud.
-    @State private var model: AppModel?
+    @State private var launcher = Launcher()
     @State private var lock = AppLock()
     @Environment(\.scenePhase) private var scenePhase
     @UIApplicationDelegateAdaptor(TideAppDelegate.self) private var appDelegate
-
-    init() {
-        let persistence = PersistenceController.shared
-        if LaunchOptions.isDemo {
-            DemoData.populate(persistence.viewContext, mode: LaunchOptions.budgetMode ?? .limits)
-        }
-        let waits = ICloudSync.needsWait(persistence.viewContext)
-        _model = State(initialValue: waits ? nil : AppModel(context: persistence.viewContext))
-    }
 
     private func root(_ model: AppModel) -> some View {
         RootView()
@@ -45,23 +35,28 @@ struct TideApp: App {
 
     var body: some Scene {
         WindowGroup {
-            if let model {
-                root(model)
-            } else {
-                CloudWaitView(context: PersistenceController.shared.viewContext) {
-                    model = AppModel(context: PersistenceController.shared.viewContext)
-                    model?.becameActive()
+            Group {
+                switch launcher.stage {
+                case .ready(let model): root(model)
+                case .setup(let model):
+                    WelcomeSetupView { launcher.finishSetup() }
+                        .environment(model)
+                        .environment(\.managedObjectContext, model.context)
+                case .welcome: WelcomeView(launcher: launcher)
+                case .waiting: CloudWaitView(launcher: launcher)
+                case .problem(let problem): StartProblemView(launcher: launcher, problem: problem)
                 }
             }
+            .onChange(of: SharingService.shared.needsRestart, initial: true) { launcher.invitationAccepted() }
         }
         .onChange(of: scenePhase) {
             switch scenePhase {
             case .active:
                 lock.willBecomeActive()
-                model?.becameActive()
+                launcher.becameActive()
             case .background:
                 lock.didEnterBackground()
-                model?.syncWriteOnExit()
+                launcher.model?.syncWriteOnExit()
             default:
                 break
             }

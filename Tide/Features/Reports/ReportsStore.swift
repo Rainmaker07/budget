@@ -119,7 +119,7 @@ enum ReportsStore {
             request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
             // Loaded together instead of one lookup per transaction later.
             request.relationshipKeyPathsForPrefetching = ["category", "splits", "place"]
-            return (try? context.fetch(request)) ?? []
+            return context.readAll(request)
         }
     }
 
@@ -404,7 +404,7 @@ enum ReportsStore {
             request.returnsDistinctResults = true
             request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND kindRaw == %@ AND isPending == NO AND countryCode != nil",
                                                                 household, EntryKind.expense.rawValue))
-            let codes = ((try? context.fetch(request)) ?? []).compactMap { $0["countryCode"] as? String }
+            let codes = context.readAll(request).compactMap { $0["countryCode"] as? String }
             return Set(codes).union([household.home])
         }
     }

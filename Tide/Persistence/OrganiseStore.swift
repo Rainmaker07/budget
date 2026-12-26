@@ -67,7 +67,7 @@ enum OrganiseStore {
         request.predicate = NSPredicate(format: "household == %@", household)
         request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
         var result: [Suggestion] = []
-        for entry in (try? context.fetch(request)) ?? [] where entry.kind == .expense || entry.kind == .income {
+        for entry in context.readAll(request) where entry.kind == .expense || entry.kind == .income {
             guard let place = entry.placeName, !place.isEmpty else { continue }
             let skipped = entry.skippedRuleIDs
             for rule in rules {

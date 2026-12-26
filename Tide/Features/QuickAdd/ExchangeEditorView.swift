@@ -80,7 +80,7 @@ struct ExchangeTarget: Identifiable {
 @MainActor
 enum ExchangeService {
     static func rate(from: CurrencyCode, to: CurrencyCode, on date: Date) -> ExchangeRate? {
-        ExchangeRateService.shared.rates?.rate(from: from, to: to, on: date)
+        ExchangeRateService.shared.rate(from: from, to: to, on: date)
     }
 }
 

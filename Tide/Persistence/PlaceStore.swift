@@ -7,7 +7,7 @@ enum PlaceStore {
     static func all(in household: Household, context: NSManagedObjectContext) -> [Place] {
         let request = NSFetchRequest<Place>(entityName: "Place")
         request.predicate = NSPredicate(format: "household == %@", household)
-        return (try? context.fetch(request)) ?? []
+        return context.readAll(request)
     }
 
     static func find(named name: String, in household: Household, context: NSManagedObjectContext) -> Place? {
@@ -57,7 +57,8 @@ enum PlaceStore {
     static func backfill(_ household: Household, context: NSManagedObjectContext) {
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         request.predicate = NSPredicate(format: "household == %@ AND place == nil AND payee != nil AND payee != ''", household)
-        guard let entries = try? context.fetch(request), !entries.isEmpty else { return }
+        let entries = context.readAll(request)
+        guard !entries.isEmpty else { return }
 
         var existing: [String: Place] = [:]
         for place in all(in: household, context: context) {
@@ -104,7 +105,7 @@ enum PlaceStore {
             request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND place != nil", household))
             request.relationshipKeyPathsForPrefetching = ["place"]
             var counts: [NSManagedObjectID: (place: Place, count: Int, last: Date)] = [:]
-            for entry in (try? context.fetch(request)) ?? [] {
+            for entry in context.readAll(request) {
                 guard let place = entry.place else { continue }
                 let date = entry.date ?? .distantPast
                 var item = counts[place.objectID] ?? (place, 0, .distantPast)

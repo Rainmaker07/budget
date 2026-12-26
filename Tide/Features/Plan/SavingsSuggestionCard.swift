@@ -8,7 +8,7 @@ import TideKit
 struct SavingsSuggestionCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
-    @AppStorage("savings.suggestion.ignoredMonth") private var ignoredMonth = ""
+    @AppStorage(SettingsKey.savingsSuggestionIgnored) private var ignoredMonth = ""
     @State private var suggestion: SavingsSuggester.Suggestion?
     @State private var goalsByID: [String: SavingsGoal] = [:]
 

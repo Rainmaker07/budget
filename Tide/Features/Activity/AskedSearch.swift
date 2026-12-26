@@ -78,7 +78,7 @@ struct AskedSearch {
             if stamp == DataStamp.value { return cached }
             func names<T: NSManagedObject>(_ type: T.Type, _ entity: String, _ key: String) -> [String] {
                 let request = NSFetchRequest<T>(entityName: entity)
-                return ((try? context.fetch(request)) ?? []).compactMap { $0.value(forKey: key) as? String }
+                return context.readAll(request).compactMap { $0.value(forKey: key) as? String }
             }
             cached = SearchVocabulary(categories: names(BudgetCategory.self, "BudgetCategory", "name"),
                                       places: names(Place.self, "Place", "name"),

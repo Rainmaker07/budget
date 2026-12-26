@@ -14,14 +14,14 @@ enum PointsStore {
             ])
         }
         request.predicate = predicate
-        return (try? context.fetch(request)) ?? []
+        return context.readAll(request)
     }
 
     static func redemptions(_ household: Household, context: NSManagedObjectContext) -> [PointsRedemption] {
         let request = NSFetchRequest<PointsRedemption>(entityName: "PointsRedemption")
         request.predicate = NSPredicate(format: "household == %@", household)
         request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
-        return (try? context.fetch(request)) ?? []
+        return context.readAll(request)
     }
 
     struct Month: Identifiable {
@@ -214,7 +214,7 @@ enum PointsStore {
     static func recalculation(_ household: Household, context: NSManagedObjectContext) -> Recalculation {
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         request.predicate = NSPredicate(format: "household == %@ AND kindRaw == %@ AND pointsManual == NO", household, EntryKind.expense.rawValue)
-        let entries = (try? context.fetch(request)) ?? []
+        let entries = context.readAll(request)
         var changes: [(entry: LedgerEntry, points: Decimal)] = []
         var before: Decimal = 0, after: Decimal = 0
         for entry in entries {
@@ -261,7 +261,7 @@ enum PointsStore {
         request.relationshipKeyPathsForPrefetching = ["account", "category", "place", "payer"]
         var changes: [(entry: LedgerEntry, points: Decimal)] = []
         var after: Decimal = 0
-        for entry in (try? context.fetch(request)) ?? [] where entry.points == 0 {
+        for entry in context.readAll(request) where entry.points == 0 {
             guard let points = pointsFromRate(for: entry) else { continue }
             changes.append((entry, points))
             after += points
@@ -281,13 +281,13 @@ enum PointsStore {
     /// typed points stay. Runs once; returns how many changed.
     @discardableResult
     static func fixRounding055(_ household: Household, context: NSManagedObjectContext) -> Int {
-        let key = "fix.points055"
+        let key = SettingsKey.roundedPoints055
         guard !UserDefaults.standard.bool(forKey: key) else { return 0 }
         UserDefaults.standard.set(true, forKey: key)
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         request.predicate = NSPredicate(format: "household == %@ AND pointsManual == NO AND pointsEarned != 0", household)
         var changed = 0
-        for entry in (try? context.fetch(request)) ?? [] {
+        for entry in context.readAll(request) {
             guard let rate = rate(account: entry.account, member: entry.payer, place: entry.place) else { continue }
             let cut = RevPoints.points(for: entry.base, rate: rate)
             if entry.points - cut == Decimal(string: "0.01")! {
@@ -307,7 +307,7 @@ enum PointsStore {
     static func upgrade(_ household: Household, context: NSManagedObjectContext) {
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         request.predicate = NSPredicate(format: "household == %@ AND rewardPoints != 0", household)
-        for entry in (try? context.fetch(request)) ?? [] {
+        for entry in context.readAll(request) {
             let old = Decimal(Int(entry.rewardPoints))
             if entry.points == 0 { entry.points = old }
             let euros = AppSettings.eurosPerPoint
@@ -333,7 +333,7 @@ enum RewardStore {
         let request = NSFetchRequest<RewardShop>(entityName: "RewardShop")
         request.predicate = NSPredicate(format: "household == %@", household)
         request.sortDescriptors = [NSSortDescriptor(key: "sortOrder", ascending: true)]
-        return (try? context.fetch(request)) ?? []
+        return context.readAll(request)
     }
 
     private static func seededKey(_ household: Household) -> String {

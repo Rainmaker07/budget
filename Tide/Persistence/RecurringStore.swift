@@ -8,7 +8,7 @@ enum RecurringStore {
     static func all(in household: Household, context: NSManagedObjectContext) -> [RecurringRule] {
         let request = NSFetchRequest<RecurringRule>(entityName: "RecurringRule")
         request.predicate = NSPredicate(format: "household == %@", household)
-        return ((try? context.fetch(request)) ?? []).sorted {
+        return context.readAll(request).sorted {
             ($0.nextDate ?? .distantFuture, $0.displayName) < ($1.nextDate ?? .distantFuture, $1.displayName)
         }
     }
@@ -25,7 +25,7 @@ enum RecurringStore {
             let dates = recurrence.occurrences(from: from, through: now)
             // With iCloud, one added by another device may be here already
             // while the item's next date isn't yet.
-            let present = ICloudSync.activeThisLaunch
+            let present = ICloudSync.activeThisLaunch && !dates.isEmpty
                 ? ((rule.entries as? Set<LedgerEntry>) ?? []).compactMap(\.date) : []
             for date in dates where !present.contains(where: { Calendar.current.isDate($0, inSameDayAs: date) }) {
                 makeEntry(for: rule, on: date, context: context)
@@ -39,6 +39,34 @@ enum RecurringStore {
         }
         if context.hasChanges { context.saveReporting() }
         return created
+    }
+
+    /// The same item added twice for one day, which happens when two devices
+    /// are opened before they've heard from each other.
+    struct Doubled: Identifiable {
+        var id: String
+        var entries: [LedgerEntry]
+    }
+
+    /// Doubled items of the last two months you haven't answered about yet.
+    /// Only found here, never removed: which one stays is your choice.
+    static func doubled(in household: Household, context: NSManagedObjectContext, now: Date = .now) -> [Doubled] {
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        request.predicate = NSPredicate(format: "household == %@ AND recurringRule != nil AND date >= %@",
+                                        household, now.addingTimeInterval(-62 * 86_400) as NSDate)
+        let groups = Dictionary(grouping: context.readAll(request).filter { $0.date != nil }) { entry in
+            "\(entry.recurringRule?.id?.uuidString ?? "")|\(Calendar.current.startOfDay(for: entry.date ?? now).timeIntervalSince1970)"
+        }
+        let answered = DataCheck.ignored
+        return groups.filter { $0.value.count > 1 }.map { key, entries in
+            // The one you may have touched first, then the same order everywhere.
+            let ordered = entries.sorted {
+                ($0.isPending ? 1 : 0, $0.id?.uuidString ?? "") < ($1.isPending ? 1 : 0, $1.id?.uuidString ?? "")
+            }
+            return Doubled(id: "recurring.\(key).\(entries.count)", entries: ordered)
+        }
+        .filter { !answered.contains($0.id) }
+        .sorted { ($0.entries[0].date ?? now) > ($1.entries[0].date ?? now) }
     }
 
     /// Where a rule without a next date (older data) goes on: after the last
@@ -91,7 +119,7 @@ enum RecurringStore {
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
         request.predicate = NSPredicate(format: "household == %@ AND isPending == YES", household)
         request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: true)]
-        return (try? context.fetch(request)) ?? []
+        return context.readAll(request)
     }
 
     static func confirm(_ entry: LedgerEntry, context: NSManagedObjectContext) {

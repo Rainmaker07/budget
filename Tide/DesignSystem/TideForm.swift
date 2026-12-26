@@ -43,12 +43,13 @@ struct GlassRowBackground: View {
 }
 
 private struct ListChrome: ViewModifier {
-    @Environment(AppModel.self) private var model
+    /// Nil on the start screens, before a budget is open.
+    @Environment(AppModel.self) private var model: AppModel?
 
     func body(content: Content) -> some View {
         content
             .scrollContentBackground(.hidden)
-            .background { TideBackground(health: model.snapshot.summary.health) }
+            .background { TideBackground(health: model?.snapshot.summary.health ?? .calm) }
     }
 }
 

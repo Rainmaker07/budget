@@ -12,8 +12,7 @@ import Observation
 /// comes with a paid Apple Developer account, and a build signed with it.
 enum ICloudSync {
     static let containerID = "iCloud.app.tide.Tide"
-    private static let key = "sync.icloud"
-    private static let waitedKey = "sync.icloud.waited"
+    private static let key = SettingsKey.iCloudSync
 
     /// Whether the switch is on.
     static var isOn: Bool { UserDefaults.standard.bool(forKey: key) && !LaunchOptions.isDemo }
@@ -25,12 +24,11 @@ enum ICloudSync {
     static func set(_ on: Bool) {
         UserDefaults.standard.set(on, forKey: key)
         if !on {
-            UserDefaults.standard.removeObject(forKey: waitedKey)
             UserDefaults.standard.removeObject(forKey: roleKey)
         }
     }
 
-    private static let roleKey = "sync.role"
+    private static let roleKey = SettingsKey.iCloudRole
 
     /// This device uses a budget a partner shared with you (set when you accept
     /// an invitation); its shared store is then the one new data goes into.
@@ -41,25 +39,31 @@ enum ICloudSync {
     static func becomeParticipant() {
         UserDefaults.standard.set(true, forKey: key)
         UserDefaults.standard.set("participant", forKey: roleKey)
-        UserDefaults.standard.removeObject(forKey: waitedKey)
     }
 
-    /// A fresh device with sync on looks for the budget in iCloud before it
-    /// makes an empty one, so the two don't end up as two budgets.
-    @MainActor
-    static func needsWait(_ context: NSManagedObjectContext) -> Bool {
-        isOn && activeThisLaunch && !UserDefaults.standard.bool(forKey: waitedKey) && householdCount(context) == 0
-    }
+    /// What looking for the budget in iCloud came to.
+    enum WaitResult { case found, nothingThere, noAnswer }
 
-    /// Waits (without freezing the screen) until the budget arrives, iCloud
-    /// turns out to be empty, or `seconds` pass.
+    /// A fresh device with sync on looks for the budget in iCloud before
+    /// anything else, so two devices don't end up with two budgets. Waits
+    /// (without freezing the screen) until it arrives, iCloud turns out to be
+    /// empty, or `seconds` pass.
     @MainActor
-    static func waitForBudget(in context: NSManagedObjectContext, seconds: TimeInterval = 30) async {
+    static func waitForBudget(in context: NSManagedObjectContext, seconds: TimeInterval = 45) async -> WaitResult {
         let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline, householdCount(context) == 0, !ICloudStatus.shared.importedThisLaunch {
-            guard (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
+        while Date() < deadline {
+            if (try? HouseholdBootstrap.existing(in: context)) != nil { return .found }
+            // A shared budget comes from another place than your own data:
+            // that one being empty says nothing about it.
+            if !isParticipant, ICloudStatus.shared.importedThisLaunch { return .nothingThere }
+            guard (try? await Task.sleep(for: .milliseconds(250))) != nil else { return .noAnswer }
         }
-        UserDefaults.standard.set(true, forKey: waitedKey)
+        return .noAnswer
+    }
+
+    /// Back to a budget of your own, after a shared one is gone.
+    static func stopParticipating() {
+        UserDefaults.standard.removeObject(forKey: roleKey)
     }
 
     /// An iCloud error with the reason for the first record that failed
@@ -92,7 +96,7 @@ enum ICloudSync {
     /// How many budgets (households) are in the store. More than one means
     /// two devices each started their own before they met.
     static func householdCount(_ context: NSManagedObjectContext) -> Int {
-        (try? context.count(for: NSFetchRequest<NSManagedObject>(entityName: "Household"))) ?? 0
+        context.countAll(NSFetchRequest<NSManagedObject>(entityName: "Household"))
     }
 }
 
@@ -133,11 +137,7 @@ final class ICloudStatus {
 
     func start() {
         guard observer == nil else { return }
-        isCaughtUp = false
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(30))
-            caughtUp()
-        }
+        waitForFirstDownload()
         observer = NotificationCenter.default.addObserver(
             forName: NSPersistentCloudKitContainer.eventChangedNotification, object: nil, queue: .main
         ) { [weak self] note in
@@ -153,6 +153,21 @@ final class ICloudStatus {
             }
         }
         refreshAccount()
+    }
+
+    /// The data was opened again: what was downloaded before doesn't count.
+    func startOver() {
+        errors = [:]
+        importedThisLaunch = false
+        if observer == nil { start() } else { waitForFirstDownload() }
+    }
+
+    private func waitForFirstDownload() {
+        isCaughtUp = false
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(30))
+            caughtUp()
+        }
     }
 
     private func finished(kind: Int, isImport: Bool, succeeded: Bool, message: String?, at end: Date?) {

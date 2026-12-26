@@ -9,9 +9,6 @@ struct ICloudSyncView: View {
     @Environment(\.managedObjectContext) private var context
     @State private var isOn = ICloudSync.isOn
     @State private var confirming = false
-    @State private var savedBackup = false
-    @State private var prepared: SharingService.Prepared?
-    @State private var sharing = false
     private let status = ICloudStatus.shared
     private let sharingService = SharingService.shared
 
@@ -59,13 +56,7 @@ struct ICloudSyncView: View {
             }
             if ICloudSync.activeThisLaunch {
                 Section {
-                    Button(ICloudSync.isParticipant ? "Manage sharing" : "Invite your partner…", systemImage: "person.badge.plus") {
-                        startSharing()
-                    }
-                    .disabled(sharing)
-                    if let message = sharingService.message {
-                        Text(message).font(.footnote).foregroundStyle(.red)
-                    }
+                    InvitePartnerButton(household: model.household)
                 } header: {
                     Text("Partner")
                 } footer: {
@@ -85,15 +76,10 @@ struct ICloudSyncView: View {
                     Label("There are \(ICloudSync.householdCount(context)) budgets in this store", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                 } footer: {
-                    Text("Two devices each started their own budget before they met. Tides shows the older one and leaves the other untouched; nothing is merged or deleted without you. To combine them, restore a backup of one of them into the other (Settings ▸ Data ▸ Restore from backup ▸ Merge), then tell me and I'll help clean up.")
+                    Text("Two devices each started their own budget before they met. Tides shows the older one and leaves the other untouched; nothing is merged or deleted without you. To combine them, restore a backup of one of them into the other (Settings ▸ Data & iCloud ▸ Export, import & backups ▸ Restore ▸ Merge).")
                 }
             }
         }
-        #if os(iOS)
-        .sheet(isPresented: $sharing) {
-            if let prepared { CloudSharingView(prepared: prepared) }
-        }
-        #endif
         .navigationTitle("iCloud sync")
         .inlineTitle()
         .onAppear { status.start(); status.refreshAccount() }
@@ -106,23 +92,6 @@ struct ICloudSyncView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Tides saves a backup first. Everything on this device is then copied to your iCloud. If another device already uses Tides with its own data, turn sync on there only after deleting the app and installing it fresh, or you will get two budgets.")
-        }
-    }
-
-    private func startSharing() {
-        sharingService.message = nil
-        Task {
-            do {
-                let result = try await SharingService.prepare(model.household)
-                prepared = result
-                #if os(iOS)
-                sharing = true
-                #else
-                MacSharing.present(result)
-                #endif
-            } catch {
-                sharingService.message = "Sharing couldn't start: \(error.localizedDescription)"
-            }
         }
     }
 }

@@ -117,7 +117,7 @@ final class MarketData {
 
         var errorDescription: String? {
             switch self {
-            case .noKey: "Add your EODHD key in Settings → Connections."
+            case .noKey: "Add your EODHD key in Settings → Data & iCloud → Connections."
             case .unauthorized: "EODHD didn't accept the key, or your plan doesn't include this exchange."
             case .limit: "EODHD's daily limit is used up. Prices update again tomorrow."
             case .http(let code): "EODHD answered with error \(code)."
@@ -166,7 +166,7 @@ final class MarketData {
 
     // MARK: Fetch times
 
-    private static let fetchedKey = "eodhd.fetched"
+    private static let fetchedKey = SettingsKey.marketDataFetched
 
     /// When a symbol's price was last asked for (not the quote's own time,
     /// which can be 15 minutes behind).
@@ -305,7 +305,7 @@ final class MarketData {
             do {
                 let perGram: Decimal
                 if let quote = prices[metal.spotSymbol.uppercased()],
-                   let rate = ExchangeRateService.shared.rates?.rate(from: .usd, to: .eur, on: .now) {
+                   let rate = ExchangeRateService.shared.rate(from: .usd, to: .eur, on: .now) {
                     perGram = Metal.perGram(fromOunce: rate.convert(Money(quote.price, .usd)).amount)
                 } else if metal == .gold {
                     // Xetra-Gold (one unit = 1 g of gold, in euros).
@@ -327,8 +327,8 @@ final class MarketData {
 @MainActor
 enum LogoService {
     static var isEnabled: Bool {
-        get { UserDefaults.standard.object(forKey: "settings.autoLogos") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "settings.autoLogos") }
+        get { UserDefaults.standard.object(forKey: SettingsKey.autoLogos) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: SettingsKey.autoLogos) }
     }
 
     static var hasKey: Bool { Keychain.get(.logoDev) != nil }
