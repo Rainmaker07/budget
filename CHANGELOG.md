@@ -3,6 +3,13 @@
 All notable changes to Tides. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.10.2 — Your budget arrives from iCloud
+
+### Fixed
+- A new device could show the welcome screen although your budget was in iCloud: the (empty) download of budgets shared with you could finish first and was taken as the answer. Only your own budget's download decides now.
+- If the budget arrives while the welcome screen is up, it opens by itself.
+- The welcome screen shows iCloud errors instead of hiding them.
+
 ## 0.10.1 — Mac on TestFlight, a fresh iCloud container
 
 ### Changed

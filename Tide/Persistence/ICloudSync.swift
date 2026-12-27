@@ -150,8 +150,9 @@ final class ICloudStatus {
             let end = event.endDate
             let kind = event.type.rawValue
             let isImport = event.type == .import
+            let store = event.storeIdentifier
             MainActor.assumeIsolated {
-                self?.finished(kind: kind, isImport: isImport, succeeded: succeeded, message: message, at: end)
+                self?.finished(kind: kind, isImport: isImport, store: store, succeeded: succeeded, message: message, at: end)
             }
         }
         refreshAccount()
@@ -172,7 +173,15 @@ final class ICloudStatus {
         }
     }
 
-    private func finished(kind: Int, isImport: Bool, succeeded: Bool, message: String?, at end: Date?) {
+    /// Whether a finished download from `store` says anything about your
+    /// budget. There are two: your own and the one a partner shares with you.
+    /// The one you don't use is empty and often finishes first.
+    nonisolated static func isBudgetStore(_ store: String, shared: String?, participant: Bool) -> Bool {
+        guard let shared else { return true }
+        return (store == shared) == participant
+    }
+
+    private func finished(kind: Int, isImport: Bool, store: String, succeeded: Bool, message: String?, at end: Date?) {
         guard succeeded else {
             errors[kind] = message
             return
@@ -180,9 +189,11 @@ final class ICloudStatus {
         errors[kind] = nil
         lastSuccess = end
         guard isImport else { return }
-        importedThisLaunch = true
+        let budgetArrived = Self.isBudgetStore(store, shared: PersistenceController.shared.sharedStore?.identifier,
+                                               participant: ICloudSync.isParticipant)
+        if budgetArrived { importedThisLaunch = true }
         NotificationCenter.default.post(name: .tideCloudImported, object: nil)
-        caughtUp()
+        if budgetArrived { caughtUp() }
         SharingService.adoptSharedBudget()
     }
 

@@ -19,6 +19,15 @@ struct Release091Tests {
         #expect(ICloudSync.containerID == "iCloud.app.tide.Tide.v2")
     }
 
+    /// The empty shared download must not decide that you have no budget.
+    @Test func onlyYourBudgetsDownloadCounts() {
+        #expect(ICloudStatus.isBudgetStore("own", shared: "theirs", participant: false))
+        #expect(!ICloudStatus.isBudgetStore("theirs", shared: "theirs", participant: false))
+        #expect(ICloudStatus.isBudgetStore("theirs", shared: "theirs", participant: true))
+        #expect(!ICloudStatus.isBudgetStore("own", shared: "theirs", participant: true))
+        #expect(ICloudStatus.isBudgetStore("own", shared: nil, participant: false))
+    }
+
     @Test func theMacDataFolderKeepsItsName() {
         let renamed = URL(fileURLWithPath: "/Users/a/Library/Application Support/Tides/Tide.sqlite")
         #expect(PersistenceController.keepingDataFolder(renamed).path

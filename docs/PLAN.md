@@ -237,6 +237,8 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
+### ✅ v0.10.2 — Budget arrives from iCloud on a new device
+
 ### ✅ v0.10.1 — Mac on TestFlight
 Sandboxed Mac app under the iPhone app's identifier, TestFlight upload for
 both, and a new iCloud container with the encrypted schema.

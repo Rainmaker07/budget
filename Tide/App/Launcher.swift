@@ -46,6 +46,10 @@ final class Launcher {
             MainActor.assumeIsolated { self?.retryIfLocked() }
         }
         #endif
+        // The budget can arrive after the welcome screen is already up.
+        observers.add(.tideCloudImported) { [weak self] _ in
+            MainActor.assumeIsolated { self?.openIfArrived() }
+        }
         start()
     }
 
@@ -88,6 +92,13 @@ final class Launcher {
 
     func becameActive() {
         retryIfLocked()
+        model?.becameActive()
+    }
+
+    private func openIfArrived() {
+        guard case .welcome = stage, ICloudSync.activeThisLaunch,
+              (try? HouseholdBootstrap.existing(in: persistence.viewContext)) != nil else { return }
+        start()
         model?.becameActive()
     }
 

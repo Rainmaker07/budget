@@ -35,6 +35,16 @@ struct WelcomeView: View {
                     choice("My partner invited me", "Join the budget they shared with you.", "person.2.fill") { showsInvitation = true }
                     choice("Restore a backup", "From this device, Files or iCloud Drive.", "clock.arrow.circlepath") { choosesBackup = true }
                 }
+                if ICloudSync.activeThisLaunch {
+                    VStack(spacing: 6) {
+                        Text("Already use Tides? Leave this screen open: your budget opens by itself when iCloud delivers it.")
+                        if let error = ICloudStatus.shared.lastError ?? ICloudStatus.shared.startupError {
+                            Text(error).foregroundStyle(.orange).textSelection(.enabled)
+                        }
+                    }
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                }
                 Text("Your data stays on your devices and in your own iCloud. There is no Tides account.")
                     .font(.footnote)
                     .foregroundStyle(TidePalette.secondaryText)
