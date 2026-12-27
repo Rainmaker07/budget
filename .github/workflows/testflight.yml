@@ -62,6 +62,10 @@ jobs:
           printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
           echo "KEY_PATH=$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" >> "$GITHUB_ENV"
 
+      - name: Check the App Store Connect key
+        continue-on-error: true
+        run: swift .github/scripts/asc_check.swift
+
       - name: Archive
         run: |
           set -o pipefail
