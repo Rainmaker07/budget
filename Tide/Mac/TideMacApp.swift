@@ -183,9 +183,6 @@ struct MacCommands: Commands {
                 .keyboardShortcut("i", modifiers: [.command, .shift])
                 .disabled(model == nil)
         }
-        CommandGroup(after: .appInfo) {
-            Button("Check for Updates…") { NSWorkspace.shared.open(UpdateCheck.releasesURL) }
-        }
         CommandGroup(after: .help) {
             // Switches through the tabs for about 25 seconds, then shows how
             // long each switch froze the window on this Mac.
@@ -236,12 +233,6 @@ struct MacCommands: Commands {
                 .disabled(model == nil || !SyncFolder.isOn)
         }
     }
-}
-
-/// "Check for updates": Tide is built in Xcode, so this opens the project's
-/// Releases page to compare with the version in Settings → About.
-enum UpdateCheck {
-    static let releasesURL = URL(string: "https://github.com/Rainmaker07/budget/releases")!
 }
 
 extension AppTab {

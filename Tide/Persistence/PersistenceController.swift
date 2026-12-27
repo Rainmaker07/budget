@@ -47,9 +47,9 @@ final class PersistenceController {
 
     var viewContext: NSManagedObjectContext { container.viewContext }
 
-    /// The Mac app isn't sandboxed, so its default data folder can follow the
-    /// app's name. It stays in "Tide" after the rename to Tides, or the app
-    /// would open an empty budget.
+    /// The Mac's default data folder can follow the app's name. It stays in
+    /// "Tide" after the rename to Tides, or a build without the sandbox would
+    /// open an empty budget. (Sandboxed, it's inside the app's container.)
     nonisolated static func keepingDataFolder(_ url: URL) -> URL {
         let folder = url.deletingLastPathComponent()
         guard folder.lastPathComponent == "Tides" else { return url }
@@ -172,7 +172,7 @@ final class PersistenceController {
             // A Debug build (signed for development) creates every record type
             // in CloudKit's Development environment once, so the schema can be
             // deployed to Production before TestFlight (docs/ICLOUD.md).
-            let schemaKey = "sync.schema.v\(TideModel.currentVersion)"
+            let schemaKey = "sync.schema.v\(TideModel.currentVersion).\(ICloudSync.containerID)"
             if !UserDefaults.standard.bool(forKey: schemaKey) {
                 // A separate throwaway container with only the private store:
                 // creating the schema fails when it shares a container with

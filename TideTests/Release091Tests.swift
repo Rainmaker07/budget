@@ -16,7 +16,7 @@ struct Release091Tests {
         #expect(AppInfo.fullVersion.hasPrefix("Tides "))
         // What finds existing data keeps its old name.
         #expect(Bundle.main.bundleIdentifier == "app.tide.Tide")
-        #expect(ICloudSync.containerID == "iCloud.app.tide.Tide")
+        #expect(ICloudSync.containerID == "iCloud.app.tide.Tide.v2")
     }
 
     @Test func theMacDataFolderKeepsItsName() {

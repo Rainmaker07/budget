@@ -1,6 +1,6 @@
 # Tides
 
-**Version 0.10.0** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
+**Version 0.10.1** · [Changelog](CHANGELOG.md) · [Roadmap](docs/PLAN.md)
 
 A calm, Liquid Glass budget app for couples, for iOS 27 and macOS 27.
 
@@ -76,9 +76,10 @@ before; just press **Run** in Xcode again (your data stays).
 
 ## Run it on your Mac
 
+Install it from TestFlight (the same app entry as the iPhone's). Or build it:
+
 1. In Xcode, pick the **TideMac** scheme and **My Mac** as the run destination.
-2. Press **Run**. It signs to run locally, so no Team is needed (pick one
-   under *Signing & Capabilities* if Xcode asks).
+2. Press **Run** (it needs your Team under *Signing & Capabilities* for iCloud).
 
 The Mac app keeps its own data. To bring your iPhone data over, on the
 iPhone go to Settings → Data & iCloud → Export, import & backups and send the `.tide` file to the

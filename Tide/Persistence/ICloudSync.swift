@@ -8,10 +8,12 @@ import Observation
 /// Settings ▸ iCloud sync; it takes effect the next time Tide starts, because
 /// the data store is opened with or without it.
 ///
-/// Needs the iCloud capability (container `iCloud.app.tide.Tide`), which
+/// Needs the iCloud capability (container `iCloud.app.tide.Tide.v2`), which
 /// comes with a paid Apple Developer account, and a build signed with it.
 enum ICloudSync {
-    static let containerID = "iCloud.app.tide.Tide"
+    /// The second container: 0.8 set up the first one with unencrypted fields,
+    /// which iCloud can't change afterwards. Never point back at it.
+    static let containerID = "iCloud.app.tide.Tide.v2"
     private static let key = SettingsKey.iCloudSync
 
     /// Whether the switch is on.

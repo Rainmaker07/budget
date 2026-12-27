@@ -3,6 +3,13 @@
 All notable changes to Tides. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.10.1 — Mac on TestFlight, a fresh iCloud container
+
+### Changed
+- **Mac through TestFlight**, in the same App Store entry as the iPhone app. The Mac app now has the iPhone app's identifier and runs in Apple's sandbox, so it keeps its data in its own private folder and **starts empty**: restore a full backup. Choose the sync folder again and re-enter keys under Connections.
+- **New iCloud container** (`iCloud.app.tide.Tide.v2`). The old one was set up before fields were encrypted, and iCloud can't change them. Syncing an old budget against it could blank amounts and places. Turn sync on only after restoring a backup; see docs/ICLOUD.md.
+- Mac: "Check for updates" is gone; TestFlight does that.
+
 ## 0.10.0 — Widgets, welcome, recaps
 
 ### New
