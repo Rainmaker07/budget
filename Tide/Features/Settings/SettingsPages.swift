@@ -97,7 +97,7 @@ private struct BudgetSection: View {
                 ), home: model.household.home)
             }
         } header: {
-            SettingsSectionHeader(title: SettingsGroup.budget.title, info: """
+            TopicHeader(group: .budget, info: """
             \(model.budgetMode.summary)
 
             Month starts: for when your pay arrives mid-month. This month would be \(MonthStart.example(day: monthStartDay)). A month is named after the calendar month holding most of its days, and Plan, Reports, Home, goals and recurring items all follow it.
@@ -113,7 +113,7 @@ private struct EntrySection: View {
     private let color = SettingsGroup.entry.color
 
     var body: some View {
-        Section(SettingsGroup.entry.title) {
+        Section {
             NavigationLink { EntryPage() } label: { SettingsRow("Entry", "circle.grid.3x3.fill", color) }
                 .onAppear {
                     for name in ["Place", "Tag", "OrganiseRule", "LoyaltyCard"] {
@@ -127,6 +127,8 @@ private struct EntrySection: View {
             NavigationLink { PointsPage() } label: {
                 SettingsRow("RevPoints", "star.fill", color, value: suggestsPoints ? "On" : "Off")
             }
+        } header: {
+            TopicHeader(group: .entry)
         }
     }
 
@@ -141,7 +143,7 @@ private struct AlertsSection: View {
     private let color = SettingsGroup.alerts.color
 
     var body: some View {
-        Section(SettingsGroup.alerts.title) {
+        Section {
             NavigationLink { NotificationsPage() } label: {
                 SettingsRow("Notifications", "bell.fill", color, value: "\(on) on")
             }
@@ -152,6 +154,8 @@ private struct AlertsSection: View {
             NavigationLink { SubscriptionsPage() } label: {
                 SettingsRow("Subscriptions", "repeat", color, value: remindsSubscriptions ? "Reminders on" : "Reminders off")
             }
+        } header: {
+            TopicHeader(group: .alerts)
         }
     }
 }
@@ -178,8 +182,8 @@ private struct PrivacySection: View {
             }
             #endif
         } header: {
-            SettingsSectionHeader(title: SettingsGroup.privacy.title,
-                                  info: "Your data is encrypted on this device whenever it's locked. Hide amounts shows ••• instead of every figure, for showing the screen to others; charts keep their axis labels, and exports are paused while it is on.")
+            TopicHeader(group: .privacy,
+                        info: "Your data is encrypted on this device whenever it's locked. Hide amounts shows ••• instead of every figure, for showing the screen to others; charts keep their axis labels, and exports are paused while it is on.")
         }
     }
 }
@@ -271,7 +275,7 @@ private struct AppearanceSection: View {
             }
             #endif
         } header: {
-            Text(SettingsGroup.appearance.title)
+            TopicHeader(group: .appearance)
         }
         #if os(macOS)
         Section {
@@ -296,7 +300,7 @@ private struct DataSection: View {
     private let color = SettingsGroup.data.color
 
     var body: some View {
-        Section(SettingsGroup.data.title) {
+        Section {
             NavigationLink { ICloudSyncView() } label: {
                 SettingsRow("iCloud & partner", "icloud.fill", color, value: ICloudSync.isOn ? "On" : "Off")
             }
@@ -317,6 +321,8 @@ private struct DataSection: View {
             NavigationLink { CheckStoragePage() } label: {
                 SettingsRow("Check & storage", "checklist", color)
             }
+        } header: {
+            TopicHeader(group: .data)
         }
     }
 }

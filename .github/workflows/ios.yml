@@ -400,6 +400,15 @@ jobs:
             sleep 2
           done
 
+      - name: Show Mac crash reports
+        if: always()
+        run: |
+          for f in "$HOME"/Library/Logs/DiagnosticReports/Tides*.ips; do
+            [ -f "$f" ] || continue
+            echo "=== $f"
+            grep -E '"(reason|type|signal|symbol)"|"asi"|CKException|entitlement' "$f" | head -60
+          done
+
       # Only the latest pictures, as one commit, so the branch stays small.
       - name: Publish Mac screenshots to the ci-mac-screenshots branch
         if: github.event_name == 'push'

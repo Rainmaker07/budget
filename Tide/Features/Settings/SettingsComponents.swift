@@ -83,6 +83,23 @@ struct SettingsSectionHeader: View {
     }
 }
 
+/// The heading of a topic's first group. The Mac already shows the topic's
+/// name above, so there only the ⓘ is left.
+struct TopicHeader: View {
+    var group: SettingsGroup
+    var info: String?
+
+    var body: some View {
+        #if os(macOS)
+        if let info {
+            HStack { Spacer(); SettingsInfoButton(text: info) }
+        }
+        #else
+        SettingsSectionHeader(title: group.title, info: info)
+        #endif
+    }
+}
+
 /// The top of every settings page: its symbol, name and one line about it.
 struct SettingsPageHeader: View {
     var title: String

@@ -83,7 +83,13 @@ struct ICloudSyncView: View {
             }
         }
         .settingsPageTitle("iCloud & partner")
-        .onAppear { status.start(); status.refreshAccount() }
+        // Demo data (screenshots, unsigned builds) never talks to iCloud:
+        // without the permission, asking would end the app.
+        .onAppear {
+            guard !LaunchOptions.isDemo else { return }
+            status.start()
+            status.refreshAccount()
+        }
         .confirmationDialog("Turn on iCloud sync?", isPresented: $confirming, titleVisibility: .visible) {
             Button("Save a backup, then turn on") {
                 _ = try? AutoBackup.save(context: context, reason: "Before iCloud sync")
