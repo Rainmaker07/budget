@@ -237,10 +237,8 @@ Plan budget bar and columns, Reports tile charts, Home and Wealth tiles, account
 ### ✅ v0.6.6 — Fewer price requests
 Prices twice a day in one batch; the evening price is the close; history only for gaps.
 
-### Next (after the sync setup is confirmed) — v0.11.0 Settings overhaul
-iPhone and Mac: one long list grouped by topic (sketch agreed). The Mac page
-needs a serious redesign to look modern and coherent: aligned rows, no loose
-text blocks, a sidebar. Sketch the Mac version first; build on "run".
+### ✅ v0.11.0 — Settings, redesigned
+Grouped by topic with current values: one list on the iPhone, a sidebar on the Mac.
 
 ### ✅ v0.10.2 — Budget arrives from iCloud on a new device
 

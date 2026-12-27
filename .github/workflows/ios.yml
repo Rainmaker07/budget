@@ -391,6 +391,29 @@ jobs:
             kill "$PID" || true
             sleep 2
           done
+          for screen in "budget:-settingsTopic budget" "entry:-settingsTopic entry" "privacy:-settingsTopic privacy" "data:-settingsTopic data" "icloud:-settingsTopic data -settingsPage icloud"; do
+            "$APP/Contents/MacOS/Tides" -demo YES -tab home -sheet settings ${screen#*:} &
+            PID=$!
+            sleep 10
+            screencapture -x "mac-screenshots/mac-settings-${screen%%:*}.png" || true
+            kill "$PID" || true
+            sleep 2
+          done
+
+      # Only the latest pictures, as one commit, so the branch stays small.
+      - name: Publish Mac screenshots to the ci-mac-screenshots branch
+        if: github.event_name == 'push'
+        continue-on-error: true
+        run: |
+          cd mac-screenshots
+          sips -Z 1600 *.png >/dev/null
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add *.png
+          git commit -qm "Mac screenshots for $GITHUB_REF_NAME @ ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" HEAD:ci-mac-screenshots
+          rm -rf .git
 
       - name: Upload Mac screenshots
         if: always()

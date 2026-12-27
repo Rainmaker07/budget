@@ -13,13 +13,15 @@ struct ICloudSyncView: View {
     private let sharingService = SharingService.shared
 
     var body: some View {
-        Form {
+        TideForm {
+            SettingsPageHeader(title: "iCloud & partner", symbol: "icloud.fill", color: SettingsGroup.data.color,
+                               subtitle: "Your devices and your partner on one budget.")
             Section {
                 Toggle("Sync with iCloud", isOn: Binding(get: { isOn }, set: { newValue in
                     if newValue { confirming = true } else { isOn = false; ICloudSync.set(false) }
                 }))
-            } footer: {
-                Text("Keeps your budget, accounts, transactions and settings the same on your devices, through your private iCloud (nobody else can see it). Turn it on first on the device that has your data (your Mac, if that is where it is). On another device, install Tides fresh and turn it on before adding anything.")
+            } header: {
+                SettingsSectionHeader(title: "Sync", info: "Keeps your budget, accounts, transactions and settings the same on your devices, through your private iCloud (nobody else can see it). Turn it on first on the device that has your data (your Mac, if that is where it is). On another device, install Tides fresh and turn it on before adding anything.")
             }
 
             if isOn != ICloudSync.activeThisLaunch {
@@ -76,12 +78,11 @@ struct ICloudSyncView: View {
                     Label("There are \(ICloudSync.householdCount(context)) budgets in this store", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                 } footer: {
-                    Text("Two devices each started their own budget before they met. Tides shows the older one and leaves the other untouched; nothing is merged or deleted without you. To combine them, restore a backup of one of them into the other (Settings ▸ Data & iCloud ▸ Export, import & backups ▸ Restore ▸ Merge).")
+                    Text("Two devices each started their own budget before they met. Tides shows the older one and leaves the other untouched; nothing is merged or deleted without you. To combine them, restore a backup of one of them into the other (Settings ▸ Data ▸ Backups & import ▸ Restore ▸ Merge).")
                 }
             }
         }
-        .navigationTitle("iCloud sync")
-        .inlineTitle()
+        .settingsPageTitle("iCloud & partner")
         .onAppear { status.start(); status.refreshAccount() }
         .confirmationDialog("Turn on iCloud sync?", isPresented: $confirming, titleVisibility: .visible) {
             Button("Save a backup, then turn on") {

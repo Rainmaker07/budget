@@ -2,61 +2,387 @@ import CoreData
 import SwiftUI
 import TideKit
 
-/// Settings ▸ Household & budget.
-struct HouseholdSettings: View {
+/// The rows of one topic: the iPhone lists all topics, the Mac shows one.
+struct TopicSections: View {
+    var group: SettingsGroup
+
+    var body: some View {
+        switch group {
+        case .budget: BudgetSection()
+        case .entry: EntrySection()
+        case .alerts: AlertsSection()
+        case .privacy: PrivacySection()
+        case .appearance: AppearanceSection()
+        case .data: DataSection()
+        }
+    }
+}
+
+/// Who the budget is for and whether it's shared; opens People.
+struct HouseholdCard: View {
+    @ObservedObject var household: Household
+    @FetchRequest(sortDescriptors: [SortDescriptor(\Member.sortOrder)])
+    private var members: FetchedResults<Member>
+
+    private var names: String {
+        let list = members.compactMap(\.name).filter { !$0.isEmpty }
+        return list.isEmpty ? household.name ?? "Your budget" : ListFormatter.localizedString(byJoining: list)
+    }
+
+    private var status: String {
+        guard ICloudSync.activeThisLaunch else { return "Only on this device" }
+        let kind = ICloudSync.isParticipant ? "Shared with you" : "Synced through iCloud"
+        guard let last = ICloudStatus.shared.lastSuccess else { return kind }
+        return "\(kind) · \(last.formatted(.relative(presentation: .named)))"
+    }
+
+    var body: some View {
+        Section {
+            NavigationLink {
+                PeoplePage()
+            } label: {
+                HStack(spacing: 14) {
+                    HStack(spacing: -10) {
+                        ForEach(members.prefix(3), id: \.objectID) { MemberAvatar(member: $0, size: 40) }
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(names).font(.headline)
+                        Text(status).font(.caption).foregroundStyle(TidePalette.secondaryText)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+    }
+}
+
+private struct BudgetSection: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.managedObjectContext) private var context
+    @AppStorage(MonthStart.key) private var monthStartDay = 1
+    @State private var pickingCountry = false
+    @State private var categories = 0
+    private let color = SettingsGroup.budget.color
+
+    var body: some View {
+        @Bindable var model = model
+        Section {
+            Picker(selection: $model.budgetMode) {
+                ForEach(BudgetMode.allCases) { Text($0.title).tag($0) }
+            } label: {
+                SettingsRow("Budgeting style", "wallet.bifold.fill", color)
+            }
+            NavigationLink { CategoriesView() } label: {
+                SettingsRow("Categories", "square.grid.2x2.fill", color, value: "\(categories)")
+            }
+            .onAppear { categories = context.countAll(NSFetchRequest<NSManagedObject>(entityName: "BudgetCategory")) }
+            Picker(selection: $monthStartDay) {
+                Text("1st").tag(1)
+                ForEach(2...28, id: \.self) { Text("Day \($0)").tag($0) }
+            } label: {
+                SettingsRow("Month starts", "calendar", color)
+            }
+            .onChange(of: monthStartDay) { MonthStart.set(monthStartDay) }
+            Button {
+                pickingCountry = true
+            } label: {
+                SettingsRow("Currency & country", "globe", color,
+                            value: "\(model.currency.rawValue) \(Country.flag(model.household.home))")
+            }
+            .buttonStyle(.plain)
+            .sheet(isPresented: $pickingCountry) {
+                CountryPicker(selection: Binding(
+                    get: { model.household.home },
+                    set: { model.household.homeCountry = $0; context.saveReporting() }
+                ), home: model.household.home)
+            }
+        } header: {
+            SettingsSectionHeader(title: SettingsGroup.budget.title, info: """
+            \(model.budgetMode.summary)
+
+            Month starts: for when your pay arrives mid-month. This month would be \(MonthStart.example(day: monthStartDay)). A month is named after the calendar month holding most of its days, and Plan, Reports, Home, goals and recurring items all follow it.
+            """)
+        }
+    }
+}
+
+private struct EntrySection: View {
+    @Environment(\.managedObjectContext) private var context
+    @AppStorage(SettingsKey.suggestsPoints) private var suggestsPoints = false
+    @State private var counts: [String: Int] = [:]
+    private let color = SettingsGroup.entry.color
+
+    var body: some View {
+        Section(SettingsGroup.entry.title) {
+            NavigationLink { EntryPage() } label: { SettingsRow("Entry", "circle.grid.3x3.fill", color) }
+                .onAppear {
+                    for name in ["Place", "Tag", "OrganiseRule", "LoyaltyCard"] {
+                        counts[name] = context.countAll(NSFetchRequest<NSManagedObject>(entityName: name))
+                    }
+                }
+            NavigationLink { PlacesScreen() } label: { row("Places", "storefront.fill", "Place") }
+            NavigationLink { TagsScreen() } label: { row("Tags", "tag.fill", "Tag") }
+            NavigationLink { RulesScreen() } label: { row("Rules", "wand.and.stars", "OrganiseRule") }
+            NavigationLink { CardsScreen() } label: { row("Loyalty cards", "creditcard.fill", "LoyaltyCard") }
+            NavigationLink { PointsPage() } label: {
+                SettingsRow("RevPoints", "star.fill", color, value: suggestsPoints ? "On" : "Off")
+            }
+        }
+    }
+
+    private func row(_ title: String, _ symbol: String, _ entity: String) -> SettingsRow {
+        SettingsRow(title, symbol, color, value: counts[entity].map(String.init))
+    }
+}
+
+private struct AlertsSection: View {
+    @AppStorage(SettingsKey.subscriptionReminders) private var remindsSubscriptions = true
+    @State private var on = 0
+    private let color = SettingsGroup.alerts.color
+
+    var body: some View {
+        Section(SettingsGroup.alerts.title) {
+            NavigationLink { NotificationsPage() } label: {
+                SettingsRow("Notifications", "bell.fill", color, value: "\(on) on")
+            }
+            .onAppear {
+                on = NotificationService.Kind.allCases
+                    .filter { UserDefaults.standard.object(forKey: $0.key) as? Bool ?? true }.count
+            }
+            NavigationLink { SubscriptionsPage() } label: {
+                SettingsRow("Subscriptions", "repeat", color, value: remindsSubscriptions ? "Reminders on" : "Reminders off")
+            }
+        }
+    }
+}
+
+private struct PrivacySection: View {
+    @AppStorage(SettingsKey.lockEnabled) private var lockEnabled = false
+    @AppStorage(SettingsKey.lockAfter) private var lockAfter = 60
+    private let color = SettingsGroup.privacy.color
+
+    var body: some View {
+        Section {
+            #if os(macOS)
+            LockRows()
+            HideAmountsToggle()
+            SpotlightToggle()
+            #else
+            NavigationLink { LockPage() } label: {
+                SettingsRow("\(AppLock.biometryName) lock", "lock.fill", color,
+                            value: lockEnabled ? AppLockTiming.title(lockAfter) : "Off")
+            }
+            HideAmountsToggle()
+            NavigationLink { VisibilityPage() } label: {
+                SettingsRow("Widgets & search", "square.grid.2x2", color)
+            }
+            #endif
+        } header: {
+            SettingsSectionHeader(title: SettingsGroup.privacy.title,
+                                  info: "Your data is encrypted on this device whenever it's locked. Hide amounts shows ••• instead of every figure, for showing the screen to others; charts keep their axis labels, and exports are paused while it is on.")
+        }
+    }
+}
+
+/// Lock with Face ID or Touch ID, and how soon.
+private struct LockRows: View {
+    @AppStorage(SettingsKey.lockEnabled) private var lockEnabled = false
+    @AppStorage(SettingsKey.lockAfter) private var lockAfter = 60
+    private let color = SettingsGroup.privacy.color
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { lockEnabled }, set: { on in
+            if on {
+                Task { if await AppLock.enable() { lockEnabled = true } }
+            } else {
+                lockEnabled = false
+            }
+        })) {
+            SettingsRow("Lock with \(AppLock.biometryName)", "lock.fill", color, detail: "When Tides opens and after being away")
+        }
+        .disabled(!AppLock.isAvailable && !lockEnabled)
+        if lockEnabled {
+            Picker(selection: $lockAfter) {
+                ForEach(AppLockTiming.choices, id: \.self) { Text(AppLockTiming.title($0)).tag($0) }
+            } label: {
+                SettingsRow("Lock again", "timer", color)
+            }
+        }
+    }
+}
+
+private struct HideAmountsToggle: View {
+    var body: some View {
+        Toggle(isOn: Binding(get: { PrivacyMode.shared.isOn }, set: { PrivacyMode.shared.set($0) })) {
+            SettingsRow("Hide amounts", "eye.slash.fill", SettingsGroup.privacy.color, detail: "••• instead of every figure")
+        }
+    }
+}
+
+private struct SpotlightToggle: View {
+    @Environment(AppModel.self) private var model
+    @State private var isOn = SpotlightIndexer.shared.isOn
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            SettingsRow("Find in system search", "magnifyingglass", SettingsGroup.privacy.color,
+                        detail: "Spotlight finds recent transactions, places and accounts")
+        }
+        .onChange(of: isOn) { SpotlightIndexer.shared.set(isOn, context: model.context) }
+    }
+}
+
+private struct AppearanceSection: View {
+    @AppStorage(TideBackground.moodKey) private var backgroundFollowsBudget = false
+    #if os(macOS)
+    @AppStorage(MacSidebarSetting.key) private var hiddenSidebars = ""
+    @AppStorage(tideLiquidGlassKey) private var liquidGlass = true
+    @AppStorage(SettingsKey.macPageSize) private var transactionsPerPage = 50
+    #else
+    @AppStorage(SettingsKey.accountTransactions) private var accountTransactions = 15
+    #endif
+    private let color = SettingsGroup.appearance.color
+
+    var body: some View {
+        Section {
+            #if os(iOS)
+            NavigationLink { AppIconView() } label: {
+                SettingsRow("App icon", "app.fill", color, value: AppIconChoice.current.title)
+            }
+            #endif
+            Toggle(isOn: $backgroundFollowsBudget) {
+                SettingsRow("Background follows budget", "circle.lefthalf.filled", color, detail: "Turns amber or coral when spending runs ahead")
+            }
+            #if os(macOS)
+            Toggle(isOn: $liquidGlass) {
+                SettingsRow("Liquid Glass cards", "square.on.square", color, detail: "Off: flat frosted cards, a little faster")
+            }
+            Picker(selection: $transactionsPerPage) {
+                ForEach([25, 50, 100], id: \.self) { Text("\($0)").tag($0) }
+            } label: {
+                SettingsRow("Transactions per page", "list.bullet", color)
+            }
+            #else
+            Picker(selection: $accountTransactions) {
+                ForEach([5, 10, 15, 25, 50, 100], id: \.self) { Text("\($0)").tag($0) }
+                Text("All").tag(0)
+            } label: {
+                SettingsRow("Account list length", "list.bullet", color)
+            }
+            #endif
+        } header: {
+            Text(SettingsGroup.appearance.title)
+        }
+        #if os(macOS)
+        Section {
+            ForEach(AppTab.allCases, id: \.self) { tab in
+                Toggle(isOn: Binding(
+                    get: { MacSidebarSetting.isVisible(tab, in: hiddenSidebars) },
+                    set: { hiddenSidebars = MacSidebarSetting.setting(tab, visible: $0, in: hiddenSidebars) }
+                )) {
+                    SettingsRow(tab.title, tab.symbol, color)
+                }
+            }
+        } header: {
+            SettingsSectionHeader(title: "Accounts sidebar", info: "Show the accounts and net worth on the left of these screens.")
+        }
+        #endif
+    }
+}
+
+private struct DataSection: View {
+    @State private var lastBackup: Date?
+    @State private var keys = 0
+    private let color = SettingsGroup.data.color
+
+    var body: some View {
+        Section(SettingsGroup.data.title) {
+            NavigationLink { ICloudSyncView() } label: {
+                SettingsRow("iCloud & partner", "icloud.fill", color, value: ICloudSync.isOn ? "On" : "Off")
+            }
+            .onAppear {
+                lastBackup = AutoBackup.files().first.map(AutoBackup.modified)
+                keys = [Keychain.get(.eodhd), Keychain.get(.logoDev)].filter { !($0 ?? "").isEmpty }.count
+            }
+            NavigationLink { PartnerActivityView() } label: {
+                SettingsRow("Who changed what", "person.2.fill", color)
+            }
+            NavigationLink { DataView() } label: {
+                SettingsRow("Backups & import", "externaldrive.fill", color,
+                            value: lastBackup?.formatted(.relative(presentation: .named)))
+            }
+            NavigationLink { ConnectionsView() } label: {
+                SettingsRow("Connections", "link", color, value: keys == 0 ? "None" : "\(keys) \(keys == 1 ? "key" : "keys")")
+            }
+            NavigationLink { CheckStoragePage() } label: {
+                SettingsRow("Check & storage", "checklist", color)
+            }
+        }
+    }
+}
+
+struct AboutLink: View {
+    var body: some View {
+        Section {
+            NavigationLink { AboutPage() } label: {
+                SettingsRow("About", "info.circle.fill", .gray, value: "Tides \(AppInfo.version)")
+            }
+            if AppExpiry.date != nil, AppExpiry.isSoon() {
+                Text(AppExpiry.note()).font(.footnote).foregroundStyle(TidePalette.accent(for: .watch))
+            }
+        }
+    }
+}
+
+struct AboutPage: View {
+    var body: some View {
+        TideForm {
+            SettingsPageHeader(title: "Tides", symbol: "drop.fill", color: .teal, subtitle: "One budget for the two of you.")
+            Section {
+                LabeledContent("Version", value: AppInfo.version)
+                LabeledContent("Build", value: AppInfo.build)
+                if let expiry = AppExpiry.date {
+                    VStack(alignment: .leading, spacing: 3) {
+                        LabeledContent("Expires", value: expiry.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()))
+                            .foregroundStyle(AppExpiry.isSoon() ? TidePalette.accent(for: .watch) : Color.primary)
+                        Text(AppExpiry.note()).font(.caption).foregroundStyle(TidePalette.secondaryText)
+                    }
+                }
+            }
+        }
+        .settingsPageTitle("About")
+    }
+}
+
+/// The budget's name, its people and others who sometimes pay.
+struct PeoplePage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
     @FetchRequest(sortDescriptors: [SortDescriptor(\Member.sortOrder)])
     private var members: FetchedResults<Member>
-    @AppStorage(MonthStart.key) private var monthStartDay = 1
-    @State private var pickingCountry = false
 
     var body: some View {
-        @Bindable var model = model
-        SettingsPage(title: SettingsGroup.household.title) {
-            Section("Household") {
+        SettingsPage("People", "person.2.fill", SettingsGroup.budget.color, "Who this budget is for.") {
+            Section("Budget name") {
                 HouseholdNameField(household: model.household)
+            }
+            Section("People") {
                 ForEach(members, id: \.objectID) { member in
                     MemberRow(member: member)
+                        .contextMenu {
+                            if members.count > 1 {
+                                Button("Delete", systemImage: "trash", role: .destructive) { delete([member]) }
+                            }
+                        }
                 }
-                .onDelete(perform: deleteMembers)
+                .onDelete { offsets in delete(offsets.map { members[$0] }) }
                 Button("Add person", systemImage: "person.badge.plus", action: addMember)
-                NavigationLink { OtherPeopleView() } label: { Label("Paid by others", systemImage: "gift.fill") }
             }
             Section {
-                Picker("Budgeting style", selection: $model.budgetMode) {
-                    ForEach(BudgetMode.allCases) { Text($0.title).tag($0) }
+                NavigationLink { OtherPeopleView() } label: {
+                    SettingsRow("Paid by others", "gift.fill", SettingsGroup.budget.color, detail: "Gifts and treats from outside the household")
                 }
-                NavigationLink { CategoriesView() } label: { Label("Categories", systemImage: "square.grid.2x2.fill") }
-            } footer: {
-                Text(model.budgetMode.summary)
             }
-            Section {
-                Picker("Month starts on day", selection: $monthStartDay) {
-                    Text("1 (calendar months)").tag(1)
-                    ForEach(2...28, id: \.self) { day in Text("\(day)").tag(day) }
-                }
-                .onChange(of: monthStartDay) { MonthStart.set(monthStartDay) }
-            } header: {
-                Text("Budget month")
-            } footer: {
-                Text("For when your pay arrives mid-month. This month would be \(MonthStart.example(day: monthStartDay)). A month is named after the calendar month holding most of its days (starting on the 25th, “November” is 25 Oct – 24 Nov). Budgets stay with their month's name; Plan, Reports, Home, goals and recurring items all follow it.")
-            }
-            Section("Money and home") {
-                LabeledContent("Main currency", value: model.currency.rawValue)
-                Button {
-                    pickingCountry = true
-                } label: {
-                    LabeledContent("Home country", value: "\(Country.flag(model.household.home)) \(Country.name(model.household.home))")
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .sheet(isPresented: $pickingCountry) {
-            CountryPicker(selection: Binding(
-                get: { model.household.home },
-                set: { model.household.homeCountry = $0; context.saveReporting() }
-            ), home: model.household.home)
         }
     }
 
@@ -69,70 +395,67 @@ struct HouseholdSettings: View {
         context.saveReporting()
     }
 
-    private func deleteMembers(at offsets: IndexSet) {
+    private func delete(_ people: [Member]) {
         // Always keep at least one person.
-        guard members.count - offsets.count >= 1 else { return }
-        UndoCenter.shared.delete(offsets.map { members[$0] }, named: "Delete Person", context: context)
+        guard members.count - people.count >= 1 else { return }
+        UndoCenter.shared.delete(people, named: "Delete Person", context: context)
     }
 }
 
-/// Settings ▸ Adding transactions.
-struct EntrySettings: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.managedObjectContext) private var context
+/// How adding a transaction behaves.
+struct EntryPage: View {
     @AppStorage(SettingsKey.centsFirst) private var centsFirst = false
     @AppStorage(SettingsKey.opensPad) private var opensPad = false
     @AppStorage(SettingsKey.verifyEnabled) private var verifyEnabled = false
     @AppStorage(SettingsKey.rememberDateMinutes) private var rememberMinutes = 5
+    private let color = SettingsGroup.entry.color
+
+    var body: some View {
+        SettingsPage("Entry", "circle.grid.3x3.fill", color, "How adding a transaction behaves.") {
+            Section("Typing the amount") {
+                #if os(iOS)
+                Toggle(isOn: $opensPad) {
+                    SettingsRow("Number pad straight away", "circle.grid.3x3.fill", color, detail: "Amount first after +")
+                }
+                #endif
+                Toggle(isOn: $centsFirst) {
+                    SettingsRow("Amounts in cents", "plus.circle.fill", color, detail: "850 becomes 8,50 €")
+                }
+            }
+            Section {
+                Picker(selection: $rememberMinutes) {
+                    Text("Off").tag(0)
+                    Text("5 minutes").tag(5)
+                    Text("15 minutes").tag(15)
+                    Text("1 hour").tag(60)
+                } label: {
+                    SettingsRow("Keep the last date", "calendar", color, detail: "For a stack of old receipts")
+                }
+            } header: {
+                SettingsSectionHeader(title: "Dates", info: "After you add a transaction for an earlier day, the next one starts on that day for a while.")
+            }
+            Section {
+                Toggle(isOn: $verifyEnabled) {
+                    SettingsRow("Verify transactions", "checkmark.circle.fill", color, detail: "A checkmark per transaction")
+                }
+            } header: {
+                SettingsSectionHeader(title: "Checking", info: "For a data entry phase: mark each transaction as checked against the real one. Changing its amount, date, account or place clears the checkmark.")
+            }
+        }
+    }
+}
+
+/// RevPoints: suggesting and recalculating.
+struct PointsPage: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.managedObjectContext) private var context
     @AppStorage(SettingsKey.suggestsPoints) private var suggestsPoints = false
     @AppStorage(SettingsKey.eurosPerPoint) private var eurosPerPointText = "10"
     @State private var recalculation: PointsStore.Recalculation?
     @State private var fillingPoints = false
 
     var body: some View {
-        SettingsPage(title: SettingsGroup.entry.title) {
-            Section {
-                #if os(iOS)
-                Toggle(isOn: $opensPad) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Open the number pad straight away")
-                        Text("The amount is the first thing you type after tapping +.")
-                            .font(.caption)
-                            .foregroundStyle(TidePalette.secondaryText)
-                    }
-                }
-                #endif
-                Toggle(isOn: $centsFirst) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Enter amounts in cents")
-                        Text("Typing 8 gives 0,08 €, 850 gives 8,50 €.")
-                            .font(.caption)
-                            .foregroundStyle(TidePalette.secondaryText)
-                    }
-                }
-                Picker("Remember last date", selection: $rememberMinutes) {
-                    Text("Off").tag(0)
-                    Text("5 minutes").tag(5)
-                    Text("15 minutes").tag(15)
-                    Text("1 hour").tag(60)
-                }
-                Toggle(isOn: $verifyEnabled) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Data entry phase")
-                        Text("Adds a checkmark to every transaction to mark it as checked against the real one.")
-                            .font(.caption)
-                            .foregroundStyle(TidePalette.secondaryText)
-                    }
-                }
-            } footer: {
-                Text("After you add a transaction for an earlier day, the next one starts on that day for a while, so entering old receipts is quick. Changing the amount, date, account or place of a verified transaction clears its checkmark.")
-            }
-            Section {
-                NavigationLink { PlacesScreen() } label: { Label("Places", systemImage: "storefront.fill") }
-                NavigationLink { TagsScreen() } label: { Label("Tags", systemImage: "tag.fill") }
-                NavigationLink { RulesScreen() } label: { RulesRowLabel() }
-                NavigationLink { CardsScreen() } label: { Label("Loyalty cards", systemImage: "creditcard.fill") }
-            }
+        SettingsPage("RevPoints", "star.fill", SettingsGroup.entry.color, "Points filled in for card payments.") {
             Section {
                 Toggle("Suggest points", isOn: $suggestsPoints)
                 if suggestsPoints {
@@ -181,203 +504,126 @@ struct EntrySettings: View {
     }
 }
 
-/// Settings ▸ Notifications.
-struct NotificationSettings: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.managedObjectContext) private var context
-    @AppStorage(SettingsKey.subscriptionReminders) private var remindsSubscriptions = true
-    @AppStorage(SubscriptionStore.checkInMonthsKey) private var checkInMonths = 3
-
+/// Which alerts Tides sends.
+struct NotificationsPage: View {
     var body: some View {
-        SettingsPage(title: SettingsGroup.notifications.title) {
+        SettingsPage("Notifications", "bell.fill", SettingsGroup.alerts.color, "All worked out on this device. Each is announced once.") {
             Section {
                 ForEach(NotificationService.Kind.allCases, id: \.self) { kind in
                     NotificationToggle(kind: kind)
                 }
-            } footer: {
-                Text("All worked out on this device from your own data. Each is announced once.")
-            }
-            Section {
-                Toggle("Subscription reminders", isOn: $remindsSubscriptions)
-                    .onChange(of: remindsSubscriptions) {
-                        Task { await SubscriptionStore.scheduleReminders(model.household, context: context) }
-                    }
-            } footer: {
-                Text("A notification 3 days before a subscription renews, and 3 days before a cancelled one ends.")
-            }
-            Section {
-                Picker("Still using this?", selection: $checkInMonths) {
-                    Text("Off").tag(0)
-                    Text("Every month").tag(1)
-                    Text("Every 3 months").tag(3)
-                    Text("Every 6 months").tag(6)
-                    Text("Every year").tag(12)
-                }
-            } header: {
-                Text("Subscription check-in")
-            } footer: {
-                Text("Tides can't tell whether you use a subscription, so now and then it asks in Plan → Subscriptions: Yes, Not sure or Cancel.")
             }
         }
     }
 }
 
-/// Settings ▸ Privacy.
-struct PrivacySettings: View {
+struct SubscriptionsPage: View {
     @Environment(AppModel.self) private var model
-    @AppStorage(SettingsKey.lockEnabled) private var lockEnabled = false
-    @AppStorage(SettingsKey.lockAfter) private var lockAfter = 60
-    @State private var spotlightOn = SpotlightIndexer.shared.isOn
+    @Environment(\.managedObjectContext) private var context
+    @AppStorage(SettingsKey.subscriptionReminders) private var remindsSubscriptions = true
+    @AppStorage(SubscriptionStore.checkInMonthsKey) private var checkInMonths = 3
+    private let color = SettingsGroup.alerts.color
+
+    var body: some View {
+        SettingsPage("Subscriptions", "repeat", color, "Reminders and check-ins.") {
+            Section {
+                Toggle(isOn: $remindsSubscriptions) {
+                    SettingsRow("Reminders", "bell.badge.fill", color, detail: "3 days before one renews or ends")
+                }
+                .onChange(of: remindsSubscriptions) {
+                    Task { await SubscriptionStore.scheduleReminders(model.household, context: context) }
+                }
+            }
+            Section {
+                Picker(selection: $checkInMonths) {
+                    Text("Off").tag(0)
+                    Text("Every month").tag(1)
+                    Text("Every 3 months").tag(3)
+                    Text("Every 6 months").tag(6)
+                    Text("Every year").tag(12)
+                } label: {
+                    SettingsRow("Still using this?", "questionmark.circle.fill", color)
+                }
+            } header: {
+                SettingsSectionHeader(title: "Check-in", info: "Tides can't tell whether you use a subscription, so now and then it asks in Plan → Subscriptions: Yes, Not sure or Cancel.")
+            }
+        }
+    }
+}
+
+struct LockPage: View {
+    var body: some View {
+        SettingsPage("Lock", "lock.fill", SettingsGroup.privacy.color, "Your passcode works too. Balances are hidden in the app switcher.") {
+            Section { LockRows() }
+        }
+    }
+}
+
+/// What can be seen outside the app.
+struct VisibilityPage: View {
+    @Environment(AppModel.self) private var model
     @State private var widgetAmounts = WidgetFeed.showsAmounts
 
     var body: some View {
-        SettingsPage(title: SettingsGroup.privacy.title) {
+        SettingsPage("Widgets & search", "square.grid.2x2", SettingsGroup.privacy.color, "What shows outside Tides.") {
             Section {
-                Toggle("Lock with \(AppLock.biometryName)", isOn: Binding(get: { lockEnabled }, set: { on in
-                    if on {
-                        Task { if await AppLock.enable() { lockEnabled = true } }
-                    } else {
-                        lockEnabled = false
-                    }
-                }))
-                .disabled(!AppLock.isAvailable && !lockEnabled)
-                if lockEnabled {
-                    Picker("Lock again", selection: $lockAfter) {
-                        ForEach(AppLockTiming.choices, id: \.self) { Text(AppLockTiming.title($0)).tag($0) }
-                    }
-                }
-            } footer: {
-                Text(lockEnabled
-                     ? "Tides asks for \(AppLock.biometryName) when it opens and after being away. Your passcode works too. Balances are hidden in the app switcher."
-                     : "Ask for \(AppLock.biometryName) when Tides opens.")
-            }
-            Section {
-                Toggle(isOn: Binding(get: { PrivacyMode.shared.isOn }, set: { PrivacyMode.shared.set($0) })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Hide amounts")
-                        Text("Shows ••• instead of every figure, for showing the screen to others. Charts keep their axis labels, and exports are paused while this is on.")
-                            .font(.caption)
-                            .foregroundStyle(TidePalette.secondaryText)
-                    }
-                }
-                Toggle(isOn: $spotlightOn) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Find in system search")
-                        Text("Lets Spotlight find your newest transactions, places and accounts. Off by default; switching it off removes them from search again. With Hide amounts on, amounts stay out.")
-                            .font(.caption)
-                            .foregroundStyle(TidePalette.secondaryText)
-                    }
-                }
-                .onChange(of: spotlightOn) { SpotlightIndexer.shared.set(spotlightOn, context: model.context) }
+                SpotlightToggle()
                 #if os(iOS)
                 Toggle(isOn: $widgetAmounts) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Amounts in widgets")
-                        Text("Widgets can be seen without unlocking Tides. Off: they show ••• and only the bar and the names.")
-                            .font(.caption)
-                            .foregroundStyle(TidePalette.secondaryText)
-                    }
+                    SettingsRow("Amounts in widgets", "square.text.square.fill", SettingsGroup.privacy.color,
+                                detail: "Widgets show without unlocking Tides")
                 }
                 .onChange(of: widgetAmounts) {
                     UserDefaults.standard.set(widgetAmounts, forKey: SettingsKey.widgetAmounts)
                     WidgetFeed.scheduleUpdate(model)
                 }
                 #endif
-            } footer: {
-                Text("Your data is encrypted on this device whenever it's locked.")
+            } header: {
+                SettingsSectionHeader(title: "Visibility", info: "System search is off by default; switching it off removes your data from search again. With Hide amounts on, amounts stay out. Widgets with amounts off show ••• and only the bar and the names.")
             }
         }
     }
 }
 
-/// Settings ▸ Data & iCloud.
-struct DataSettings: View {
+struct CheckStoragePage: View {
     var body: some View {
-        SettingsPage(title: SettingsGroup.data.title) {
+        SettingsPage("Check & storage", "checklist", SettingsGroup.data.color, "Look for problems and see what takes space.") {
             Section {
-                NavigationLink { ICloudSyncView() } label: { Label("iCloud sync & partner", systemImage: "icloud.fill") }
-                NavigationLink { PartnerActivityView() } label: { Label("Who changed what", systemImage: "person.2.fill") }
-            }
-            Section {
-                NavigationLink { DataView() } label: { Label("Export, import & backups", systemImage: "externaldrive.fill") }
-                NavigationLink { DataCheckView() } label: { Label("Check my data", systemImage: "checklist") }
-            }
-            Section {
-                NavigationLink { ConnectionsView() } label: { Label("Connections", systemImage: "link") }
-                NavigationLink { StorageView() } label: { Label("Storage", systemImage: "internaldrive") }
+                NavigationLink { DataCheckView() } label: {
+                    SettingsRow("Check my data", "checklist", SettingsGroup.data.color, detail: "Duplicates and errors")
+                }
+                NavigationLink { StorageView() } label: {
+                    SettingsRow("Storage", "internaldrive", SettingsGroup.data.color, detail: "Size and cache")
+                }
             }
         }
     }
 }
 
-/// Settings ▸ Appearance.
-struct AppearanceSettings: View {
-    #if os(macOS)
-    @AppStorage(MacSidebarSetting.key) private var hiddenSidebars = ""
-    @AppStorage(tideLiquidGlassKey) private var liquidGlass = true
-    @AppStorage(SettingsKey.macPageSize) private var transactionsPerPage = 50
-    #else
-    @AppStorage(SettingsKey.accountTransactions) private var accountTransactions = 15
-    #endif
-    @AppStorage(TideBackground.moodKey) private var backgroundFollowsBudget = false
+/// A settings page: the header, then its groups; saves when it's left.
+struct SettingsPage<Content: View>: View {
+    var title: String
+    var symbol: String
+    var color: Color
+    var subtitle: String
+    @ViewBuilder var content: Content
+    @Environment(\.managedObjectContext) private var context
+
+    init(_ title: String, _ symbol: String, _ color: Color, _ subtitle: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.symbol = symbol
+        self.color = color
+        self.subtitle = subtitle
+        self.content = content()
+    }
 
     var body: some View {
-        SettingsPage(title: SettingsGroup.appearance.title) {
-            Section {
-                #if os(iOS)
-                NavigationLink { AppIconView() } label: { Label("App icon", systemImage: "app.badge") }
-                #endif
-                Toggle(isOn: $backgroundFollowsBudget) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Background follows budget")
-                        Text("Off: always the calm blue-green. On: it shifts gently toward amber or coral when spending runs ahead or you are over budget.")
-                            .font(.caption)
-                            .foregroundStyle(TidePalette.secondaryText)
-                    }
-                }
-                #if os(macOS)
-                Toggle(isOn: $liquidGlass) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Liquid Glass cards")
-                        Text("On: Liquid Glass cards (the original look). Off: flat frosted cards, which draw a little faster.")
-                            .font(.caption)
-                            .foregroundStyle(TidePalette.secondaryText)
-                    }
-                }
-                #endif
-            }
-            #if os(macOS)
-            Section {
-                Picker("Transactions per page", selection: $transactionsPerPage) {
-                    ForEach([25, 50, 100], id: \.self) { Text("\($0)").tag($0) }
-                }
-            } footer: {
-                Text("How many transactions Activity and account pages show on one page.")
-            }
-            #else
-            Section {
-                Picker("Transactions on account screens", selection: $accountTransactions) {
-                    ForEach([5, 10, 15, 25, 50, 100], id: \.self) { Text("\($0)").tag($0) }
-                    Text("All").tag(0)
-                }
-            } footer: {
-                Text("How many transactions an account lists before “Show all transactions”.")
-            }
-            #endif
-            #if os(macOS)
-            Section("Accounts sidebar") {
-                ForEach(AppTab.allCases, id: \.self) { tab in
-                    Toggle(tab.title, isOn: Binding(
-                        get: { MacSidebarSetting.isVisible(tab, in: hiddenSidebars) },
-                        set: { hiddenSidebars = MacSidebarSetting.setting(tab, visible: $0, in: hiddenSidebars) }
-                    ))
-                }
-                Text("Show the accounts and net worth on the left of these screens.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            #endif
+        TideForm {
+            SettingsPageHeader(title: title, symbol: symbol, color: color, subtitle: subtitle)
+            content
         }
+        .settingsPageTitle(title)
+        .onDisappear { context.saveReporting() }
     }
 }
 
@@ -432,12 +678,7 @@ struct NotificationToggle: View {
 
     var body: some View {
         Toggle(isOn: $isOn) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(kind.title)
-                Text(kind.detail)
-                    .font(.caption)
-                    .foregroundStyle(TidePalette.secondaryText)
-            }
+            SettingsRow(kind.title, "bell.fill", SettingsGroup.alerts.color, detail: kind.detail)
         }
         // Bills already scheduled follow the switch.
         .onChange(of: isOn) { NotificationService.scheduleCheck(model) }

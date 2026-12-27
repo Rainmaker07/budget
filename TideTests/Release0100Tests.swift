@@ -131,6 +131,11 @@ struct Release0100Tests {
         #expect(SettingsItem.search("partner").contains { $0.title == "iCloud sync" })
         #expect(SettingsItem.search("   ").isEmpty)
         #expect(SettingsItem.search("xyzzy").isEmpty)
+        // Each result opens the page the setting is on.
+        #expect(SettingsItem.search("cents").first?.page == .entry)
+        #expect(SettingsItem.search("partner invite").first?.page == .icloud)
+        #expect(SettingsGroup.allCases.map(\.title) == ["Budget", "Adding transactions", "Alerts",
+                                                       "Privacy & security", "Appearance", "Data"])
         #expect(Set(SettingsItem.all.map(\.id)).count == SettingsItem.all.count)
     }
 

@@ -14,6 +14,8 @@ struct StorageView: View {
 
     var body: some View {
         TideForm {
+            SettingsPageHeader(title: "Storage", symbol: "internaldrive", color: SettingsGroup.data.color,
+                               subtitle: "What your data and its cache take.")
             Section {
                 LabeledContent("Your data", value: format(dataSize))
                 LabeledContent("Saved calculations", value: format(cacheSize))
@@ -28,7 +30,7 @@ struct StorageView: View {
                      : "Safe at any time: nothing of yours is deleted. The first visit to each screen afterwards is a little slower.")
             }
         }
-        .navigationTitle("Storage")
+        .settingsPageTitle("Storage")
         .onAppear(perform: measure)
         .confirmationDialog("Clear the cache?", isPresented: $confirming, titleVisibility: .visible) {
             Button("Clear cache", role: .destructive) {

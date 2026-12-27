@@ -37,14 +37,14 @@ struct PartnerActivityView: View {
                         Label("\(deleted) \(deleted == 1 ? "item was" : "items were") deleted on another device", systemImage: "trash")
                             .foregroundStyle(TidePalette.secondaryText)
                     } footer: {
-                        Text("iCloud doesn't keep who deleted something, or what it was. A saved backup still has it (Settings → Data & iCloud).")
+                        Text("iCloud doesn't keep who deleted something, or what it was. A saved backup still has it (Settings → Data).")
                     }
                 }
             } else {
                 Section {
                     Label("This budget isn't shared yet", systemImage: "person.2.slash")
                 } footer: {
-                    Text("Once you share it with your partner (Settings → Data & iCloud → iCloud sync), you see here who added or changed what.")
+                    Text("Once you share it with your partner (Settings → Data → iCloud & partner), you see here who added or changed what.")
                 }
             }
         }

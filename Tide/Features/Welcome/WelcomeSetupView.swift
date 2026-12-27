@@ -157,7 +157,7 @@ struct WelcomeSetupView: View {
         } footer: {
             Text(ICloudSync.activeThisLaunch
                  ? "\(partnerTitle) gets a link. When they open it in Tides, you both see and edit this budget. They need Tides installed and shouldn't start a budget of their own."
-                 : "This budget is only on this device for now. In Settings ▸ Data & iCloud ▸ iCloud sync you can turn sync on and then invite \(partnerTitle).")
+                 : "This budget is only on this device for now. In Settings ▸ Data ▸ iCloud & partner you can turn sync on and then invite \(partnerTitle).")
         }
     }
 

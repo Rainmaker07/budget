@@ -36,6 +36,8 @@ struct DataView: View {
 
     var body: some View {
         TideForm {
+            SettingsPageHeader(title: "Backups & import", symbol: "externaldrive.fill", color: SettingsGroup.data.color,
+                               subtitle: "Keep copies, restore them and bring in bank exports.")
             Section {
                 Button("Full backup", systemImage: "externaldrive.fill.badge.timemachine") {
                     run { try BackupService.writeBackup(context: context) }
@@ -76,7 +78,11 @@ struct DataView: View {
             } header: {
                 Text("Backups")
             } footer: {
+                #if os(macOS)
+                Text("Kept in the app's own folder on this Mac. The last \(AutoBackup.keep) are kept.")
+                #else
                 Text("Kept in Files → On My iPhone → Tides → Backups. The last \(AutoBackup.keep) are kept.")
+                #endif
             }
 
             Section {
@@ -129,7 +135,7 @@ struct DataView: View {
                      : "\(unusedPlaces) \(unusedPlaces == 1 ? "place has" : "places have") no transactions or recurring items left, e.g. after deleting test data.")
             }
         }
-        .navigationTitle("Data")
+        .settingsPageTitle("Backups & import")
         .onAppear { unusedPlaces = PlaceStore.unused(in: model.household, context: context).count }
         .confirmationDialog("Remove \(unusedPlaces) unused places?", isPresented: $confirmingCleanup, titleVisibility: .visible) {
             Button("Remove", role: .destructive) {

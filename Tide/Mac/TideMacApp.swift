@@ -77,7 +77,6 @@ struct TideMacApp: App {
                     .tideLiquidGlassSetting()
                     .environment(model)
                     .environment(\.managedObjectContext, model.context)
-                    .frame(minWidth: 560, minHeight: 640)
             }
         }
     }

@@ -117,7 +117,7 @@ final class MarketData {
 
         var errorDescription: String? {
             switch self {
-            case .noKey: "Add your EODHD key in Settings → Data & iCloud → Connections."
+            case .noKey: "Add your EODHD key in Settings → Data → Connections."
             case .unauthorized: "EODHD didn't accept the key, or your plan doesn't include this exchange."
             case .limit: "EODHD's daily limit is used up. Prices update again tomorrow."
             case .http(let code): "EODHD answered with error \(code)."

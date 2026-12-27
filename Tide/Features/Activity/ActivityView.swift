@@ -127,7 +127,7 @@ struct ActivityView: View {
                 Button("Delete", role: .destructive) { deleteSelection() }
             } message: {
                 Text(selection.count >= 10
-                     ? "A backup is saved first (Settings → Data & iCloud → Export, import & backups), so this can be undone with Restore."
+                     ? "A backup is saved first (Settings → Data → Backups & import), so this can be undone with Restore."
                      : "Recurring items, accounts, places and categories stay.")
             }
             .navigationDestination(for: NSManagedObjectID.self) { id in

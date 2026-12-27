@@ -16,6 +16,8 @@ struct ConnectionsView: View {
 
     var body: some View {
         TideForm {
+            SettingsPageHeader(title: "Connections", symbol: "link", color: SettingsGroup.data.color,
+                               subtitle: "Keys for investment prices and brand logos.")
             Section {
                 SecureField("API key", text: $eodhdKey)
                     .textContentType(.password)
@@ -73,7 +75,7 @@ struct ConnectionsView: View {
                 Text("Only a place's name (or the website you set for it) is sent to logo.dev. Logos are saved on your iPhone; your own logos always come first. Logos by Logo.dev.")
             }
         }
-        .navigationTitle("Connections")
+        .settingsPageTitle("Connections")
         .onDisappear(perform: saveKeys)
         .overlay { if working { ProgressView() } }
     }

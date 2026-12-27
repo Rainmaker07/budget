@@ -3,6 +3,14 @@
 All notable changes to Tides. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.11.0 — Settings, redesigned
+
+### Changed
+- **Settings** is grouped by topic: Budget, Adding transactions, Alerts, Privacy & security, Appearance and Data. Each row has its own icon and shows what it's set to.
+- **iPhone:** one scrolling list, with a card at the top for who the budget is for and whether it syncs.
+- **Mac:** the topics in a sidebar, with aligned cards beside it.
+- Settings pages share one look: a title with a short line, and longer explanations behind ⓘ.
+
 ## 0.10.2 — Your budget arrives from iCloud
 
 ### Fixed

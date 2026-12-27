@@ -64,7 +64,7 @@ struct MergeAccountSheet: View {
                     Section {
                         Button("Merge into \(target.displayName)", role: .destructive) { merge(into: target) }
                     } footer: {
-                        Text("Tides saves a backup first (Settings → Data & iCloud).")
+                        Text("Tides saves a backup first (Settings → Data).")
                     }
                 }
             }

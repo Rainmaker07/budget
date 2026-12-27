@@ -70,7 +70,7 @@ struct WelcomeView: View {
         .alert("Open your partner's link", isPresented: $showsInvitation) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Your partner sends it from Settings ▸ Data & iCloud ▸ iCloud sync ▸ Invite your partner. Open it on this device (in Messages or Mail) and Tides shows the shared budget.")
+            Text("Your partner sends it from Settings ▸ Data ▸ iCloud & partner ▸ Invite your partner. Open it on this device (in Messages or Mail) and Tides shows the shared budget.")
         }
         .sheet(isPresented: $choosesBackup) {
             NavigationStack {

@@ -58,8 +58,12 @@ enum LaunchOptions {
     /// `-monthly YES` opens Wealth → investments month by month.
     static var opensMonthly: Bool { defaults.bool(forKey: "monthly") }
 
-    /// `-icons YES` opens Settings → App icon (with `-sheet settings`).
-    static var opensIcons: Bool { defaults.bool(forKey: "icons") }
+    /// `-icons YES` opens Settings → App icon, `-settingsPage <name>` another
+    /// page, `-settingsTopic <name>` a topic on the Mac (with `-sheet settings`).
+    static var settingsPage: SettingsDestination? {
+        defaults.bool(forKey: "icons") ? .appIcon : defaults.string(forKey: "settingsPage").flatMap(SettingsDestination.init(rawValue:))
+    }
+    static var settingsTopic: SettingsGroup? { defaults.string(forKey: "settingsTopic").flatMap(SettingsGroup.init(rawValue:)) }
 
     /// `-subscriptions YES` opens Plan → Subscriptions.
     static var opensSubscriptions: Bool { defaults.bool(forKey: "subscriptions") }
