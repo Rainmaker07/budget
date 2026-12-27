@@ -88,7 +88,6 @@ jobs:
           grep -q "ARCHIVE SUCCEEDED" "$RUNNER_TEMP/archive.log"
 
       - name: Export and upload to TestFlight
-        if: ${{ false }}
         run: |
           set -o pipefail
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
