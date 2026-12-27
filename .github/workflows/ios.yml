@@ -117,10 +117,19 @@ jobs:
             xcrun simctl launch "$UDID" "$BUNDLE_ID" -demo YES "$@"
             sleep 7
             xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
-            # An almost empty file is a blank screen (the simulator was busy).
-            if [ "$(stat -f%z "screenshots/$name.png")" -lt 60000 ]; then
+            # A small file is a blank screen: wait longer, and if it stays blank
+            # print what the app is busy with.
+            local tries=0
+            while [ "$(stat -f%z "screenshots/$name.png")" -lt 300000 ] && [ $tries -lt 4 ]; do
+              tries=$((tries + 1))
               sleep 8
               xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
+              echo "BLANK $name: try $tries, $(stat -f%z "screenshots/$name.png") bytes"
+            done
+            if [ "$(stat -f%z "screenshots/$name.png")" -lt 300000 ]; then
+              echo "BLANK $name: still blank, sampling"
+              sample Tide 3 -file blank.txt >/dev/null 2>&1 || true
+              grep -E "Tide|Thread|CPU" blank.txt | head -150 || true
             fi
           }
 
