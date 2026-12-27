@@ -77,7 +77,24 @@ struct ActivityView: View {
         // Filtered and grouped once per update (it's the expensive part).
         let groups = mode == .transactions ? days : []
         NavigationStack(path: $path) {
-            list(groups)
+            withRowSheets(withPageSheets(withChrome(list(groups))))
+            .task {
+                if LaunchOptions.opensLatestEntry, let latest = entries.first, path.isEmpty {
+                    path.append(latest.objectID)
+                }
+                if LaunchOptions.selectsEntries, !isSelecting {
+                    editMode = .active
+                    selection = Set(shownEntries.prefix(3).map(\.objectID))
+                }
+            }
+        }
+    }
+
+    // The modifiers are split into steps: as one chain they take the
+    // compiler too long to type-check.
+
+    private func withChrome(_ view: some View) -> some View {
+        view
             .navigationTitle(isSelecting ? (selection.isEmpty ? "Select" : "\(selection.count) selected") : "Activity")
             .tideToolbar { toolbarContent }
             .onAppear(perform: applyRequest)
@@ -94,6 +111,10 @@ struct ActivityView: View {
             .onDisappear {
                 editMode = .inactive
             }
+    }
+
+    private func withPageSheets(_ view: some View) -> some View {
+        view
             .navigationDestination(isPresented: $showsPartner) { PartnerActivityView() }
             .bankCSVImporter(isPresented: $importingCSV)
             .sheet(isPresented: $bulkEditing) {
@@ -116,6 +137,10 @@ struct ActivityView: View {
                     PlaceDetailView(place: place)
                 }
             }
+    }
+
+    private func withRowSheets(_ view: some View) -> some View {
+        view
             .sheet(isPresented: $showsFilterSheet) {
                 ActivityFilterSheet(filter: $advanced)
             }
@@ -137,16 +162,6 @@ struct ActivityView: View {
                     UndoCenter.shared.delete([ref.object], named: "Delete Transaction", context: context)
                 }
             }
-            .task {
-                if LaunchOptions.opensLatestEntry, let latest = entries.first, path.isEmpty {
-                    path.append(latest.objectID)
-                }
-                if LaunchOptions.selectsEntries, !isSelecting {
-                    editMode = .active
-                    selection = Set(shownEntries.prefix(3).map(\.objectID))
-                }
-            }
-        }
     }
 
     // MARK: - Selecting

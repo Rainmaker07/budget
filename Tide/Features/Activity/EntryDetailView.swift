@@ -757,7 +757,7 @@ struct EntryDetailView: View {
 }
 
 /// Changes a transaction's category in one tap.
-private struct QuickCategoryPicker: View {
+struct QuickCategoryPicker: View {
     @ObservedObject var entry: LedgerEntry
     @Environment(AppModel.self) private var model
     @Environment(\.managedObjectContext) private var context
