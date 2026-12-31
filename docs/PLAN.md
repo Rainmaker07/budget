@@ -243,16 +243,29 @@ Grouped by topic with current values: one list on the iPhone, a sidebar on the M
 ### ✅ v0.11.1 — Safer data, Mac fixes
 Shared budgets can't be replaced from a partner's device, backups are required before big changes, and Mac Activity matches the iPhone.
 
-### ⏳ v0.11.2 — Numbers that can go wrong (queued)
-From the second code review; not built yet.
-- Deleting or merging a category moves only transactions: recurring items, subscriptions, goals, linked accounts and tidy-up rules must move too (merge also: budgets).
-- Imports of older foreign transactions: wait for that day's ECB rate before saving; ask when there is none, never count 1:1. Remove the "90 days" text.
-- Trading 212 deposits and withdrawals: ask when the same transfer is already there from a bank import, and the other way round.
-- Editing a settled reimbursement or its refund works the settlement out again.
-- Budget alerts also while another month is on screen.
-- Open question: should money moved out of a goal lower what's saved?
+### ⏳ v0.11.2 — Numbers that add up, then looks and speed (queued)
+From the code reviews; not built yet. Found by reading the code.
 
-### ⏳ v0.11.3 — Looks and speed (queued)
+Totals and balances:
+- Money moved out of a savings goal lowers what's saved. "Put aside" in recaps and reports takes it off too.
+- Closing an account or removing an asset keeps its value in past net worth (may need a closed-on date in the data).
+- "Set balance" changes today's balance only, not last month's confirmed one (may need a new data field).
+- Trading 212 stock splits are applied instead of skipped.
+- Trading 212 deposits and withdrawals: ask when the same transfer is already there from a bank import, and the other way round.
+- Imports of older foreign transactions: wait for that day's ECB rate before saving; ask when there is none, never count 1:1. Remove the "90 days" text.
+- Editing a settled reimbursement or its refund works the settlement out again.
+- Editing a purchase's amount updates its RevPoints (hand-set ones stay).
+- Debt payments: one month of interest a month, not one per payment; CSV imports are split too.
+
+Reports and budgets:
+- Yearly recap: compare budgets only over the months that had one; count rolled-over money.
+- Compare part of a month or year with the same part before; year overview averages, best and worst leave out the unfinished month.
+- Averages, tips and "days without spending" leave out the time before the first entry.
+- With a custom month start, "This year" and the year overview cover the same dates.
+- Budget alerts also while another month is on screen.
+- Deleting or merging a category moves everything with it: recurring items, subscriptions, goals, linked accounts and tidy-up rules (merge also: budgets).
+
+Looks and speed:
 - Percent sign wrapping on Home; trend charts dipping below zero, showing months before the first entry, and an empty last budget month.
 - Red bulk Delete button; grey band behind scrollers; "€ / %" switch spacing; currency position and "0,00" on the Add screen.
 - One colour for higher spending; contradicting insights; "4 tips" showing 3; one Mac Settings window.
