@@ -1,6 +1,7 @@
 import CoreData
 import Foundation
 import Testing
+import TideKit
 @testable import Tide
 
 @MainActor
