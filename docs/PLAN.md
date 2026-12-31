@@ -243,6 +243,23 @@ Grouped by topic with current values: one list on the iPhone, a sidebar on the M
 ### ✅ v0.11.1 — Safer data, Mac fixes
 Shared budgets can't be replaced from a partner's device, backups are required before big changes, and Mac Activity matches the iPhone.
 
+### ⏳ v0.11.2 — Numbers that can go wrong (queued)
+From the second code review; not built yet.
+- Deleting or merging a category moves only transactions: recurring items, subscriptions, goals, linked accounts and tidy-up rules must move too (merge also: budgets).
+- Imports of older foreign transactions: wait for that day's ECB rate before saving; ask when there is none, never count 1:1. Remove the "90 days" text.
+- Trading 212 deposits and withdrawals: ask when the same transfer is already there from a bank import, and the other way round.
+- Editing a settled reimbursement or its refund works the settlement out again.
+- Budget alerts also while another month is on screen.
+- Open question: should money moved out of a goal lower what's saved?
+
+### ⏳ v0.11.3 — Looks and speed (queued)
+- Percent sign wrapping on Home; trend charts dipping below zero, showing months before the first entry, and an empty last budget month.
+- Red bulk Delete button; grey band behind scrollers; "€ / %" switch spacing; currency position and "0,00" on the Add screen.
+- One colour for higher spending; contradicting insights; "4 tips" showing 3; one Mac Settings window.
+- Keep saved month totals with iCloud on; read changes off the main thread safely.
+- Future-dated entries: balances and budgets should agree.
+- Share the Activity filtering between iPhone and Mac; move bulk-edit saving out of the view; Mac CI screenshots that aren't cut off.
+
 ### ✅ v0.10.2 — Budget arrives from iCloud on a new device
 
 ### ✅ v0.10.1 — Mac on TestFlight
