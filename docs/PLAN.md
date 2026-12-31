@@ -240,6 +240,9 @@ Prices twice a day in one batch; the evening price is the close; history only fo
 ### ✅ v0.11.0 — Settings, redesigned
 Grouped by topic with current values: one list on the iPhone, a sidebar on the Mac.
 
+### ✅ v0.11.1 — Safer data, Mac fixes
+Shared budgets can't be replaced from a partner's device, backups are required before big changes, and Mac Activity matches the iPhone.
+
 ### ✅ v0.10.2 — Budget arrives from iCloud on a new device
 
 ### ✅ v0.10.1 — Mac on TestFlight

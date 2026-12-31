@@ -244,7 +244,15 @@ struct ActivityView: View {
 
     private func deleteSelection() {
         let chosen = selectedEntries
-        if chosen.count >= 10 { _ = try? AutoBackup.save(context: context) }
+        // The dialog promises a backup: without one, nothing is deleted.
+        if chosen.count >= 10 {
+            do {
+                try AutoBackup.save(context: context, reason: "before delete")
+            } catch {
+                model.notice = "Nothing was deleted: the backup couldn't be saved (\(error.localizedDescription))."
+                return
+            }
+        }
         UndoCenter.shared.delete(chosen, named: chosen.count == 1 ? "Delete Transaction" : "Delete \(chosen.count) Transactions",
                                  context: context)
         model.refresh()
@@ -386,12 +394,8 @@ struct ActivityView: View {
 
     private func shownTotal(_ groups: [DayGroup]) -> some View {
         let all = groups.flatMap(\.entries)
-        // Paid by someone else isn't your money: shown apart.
-        let shown = all.filter { !$0.paidByOther }
-        let byOthers = all.filter(\.paidByOther).reduce(Decimal(0)) { $0 + $1.base }
-        let out = shown.filter { $0.kind == .expense }.reduce(Decimal(0)) { $0 + $1.base }
-        let received = shown.filter { $0.kind == .income }.reduce(Decimal(0)) { $0 + $1.base }
-        let moved = shown.filter { $0.kind == .transfer }.reduce(Decimal(0)) { $0 + $1.base }
+        let totals = ActivityTotals(all)
+        let (out, received, moved, byOthers) = (totals.spent, totals.received, totals.moved, totals.byOthers)
         var parts = ["\(all.count) \(all.count == 1 ? "transaction" : "transactions")"]
         if out != 0 { parts.append("spent \(model.money(out).formatted())") }
         if received != 0 { parts.append("received \(model.money(received).formatted())") }
@@ -540,15 +544,7 @@ struct ActivityView: View {
         let interval = timeFrame.interval()
         return entries.filter { entry in
             if !asked.matches(entry) { return false }
-            switch filter {
-            case .all: break
-            case .kind(let kind): if entry.kind != kind { return false }
-            case .member(let id): if entry.payer?.objectID != id { return false }
-            case .reimbursements: if entry.reimbursement == nil { return false }
-            case .paidByOthers: if !entry.paidByOther { return false }
-            case .unverified: if entry.verified { return false }
-            case .verified: if !entry.verified { return false }
-            }
+            if !filter.matches(entry) { return false }
             if let interval, let date = entry.date, date < interval.start || date >= interval.end { return false }
             if !advanced.matches(entry) { return false }
             guard !query.isEmpty else { return true }
@@ -651,6 +647,47 @@ struct ActivityView: View {
                                    description: Text("Add where you spent money when you log a transaction."))
         default:
             EmptyView()
+        }
+    }
+}
+
+extension ActivityView.Filter {
+    /// The same on iPhone and Mac.
+    func matches(_ entry: LedgerEntry) -> Bool {
+        switch self {
+        case .all: true
+        case .kind(let kind): entry.kind == kind
+        case .member(let id): entry.payer?.objectID == id
+        case .reimbursements: entry.reimbursement != nil
+        case .paidByOthers: entry.paidByOther
+        case .unverified: !entry.verified
+        case .verified: entry.verified
+        }
+    }
+}
+
+/// The totals of a filtered list (iPhone and Mac). What someone else paid
+/// isn't your money, so it's counted apart.
+struct ActivityTotals: Equatable {
+    var spent: Decimal = 0
+    var received: Decimal = 0
+    var moved: Decimal = 0
+    var byOthers: Decimal = 0
+
+    init() {}
+
+    @MainActor
+    init(_ entries: [LedgerEntry]) {
+        for entry in entries {
+            if entry.paidByOther {
+                byOthers += entry.base
+                continue
+            }
+            switch entry.kind {
+            case .expense: spent += entry.base
+            case .income: received += entry.base
+            case .transfer: moved += entry.base
+            }
         }
     }
 }

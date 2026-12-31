@@ -88,10 +88,13 @@ enum MacWindows {
     private static var primaryClaimed = false
     /// The model of the window that was used last.
     static weak var active: AppModel?
+    /// The app's own model, kept while every window is closed.
+    static weak var primary: AppModel?
 
     /// The first window uses the app's own model (launch upkeep, price and
     /// sync checks); every other window gets a model of its own on the same data.
     static func claim(_ primary: AppModel) -> AppModel {
+        Self.primary = primary
         if !primaryClaimed {
             primaryClaimed = true
             return primary
@@ -152,9 +155,6 @@ private struct MacWindowContent: View {
                 .onContinueUserActivity(CSSearchableItemActionType) { activity in
                     if let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String { model.openSpotlight(identifier: id) }
                 }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-                if model.isPrimary { model.syncWriteOnExit() }
-            }
             .focusedSceneValue(\.tideModel, model)
             .onChange(of: activeState) { if activeState == .key { MacWindows.active = model } }
             .onAppear { MacWindows.active = model }
@@ -209,8 +209,8 @@ struct MacCommands: Commands {
                 .disabled(model == nil)
             Button("Next Month") {
                 if let model {
-                    let next = model.month.adding(months: 1)
-                    if next <= MonthKey(date: .now) { model.month = next }
+                    // Like the arrows on Plan: planning ahead is allowed.
+                    model.month = model.month.adding(months: 1)
                 }
             }
             .keyboardShortcut("]")

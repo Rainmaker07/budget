@@ -176,6 +176,12 @@ final class TideMacDelegate: NSObject, NSApplicationDelegate {
         NotificationPresenter.install()
     }
 
+    /// Here and not in a window: quitting from the menu bar with every window
+    /// closed still saves to the sync folder.
+    func applicationWillTerminate(_ notification: Notification) {
+        MacWindows.primary?.syncWriteOnExit()
+    }
+
     func application(_ application: NSApplication, userDidAcceptCloudKitShareWith metadata: CKShare.Metadata) {
         SharingService.accept(metadata)
     }

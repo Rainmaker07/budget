@@ -13,10 +13,12 @@ enum BackupService {
     enum BackupError: LocalizedError {
         case notABackup
         case newerSchema(Int)
+        case sharedWithYou
 
         var errorDescription: String? {
             switch self {
             case .notABackup: "This file isn't a Tides backup."
+            case .sharedWithYou: "This budget is your partner's, shared with you. Replacing it would delete it for both of you, so only Merge is possible on this device."
             case .newerSchema(let version): "This backup was made by a newer version of Tides (data version \(version)). Update Tides first."
             }
         }
@@ -33,6 +35,16 @@ enum BackupService {
     }
 
     enum RestoreMode { case replace, merge }
+
+    /// Replace deletes everything it can reach. On a partner's device that is
+    /// the budget shared with them, for both people.
+    nonisolated static func canReplace(participant: Bool, hasSharedStore: Bool) -> Bool {
+        !(participant && hasSharedStore)
+    }
+
+    static var replaceAllowed: Bool {
+        canReplace(participant: ICloudSync.isParticipant, hasSharedStore: PersistenceController.shared.sharedStore != nil)
+    }
 
     // MARK: - Export
 
@@ -155,6 +167,11 @@ enum BackupService {
     /// restore that fails leaves your data as it was.
     @discardableResult
     static func restore(_ root: [String: Any], mode: RestoreMode, context: NSManagedObjectContext) throws -> Int {
+        // Only the app's own data can hold a shared budget (not a test store).
+        if mode == .replace, context.persistentStoreCoordinator === PersistenceController.shared.container.persistentStoreCoordinator,
+           !replaceAllowed {
+            throw BackupError.sharedWithYou
+        }
         if context.hasChanges { try context.save() }
         // Nothing to back up when a new or repaired Tides restores a backup.
         if try context.count(for: NSFetchRequest<NSManagedObject>(entityName: "Household")) > 0 {
@@ -254,9 +271,8 @@ private struct MergeMatcher {
     let household: Household?
 
     init(context: NSManagedObjectContext) {
-        let request = NSFetchRequest<Household>(entityName: "Household")
-        request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: true)]
-        household = context.readAll(request).first
+        // The budget on screen: on a partner's device, the shared one.
+        household = try? HouseholdBootstrap.existing(in: context)
     }
 
     func match(entity: String, record: [String: Any], resolved: [UUID: NSManagedObject]) -> NSManagedObject? {
@@ -304,7 +320,7 @@ private struct MergeMatcher {
 /// Automatic weekly backups in Files → On My iPhone → Tide → Backups.
 @MainActor
 enum AutoBackup {
-    static let keep = 8
+    nonisolated static let keep = 8
     static let interval: TimeInterval = 7 * 86_400
 
     static var folder: URL {
@@ -337,14 +353,26 @@ enum AutoBackup {
         #else
         try data.write(to: url, options: [.atomic])
         #endif
-        for old in files().dropFirst(keep) { try? FileManager.default.removeItem(at: old) }
+        for old in expired(files()) { try? FileManager.default.removeItem(at: old) }
         return url
+    }
+
+    /// Made before a big change ("… (before restore).tide").
+    nonisolated static func isSafetyCopy(_ url: URL) -> Bool {
+        url.deletingPathExtension().lastPathComponent.hasSuffix(")")
+    }
+
+    /// Which to remove. Weekly backups and safety copies are counted apart,
+    /// so a busy day can't push the weekly ones out.
+    nonisolated static func expired(_ newestFirst: [URL]) -> [URL] {
+        Array(newestFirst.filter { !isSafetyCopy($0) }.dropFirst(keep))
+            + Array(newestFirst.filter { isSafetyCopy($0) }.dropFirst(keep))
     }
 
     /// Saves a weekly backup if it's on and the last one is a week old.
     static func runIfDue(context: NSManagedObjectContext) {
         guard AppSettings.weeklyBackup, !LaunchOptions.isDemo, !running else { return }
-        let last = files().first
+        let last = files().first { !isSafetyCopy($0) }
         if let last, Date.now.timeIntervalSince(modified(last)) < interval { return }
         running = true
         Task {

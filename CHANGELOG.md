@@ -3,6 +3,17 @@
 All notable changes to Tides. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.11.1 — Safer data, Mac fixes
+
+### Fixed
+- **Shared budget:** on a partner's device, a backup can only be merged. Replace would have deleted the budget for both of you.
+- **Restoring over a shared budget** now says that your partner loses it too.
+- **Deleting many transactions** or turning on iCloud sync stops if the backup can't be saved. "Back up now" says so too.
+- **Backups:** the copies made before big changes no longer push out the weekly ones.
+- **Merging a backup** on a partner's device goes into the shared budget.
+- **Mac Activity:** totals leave out what others paid; new filters for Paid by others and each person (in "More"); printing names every filter.
+- **Mac:** ⌘] reaches future months; quitting from the menu bar saves to the sync folder.
+
 ## 0.11.0 — Settings, redesigned
 
 ### Changed

@@ -14,12 +14,7 @@ import TideKit
 ///
 /// The list is `MacTransactionList`, shared with the account pages.
 struct MacActivityView: View {
-    enum Filter: String, CaseIterable, Identifiable {
-        case all = "All", expenses = "Expenses", income = "Income", transfers = "Transfers", unverified = "Unverified", verified = "Verified",
-             reimbursements = "Reimbursements"
-        var id: String { rawValue }
-    }
-
+    typealias Filter = ActivityView.Filter
     typealias Row = MacTransactionRow
 
     @Environment(AppModel.self) private var model
@@ -63,6 +58,8 @@ struct MacActivityView: View {
     /// The table's rows, built when the data or a filter changes (not on
     /// every redraw, such as selecting a row).
     @State private var cachedRows: [Row] = []
+    /// Totals of those rows.
+    @State private var totals = ActivityTotals()
     /// Bumped on every change in the store, so the rows follow edits at once.
     @State private var revision = 0
     @State private var printError: String?
@@ -103,7 +100,7 @@ struct MacActivityView: View {
                 filter = .reimbursements
             case .monthIncome(let month):
                 timeFrame = .month(month)
-                filter = .income
+                filter = .kind(.income)
             case .search(let text):
                 timeFrame = .any
                 filter = .all
@@ -168,8 +165,6 @@ struct MacActivityView: View {
     // MARK: - Parts
 
     private func header(_ rows: [Row]) -> some View {
-        let spent = rows.filter { $0.amount < 0 }.reduce(Decimal(0)) { $0 - $1.amount }
-        let received = rows.filter { $0.amount > 0 }.reduce(Decimal(0)) { $0 + $1.amount }
         return HStack(alignment: .lastTextBaseline, spacing: 14) {
             Text("Activity")
                 .font(.system(size: 30, weight: .bold))
@@ -192,9 +187,29 @@ struct MacActivityView: View {
                 .help("Show all accounts again")
             }
             Spacer()
-            Text("Spent \(model.money(spent).formatted()) · Received \(model.money(received).formatted())")
+            Text(totalsText)
                 .font(.callout.weight(.medium))
                 .foregroundStyle(TidePalette.secondaryText)
+        }
+    }
+
+    private var totalsText: String {
+        var parts = ["Spent \(model.money(totals.spent).formatted())", "Received \(model.money(totals.received).formatted())"]
+        if totals.byOthers != 0 { parts.append("Paid by others \(model.money(totals.byOthers).formatted())") }
+        return parts.joined(separator: " · ")
+    }
+
+    private func title(of filter: Filter) -> String {
+        switch filter {
+        case .all: "All"
+        case .kind(.expense): "Expenses"
+        case .kind(.income): "Income"
+        case .kind(.transfer): "Transfers"
+        case .reimbursements: "Reimbursements"
+        case .paidByOthers: "Paid by others"
+        case .unverified: "Unverified"
+        case .verified: "Verified"
+        case .member(let id): model.household.memberList.first { $0.objectID == id }?.displayName ?? "Person"
         }
     }
 
@@ -299,20 +314,64 @@ struct MacActivityView: View {
         .help("Filter by category, account or amount")
     }
 
+    private static let chipFilters: [Filter] = [.all, .kind(.expense), .kind(.income), .kind(.transfer)]
+
+    /// The common ones as buttons, the rest in a menu, so the bar fits a
+    /// narrow window.
     private var filterButtons: some View {
         HStack(spacing: 6) {
-            ForEach(Filter.allCases) { option in
-                if (option != .unverified && option != .verified) || verifyEnabled {
-                    let isOn = filter == option
-                    Button(option.rawValue) { filter = option }
-                        .buttonStyle(.plain)
-                        .font(.callout.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .frame(height: 28)
-                        .foregroundStyle(isOn ? Color.white : Color.primary)
-                        .background(isOn ? TidePalette.accent(for: .calm) : Color.primary.opacity(0.07), in: .capsule)
-                }
+            ForEach(Self.chipFilters, id: \.self) { option in
+                let isOn = filter == option
+                Button(title(of: option)) { filter = option }
+                    .buttonStyle(.plain)
+                    .font(.callout.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .frame(height: 28)
+                    .foregroundStyle(isOn ? Color.white : Color.primary)
+                    .background(isOn ? TidePalette.accent(for: .calm) : Color.primary.opacity(0.07), in: .capsule)
+                    .contentShape(.capsule)
             }
+            moreFilterMenu
+        }
+    }
+
+    private var moreFilterMenu: some View {
+        let isOn = !Self.chipFilters.contains(filter)
+        return Menu {
+            option(.reimbursements)
+            if !OtherPayerStore.names(model.household).isEmpty || filter == .paidByOthers { option(.paidByOthers) }
+            if verifyEnabled {
+                option(.unverified)
+                option(.verified)
+            }
+            if model.household.memberList.count > 1 {
+                Divider()
+                ForEach(model.household.memberList, id: \.objectID) { option(.member($0.objectID)) }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(isOn ? title(of: filter) : "More")
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold))
+            }
+            .font(.callout.weight(.semibold))
+            .padding(.horizontal, 12)
+            .frame(height: 28)
+            .foregroundStyle(isOn ? Color.white : Color.primary)
+            .background(isOn ? TidePalette.accent(for: .calm) : Color.primary.opacity(0.07), in: .capsule)
+            .contentShape(.capsule)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Reimbursements, who paid and more")
+    }
+
+    private func option(_ value: Filter) -> some View {
+        Button {
+            filter = value
+        } label: {
+            if filter == value { Label(title(of: value), systemImage: "checkmark") } else { Text(title(of: value)) }
         }
     }
 
@@ -377,8 +436,7 @@ struct MacActivityView: View {
 
     /// Prints the table as shown (filter, search and sorting included).
     private func printTransactions(_ rows: [Row]) {
-        let subtitle = [scopeTitle, filter == .all ? nil : filter.rawValue, search.isEmpty ? nil : "“\(search)”"]
-            .compactMap { $0 }.joined(separator: " · ")
+        let subtitle = narrowedBy.joined(separator: " · ")
         let table = ReportDocument.Table(
             title: "\(rows.count) transactions",
             header: ["Payee", "Date", "Category", "Account", "Amount"],
@@ -399,6 +457,21 @@ struct MacActivityView: View {
         }
     }
 
+    /// Everything narrowing the list, for the printed page.
+    private var narrowedBy: [String] {
+        var parts: [String] = []
+        if let scopeTitle { parts.append(scopeTitle) }
+        if filter != .all { parts.append(title(of: filter)) }
+        if !timeFrame.isAny { parts.append(timeFrame.title()) }
+        if let id = advanced.categoryID, let category = try? context.existingObject(with: id) as? BudgetCategory { parts.append(category.path) }
+        if let id = advanced.accountID, let account = try? context.existingObject(with: id) as? Account { parts.append(account.displayName) }
+        if let id = advanced.tagID, let tag = try? context.existingObject(with: id) as? Tag { parts.append(tag.displayName) }
+        if advanced.minimum > 0 { parts.append("at least \(model.money(advanced.minimum).formatted())") }
+        if advanced.maximum > 0 { parts.append("at most \(model.money(advanced.maximum).formatted())") }
+        if !search.isEmpty { parts.append("“\(search)”") }
+        return parts
+    }
+
     // MARK: - Data
 
     /// Everything the rows depend on, as one value to watch.
@@ -409,7 +482,9 @@ struct MacActivityView: View {
     private func rebuildIfNeeded() {
         guard tabActive || builtKey.isEmpty, builtKey != rowsKey else { return }
         builtKey = rowsKey
-        cachedRows = buildRows()
+        let (rows, shown) = buildRows()
+        cachedRows = rows
+        totals = shown
     }
 
     /// What narrows the list: a change goes back to the first page (an edit
@@ -417,7 +492,7 @@ struct MacActivityView: View {
     private var filterKey: String {
         let interval = timeFrame.interval().map { "\($0.start.timeIntervalSince1970)-\($0.end.timeIntervalSince1970)" } ?? "any"
         return [
-            filter.rawValue, query, interval, asked.key,
+            "\(filter)", query, interval, asked.key,
             model.accountFilter?.uriRepresentation().absoluteString ?? "",
             model.pocketFilter?.uriRepresentation().absoluteString ?? "",
             advanced.categoryID?.uriRepresentation().absoluteString ?? "",
@@ -433,28 +508,21 @@ struct MacActivityView: View {
         }
     }
 
-    private func buildRows() -> [Row] {
+    private func buildRows() -> ([Row], ActivityTotals) {
         let asked = self.asked
         let words = PlaceName.key(asked.text)
         let currency = model.currency
         let scope = scopeIDs
         let interval = timeFrame.interval()
         let advanced = self.advanced
-        return entries.compactMap { entry -> Row? in
+        var shown: [LedgerEntry] = []
+        let rows = entries.compactMap { entry -> Row? in
             if let scope, !scope.contains(entry.objectID) { return nil }
             if let interval, let date = entry.date, date < interval.start || date >= interval.end { return nil }
             if !advanced.matches(entry) { return nil }
             if !asked.matches(entry) { return nil }
             if let pocketID = model.pocketFilter, entry.pocket?.objectID != pocketID, entry.toPocket?.objectID != pocketID { return nil }
-            switch filter {
-            case .all: break
-            case .expenses: guard entry.kind == .expense else { return nil }
-            case .income: guard entry.kind == .income else { return nil }
-            case .transfers: guard entry.kind == .transfer else { return nil }
-            case .unverified: guard !entry.verified else { return nil }
-            case .verified: guard entry.verified else { return nil }
-            case .reimbursements: guard entry.reimbursement != nil else { return nil }
-            }
+            if !filter.matches(entry) { return nil }
             let category = entry.category?.path ?? entry.typeTitle
             let account = accountText(entry)
             if !words.isEmpty, !searchTexts.text(for: entry).contains(words) { return nil }
@@ -472,10 +540,12 @@ struct MacActivityView: View {
                 signed = 0
                 text = entry.isExchange ? entry.original.formatted() : money.formatted()
             }
+            shown.append(entry)
             return Row(id: entry.objectID, date: entry.date ?? .distantPast, payee: entry.title, category: category,
                        account: account, amount: signed, amountText: text, verified: entry.verified)
         }
         .sorted(using: sort.comparators)
+        return (rows, ActivityTotals(shown))
     }
 
     /// Transactions of the account picked in the sidebar (nil: all accounts).

@@ -197,6 +197,8 @@ final class Launcher {
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         // Read first: a file that isn't a backup changes nothing.
         let root = try BackupService.read(Data(contentsOf: url))
+        // Checked before any file is moved.
+        if ICloudSync.isParticipant { throw BackupService.BackupError.sharedWithYou }
         if persistence.problem != nil { try replaceDamagedFiles() }
         if let problem = persistence.problem {
             stage = .problem(problem)

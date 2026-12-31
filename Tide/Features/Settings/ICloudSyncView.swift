@@ -9,6 +9,7 @@ struct ICloudSyncView: View {
     @Environment(\.managedObjectContext) private var context
     @State private var isOn = ICloudSync.isOn
     @State private var confirming = false
+    @State private var backupFailure: String?
     private let status = ICloudStatus.shared
     private let sharingService = SharingService.shared
 
@@ -83,6 +84,9 @@ struct ICloudSyncView: View {
             }
         }
         .settingsPageTitle("iCloud & partner")
+        .alert(backupFailure ?? "", isPresented: Binding(get: { backupFailure != nil }, set: { if !$0 { backupFailure = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
         // Demo data (screenshots, unsigned builds) never talks to iCloud:
         // without the permission, asking would end the app.
         .onAppear {
@@ -92,9 +96,13 @@ struct ICloudSyncView: View {
         }
         .confirmationDialog("Turn on iCloud sync?", isPresented: $confirming, titleVisibility: .visible) {
             Button("Save a backup, then turn on") {
-                _ = try? AutoBackup.save(context: context, reason: "Before iCloud sync")
-                isOn = true
-                ICloudSync.set(true)
+                do {
+                    try AutoBackup.save(context: context, reason: "Before iCloud sync")
+                    isOn = true
+                    ICloudSync.set(true)
+                } catch {
+                    backupFailure = "iCloud sync stays off: the backup couldn't be saved (\(error.localizedDescription))."
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {

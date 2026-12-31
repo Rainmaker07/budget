@@ -79,9 +79,9 @@ struct DataView: View {
                 Text("Backups")
             } footer: {
                 #if os(macOS)
-                Text("Kept in the app's own folder on this Mac. The last \(AutoBackup.keep) are kept.")
+                Text("Kept in the app's own folder on this Mac. The last \(AutoBackup.keep) weekly backups are kept, and the last \(AutoBackup.keep) made before a big change.")
                 #else
-                Text("Kept in Files → On My iPhone → Tides → Backups. The last \(AutoBackup.keep) are kept.")
+                Text("Kept in Files → On My iPhone → Tides → Backups. The last \(AutoBackup.keep) weekly backups are kept, and the last \(AutoBackup.keep) made before a big change.")
                 #endif
             }
 
@@ -246,6 +246,7 @@ struct BackupListView: View {
     @Environment(\.managedObjectContext) private var context
     @State private var files = AutoBackup.files()
     @State private var shared: SharedFile?
+    @State private var failure: String?
 
     var body: some View {
         TideList {
@@ -275,12 +276,19 @@ struct BackupListView: View {
         .tideToolbar {
             ToolbarItem(placement: .tideTrailing) {
                 Button("Back up now") {
-                    _ = try? AutoBackup.save(context: context)
+                    do {
+                        try AutoBackup.save(context: context)
+                    } catch {
+                        failure = "The backup couldn't be saved: \(error.localizedDescription)"
+                    }
                     files = AutoBackup.files()
                 }
             }
         }
         .sheet(item: $shared) { ShareSheet(items: [$0.url]) }
+        .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
     }
 }
 
@@ -310,12 +318,16 @@ struct RestoreView: View {
                     }
                 }
                 Section {
-                    Button("Replace all my data", systemImage: "arrow.triangle.2.circlepath", role: .destructive) {
-                        confirmingReplace = true
+                    if BackupService.replaceAllowed {
+                        Button("Replace all my data", systemImage: "arrow.triangle.2.circlepath", role: .destructive) {
+                            confirmingReplace = true
+                        }
                     }
                     Button("Merge into my data", systemImage: "arrow.triangle.merge") { run(.merge) }
                 } footer: {
-                    Text("Replace makes Tides exactly like the backup. Merge adds what's missing and keeps everything you have; people, categories, accounts and places with the same name are combined. Your current data is backed up first either way.")
+                    Text(BackupService.replaceAllowed
+                         ? "Replace makes Tides exactly like the backup. Merge adds what's missing and keeps everything you have; people, categories, accounts and places with the same name are combined. Your current data is backed up first either way."
+                         : "Merge adds what's missing and keeps everything there is. Replace isn't offered here: this budget is shared with you, and replacing would delete it for both of you. Your current data is backed up first.")
                 }
             }
             .navigationTitle("Restore backup")
@@ -331,7 +343,9 @@ struct RestoreView: View {
             .confirmationDialog("Replace all data with this backup?", isPresented: $confirmingReplace, titleVisibility: .visible) {
                 Button("Replace", role: .destructive) { run(.replace) }
             } message: {
-                Text("A backup of your current data is saved first.")
+                Text(SharingService.isShared(model.household)
+                     ? "A backup of your current data is saved first. This budget is shared: replacing also removes it for your partner, and you'd have to invite them again."
+                     : "A backup of your current data is saved first.")
             }
             .alert(result ?? "", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil; dismiss() } })) {
                 Button("OK", role: .cancel) {}
