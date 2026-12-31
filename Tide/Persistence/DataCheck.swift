@@ -181,7 +181,7 @@ enum DataCheck {
                 id: "rate.\(key(entry))", section: .rates, title: "\(entry.title) · \(day(entry.date))",
                 detail: "\(entry.original.formatted()) counts as \(Money(entry.base, home).formatted()).",
                 entry: entry)
-            if let date = entry.date, let rate = ExchangeService.rate(from: CurrencyCode(code), to: home, on: date) {
+            if let date = entry.date, let rate = ExchangeRateService.shared.exactRate(from: CurrencyCode(code), to: home, on: date) {
                 let value = rate.convert(entry.original).amount.rounded(scale: 2)
                 issue.fixes = [Fix(title: "Count as \(Money(value, home).formatted())") {
                     setValue(value, of: entry)
@@ -197,6 +197,7 @@ enum DataCheck {
         let old = entry.base
         let splits = entry.splitList
         entry.baseAmount = value.number
+        defer { ReimbursementStore.resettle(entry) }
         guard old != 0, !splits.isEmpty else { return }
         var left = value
         for (index, split) in splits.enumerated() {
@@ -305,7 +306,7 @@ enum DataCheck {
                     id: "category.\(key(copy))", section: .lists, title: "Category: \(copy.displayName)",
                     detail: "\(copy.entries?.count ?? 0) and \(ordered[0].entries?.count ?? 0) transactions.",
                     fixes: [Fix(title: "Merge into one") {
-                        CategoryStore.delete(copy, movingTransactionsTo: ordered[0], context: context)
+                        CategoryStore.delete(copy, movingTransactionsTo: ordered[0], mergingBudgets: true, context: context)
                         context.saveReporting()
                     }]))
             }

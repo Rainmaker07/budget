@@ -24,13 +24,8 @@ struct BulkEditView: View {
     @State private var payer: Member?
     @State private var country: String?
     @State private var choosingCountry = false
-    @State private var tripChange: TripChange?
+    @State private var tripChange: BulkEdit.TripChange?
     @State private var plan: TripStore.Plan?
-
-    enum TripChange: Hashable {
-        case remove
-        case add(String)
-    }
 
     var body: some View {
         let kinds = Set(entries.map(\.kind))
@@ -102,10 +97,10 @@ struct BulkEditView: View {
                     }
                     if kinds.contains(.expense) {
                         Picker("Trip", selection: $tripChange) {
-                            Text("Keep").tag(TripChange?.none)
-                            Text("Remove from trip").tag(Optional(TripChange.remove))
+                            Text("Keep").tag(BulkEdit.TripChange?.none)
+                            Text("Remove from trip").tag(Optional(BulkEdit.TripChange.remove))
                             ForEach(plan?.visible.prefix(30).map { $0 } ?? []) { trip in
-                                Text(trip.name + " · " + trip.start.formatted(.dateTime.month(.abbreviated).year())).tag(Optional(TripChange.add(trip.id)))
+                                Text(trip.name + " · " + trip.start.formatted(.dateTime.month(.abbreviated).year())).tag(Optional(BulkEdit.TripChange.add(trip.id)))
                             }
                         }
                     }
@@ -132,42 +127,11 @@ struct BulkEditView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", systemImage: "checkmark") {
-                        BulkEdit.apply(to: entries, type: type, category: category, account: account, payer: payer, country: country)
-                        if let pocketChange { BulkEdit.applyPocket(pocketChange, to: entries) }
-                        if let counting {
-                            for entry in entries where entry.kind != .transfer && entry.reimbursement != .settled {
-                                switch counting {
-                                case .fully: ReimbursementStore.set(.fully, for: entry)
-                                case .notAtAll: ReimbursementStore.set(.notAtAll, for: entry)
-                                case .reimbursed where entry.kind == .expense: ReimbursementStore.set(.reimbursed, for: entry)
-                                case .reimbursed: break
-                                }
-                            }
-                        }
-                        if let tripChange, let plan {
-                            let expenses = entries.filter { $0.kind == .expense }
-                            switch tripChange {
-                            case .remove: for entry in expenses { entry.trip = nil }
-                            case .add(let id):
-                                if let trip = plan.trip(id) {
-                                    TripStore.addBookings(expenses, to: trip, plan: plan, household: model.household, context: context)
-                                }
-                            }
-                        }
-                        if pointsFromRate {
-                            BulkEdit.fillPointsFromRate(entries)
-                        }
-                        if transfersWithoutPayer {
-                            for entry in entries where entry.kind == .transfer { entry.payer = nil }
-                        }
-                        if let points = RevPoints.parse(pointsText) {
-                            // Only purchases earn points.
-                            for entry in entries where entry.kind == .expense {
-                                entry.points = points
-                                entry.pointsManual = true
-                            }
-                        }
-                        context.saveReporting()
+                        BulkEdit.save(BulkEdit.Changes(
+                            type: type, category: category, account: account, payer: payer, country: country,
+                            pocket: pocketChange, counting: counting, trip: tripChange, pointsFromRate: pointsFromRate,
+                            transfersWithoutPayer: transfersWithoutPayer, points: RevPoints.parse(pointsText)
+                        ), to: entries, plan: plan, household: model.household, context: context)
                         model.refresh()
                         onDone()
                         dismiss()
@@ -197,6 +161,65 @@ extension BulkEditView {
 
 @MainActor
 enum BulkEdit {
+    enum TripChange: Hashable {
+        case remove
+        case add(String)
+    }
+
+    /// Everything chosen in the bulk editor; nil or off means keep.
+    struct Changes {
+        var type: TypeChange?
+        var category: BudgetCategory?
+        var account: Account?
+        var payer: Member?
+        var country: String?
+        var pocket: PocketChange?
+        var counting: CountingChange?
+        var trip: TripChange?
+        var pointsFromRate = false
+        var transfersWithoutPayer = false
+        var points: Decimal?
+    }
+
+    static func save(_ changes: Changes, to entries: [LedgerEntry], plan: TripStore.Plan?, household: Household,
+                     context: NSManagedObjectContext) {
+        apply(to: entries, type: changes.type, category: changes.category, account: changes.account,
+              payer: changes.payer, country: changes.country)
+        if let pocket = changes.pocket { applyPocket(pocket, to: entries) }
+        if let counting = changes.counting {
+            for entry in entries where entry.kind != .transfer && entry.reimbursement != .settled {
+                switch counting {
+                case .fully: ReimbursementStore.set(.fully, for: entry)
+                case .notAtAll: ReimbursementStore.set(.notAtAll, for: entry)
+                case .reimbursed where entry.kind == .expense: ReimbursementStore.set(.reimbursed, for: entry)
+                case .reimbursed: break
+                }
+            }
+        }
+        if let trip = changes.trip, let plan {
+            let expenses = entries.filter { $0.kind == .expense }
+            switch trip {
+            case .remove: for entry in expenses { entry.trip = nil }
+            case .add(let id):
+                if let found = plan.trip(id) {
+                    TripStore.addBookings(expenses, to: found, plan: plan, household: household, context: context)
+                }
+            }
+        }
+        if changes.pointsFromRate { fillPointsFromRate(entries) }
+        if changes.transfersWithoutPayer {
+            for entry in entries where entry.kind == .transfer { entry.payer = nil }
+        }
+        if let points = changes.points {
+            // Only purchases earn points.
+            for entry in entries where entry.kind == .expense {
+                entry.points = points
+                entry.pointsManual = true
+            }
+        }
+        context.saveReporting()
+    }
+
     /// Pocket for many transactions (0.5.10).
     enum PocketChange: Hashable {
         /// Out of every pocket.

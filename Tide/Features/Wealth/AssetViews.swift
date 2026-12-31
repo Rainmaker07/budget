@@ -254,7 +254,7 @@ struct AssetDetailView: View {
             ToolbarItem(placement: .tideTrailing) {
                 Menu {
                     Button("Edit", systemImage: "pencil") { editing = .edit(asset) }
-                    Button("Delete", systemImage: "trash", role: .destructive) { confirmingDelete = true }
+                    Button("Remove…", systemImage: "trash", role: .destructive) { confirmingDelete = true }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -262,13 +262,17 @@ struct AssetDetailView: View {
         }
         .sheet(isPresented: $updating) { AssetValueSheet(asset: asset) }
         .sheet(item: $editing) { AssetEditorSheet(target: $0) }
-        .confirmationDialog("Delete \(asset.displayName)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
-            Button("Delete asset", role: .destructive) {
+        .confirmationDialog("Remove \(asset.displayName)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("Sold or gone") {
+                dismiss()
+                AssetStore.close(asset, context: context)
+            }
+            Button("Delete with its history", role: .destructive) {
                 dismiss()
                 UndoCenter.shared.delete([asset], named: "Delete Asset", context: context)
             }
         } message: {
-            Text("It leaves your net worth, history included. You can undo this right after.")
+            Text("\"Sold or gone\" takes it out of your net worth from today; earlier months keep it. Deleting removes it everywhere, and you can undo that right after.")
         }
     }
 }

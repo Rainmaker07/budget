@@ -279,15 +279,17 @@ struct TrendsReportView: View {
             GlassCard {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Spending per month").font(.headline)
-                    Chart(history) { month in
+                    // Not the months before the records begin: they'd read as nothing spent.
+                    let recorded = Set(ReportsStore.recorded(history.map(\.month), household, context: context))
+                    Chart(history.filter { recorded.contains($0.month) }) { month in
                         LineMark(x: .value("Month", month.month.labelDate(), unit: .month), y: .value("Spent", month.spending.doubleValue))
                             .foregroundStyle(TidePalette.accent(for: .calm))
-                            .interpolationMethod(.catmullRom)
+                            .interpolationMethod(.monotone)
                             .symbol(.circle)
                         AreaMark(x: .value("Month", month.month.labelDate(), unit: .month), y: .value("Spent", month.spending.doubleValue))
                             .foregroundStyle(LinearGradient(colors: [TidePalette.accent(for: .calm).opacity(0.3), .clear],
                                                             startPoint: .top, endPoint: .bottom))
-                            .interpolationMethod(.catmullRom)
+                            .interpolationMethod(.monotone)
                     }
                     .chartXAxis {
                         AxisMarks(values: .stride(by: .month, count: 2)) { _ in
@@ -348,7 +350,7 @@ struct TrendsReportView: View {
                         VStack(alignment: .trailing, spacing: 2) {
                             Text(model.money(mover.change).formatted(cents: false, signed: true))
                                 .font(.subheadline.weight(.semibold)).monospacedDigit()
-                                .foregroundStyle(increase ? TidePalette.accent(for: .over) : TidePalette.income)
+                                .foregroundStyle(increase ? TidePalette.watch : TidePalette.income)
                             if let rate = mover.rate {
                                 Text(rate.formatted(.percent.precision(.fractionLength(0)).sign(strategy: .always())))
                                     .font(.caption2).foregroundStyle(TidePalette.secondaryText)
@@ -514,14 +516,17 @@ private struct BudgetHistoryCard: View {
                             .foregroundStyle(item.record.isOver ? TidePalette.accent(for: .over) : row.category.color)
                             .cornerRadius(3)
                         if item.record.budgeted > 0 {
-                            RuleMark(xStart: .value("Start", item.month.labelDate(), unit: .month),
-                                     xEnd: .value("End", item.month.next.labelDate(), unit: .month),
+                            RuleMark(xStart: .value("Start", calendarMonth(item.month).start),
+                                     xEnd: .value("End", calendarMonth(item.month).end),
                                      y: .value("Budget", item.record.budgeted.doubleValue))
                                 .foregroundStyle(Color.primary.opacity(0.6))
                                 .lineStyle(StrokeStyle(lineWidth: 2, dash: [3, 2]))
                         }
                     }
                 }
+                // Ends with the last month shown: no empty slot after it.
+                .chartXScale(domain: (row.months.first.map { calendarMonth($0.month).start } ?? .now)
+                    ... (row.months.last.map { calendarMonth($0.month).end } ?? .now))
                 .chartXAxis {
                     AxisMarks(values: .stride(by: .month, count: months > 6 ? 2 : 1)) { _ in
                         AxisValueLabel(format: .dateTime.month(.narrow), centered: true)
@@ -540,6 +545,12 @@ private struct BudgetHistoryCard: View {
                 .frame(height: 110)
             }
         }
+    }
+
+    /// The calendar month the bar of `month` stands in.
+    private func calendarMonth(_ month: MonthKey) -> DateInterval {
+        let date = month.labelDate()
+        return Calendar.current.dateInterval(of: .month, for: date) ?? DateInterval(start: date, duration: 0)
     }
 
     private func openMonth(_ month: MonthKey) {
@@ -562,13 +573,13 @@ struct YearOverviewView: View {
         let december = MonthKey(year: year, month: 12)
         let months = ReportsStore.monthlyFlow(household, context: context, last: december, count: 12)
             .filter { $0.month <= MonthKey(date: .now) }
-        let summary = ReportMath.year(months)
+        let summary = ReportMath.year(months, unfinished: MonthKey(date: .now))
         let interval = DateInterval(start: MonthKey(year: year, month: 1).firstDay(), end: december.next.firstDay())
         let categories = ReportsStore.breakdown(household, context: context, in: interval, by: .category)
         let places = ReportsStore.breakdown(household, context: context, in: interval, by: .place)
         let worthNow = AccountStore.netWorth(household, at: min(interval.end, .now)).total
         let worthStart = AccountStore.netWorth(household, at: interval.start).total
-        let thisYear = Calendar.current.component(.year, from: .now)
+        let thisYear = MonthKey(date: .now).year
 
         ReportPage(title: "Year overview", document: { document(summary, months: months, categories: categories) }) {
             HStack {
@@ -719,8 +730,9 @@ struct SavingsTrendsView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    let recorded = Set(ReportsStore.recorded(trend.map(\.month), household, context: context))
                     Chart {
-                        ForEach(trend, id: \.month) { item in
+                        ForEach(trend.filter { recorded.contains($0.month) }, id: \.month) { item in
                             BarMark(x: .value("Month", item.month.labelDate(), unit: .month), y: .value("Amount", item.saved.doubleValue))
                                 .foregroundStyle(by: .value("Type", "Savings"))
                             BarMark(x: .value("Month", item.month.labelDate(), unit: .month), y: .value("Amount", item.invested.doubleValue))

@@ -142,9 +142,10 @@ public enum DebtPlanner {
     }
 
     /// Splits a payment on a debt into interest and principal, assuming one
-    /// month of interest is due.
-    public static func split(payment: Decimal, balance: Decimal, interestRate: Decimal) -> (interest: Decimal, principal: Decimal) {
-        let interest = min(payment, max(0, (balance * interestRate / 1200).rounded(scale: 2)))
+    /// month of interest is due, less what was `alreadyCharged` this month.
+    public static func split(payment: Decimal, balance: Decimal, interestRate: Decimal, alreadyCharged: Decimal = 0)
+        -> (interest: Decimal, principal: Decimal) {
+        let interest = min(payment, max(0, (balance * interestRate / 1200).rounded(scale: 2) - alreadyCharged))
         return (interest, payment - interest)
     }
 }

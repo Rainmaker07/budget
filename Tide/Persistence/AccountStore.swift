@@ -68,14 +68,27 @@ enum AccountStore {
     static func balanceTrail(of account: Account, now: Date = .now) -> [TrailPoint] {
         let base = account.balanceAccount
         var running = balance(of: account, at: now)
+        let limit = cutoff(now)
         var points: [TrailPoint] = []
+        var corrections = base.adjustmentList.filter { ($0.date ?? .distantFuture) <= limit }
+        /// Passing a "Set balance" going back: the balance before it is what
+        /// the account came to then, without it.
+        func pass(_ correction: BalanceAdjustment) {
+            guard let date = correction.date else { return }
+            let before = computeBalance(of: base, at: date.addingTimeInterval(-0.001))
+            points.append(TrailPoint(id: correction.objectID, date: date, title: "Balance set by you",
+                                     balance: correction.value, change: correction.value - before))
+            running = before
+        }
         // `entries(for:)` is newest first.
         for entry in entries(for: account) {
-            guard let date = entry.date, date <= now else { continue }
+            guard let date = entry.date, date <= limit else { continue }
+            while let last = corrections.last, (last.date ?? .distantPast) >= date { pass(corrections.removeLast()) }
             let change = flow(of: entry, for: base)
             points.append(TrailPoint(id: entry.objectID, date: date, title: entry.title, balance: running, change: change))
             running -= change
         }
+        while !corrections.isEmpty { pass(corrections.removeLast()) }
         return points.reversed()
     }
 
@@ -133,6 +146,14 @@ enum AccountStore {
         return value
     }
 
+    /// A balance "now" includes everything dated today, also what's entered
+    /// for later in the day, as budgets and reports count it already.
+    static func cutoff(_ date: Date) -> Date {
+        guard abs(date.timeIntervalSinceNow) < 1,
+              let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: date)) else { return date }
+        return tomorrow.addingTimeInterval(-1)
+    }
+
     /// The balance at `date` (end of that moment). The current balance is
     /// cached until data changes.
     static func balance(of account: Account, at date: Date = .now) -> Decimal {
@@ -165,13 +186,14 @@ enum AccountStore {
             let isNow = abs(date.timeIntervalSinceNow) < 60
             return account.holdingList.reduce(account.opening) { $0 + InvestmentStore.value(of: $1, at: isNow ? nil : date) }
         }
+        let limit = cutoff(date)
         // Investment accounts with holdings: cash (deposits, income, trades)
         // plus the market value of what's held. No check-ins needed.
         if !account.holdingList.isEmpty {
             let cash = (preloaded ?? flows(for: account)).reduce(account.opening + (account.cashAdjustment?.decimalValue ?? 0)) { total, item in
-                guard item.date <= date else { return total }
+                guard item.date <= limit else { return total }
                 return total + item.change
-            } + InvestmentStore.tradeCashFlow(account, until: date)
+            } + InvestmentStore.tradeCashFlow(account, until: limit)
             let isNow = abs(date.timeIntervalSinceNow) < 60
             let market = account.holdingList.reduce(Decimal(0)) {
                 $0 + InvestmentStore.value(of: $1, at: isNow ? nil : date)
@@ -184,20 +206,51 @@ enum AccountStore {
         for snapshot in snapshots(for: account).reversed() {
             guard let monthID = snapshot.monthID, let month = MonthKey(id: monthID) else { continue }
             let end = month.next.firstDay()
-            if end <= date {
+            if end <= limit {
                 start = snapshot.balance?.decimalValue ?? 0
                 since = end
                 break
             }
         }
+        // A balance you set later than that is what counts from its moment on.
+        var includesSince = true
+        if let set = account.adjustmentList.last(where: { ($0.date ?? .distantFuture) <= limit }),
+           let moment = set.date, moment >= since {
+            start = set.value
+            since = moment
+            includesSince = false
+        }
         return (preloaded ?? flows(for: account)).reduce(start) { total, item in
-            guard item.date >= since, item.date <= date else { return total }
+            guard item.date > since || (includesSince && item.date == since), item.date <= limit else { return total }
             return total + item.change
         }
     }
 
     static func ownBalanceAccounts(_ household: Household) -> [Account] {
         household.accountList.filter { $0.kind.hasOwnBalance }
+    }
+
+    /// Every account that ever had a balance, closed ones included: history
+    /// counts a closed account up to the day it was closed.
+    static func historyAccounts(_ household: Household) -> [Account] {
+        (household.accounts as? Set<Account> ?? []).filter { $0.kind.hasOwnBalance }.inStableOrder(\.sortOrder)
+    }
+
+    /// When a closed account stopped counting; nil while it's open. Accounts
+    /// archived before the date was kept stop at their last data.
+    static func closedDate(_ account: Account) -> Date? {
+        guard account.isArchived else { return nil }
+        if let closed = account.closedAt { return closed }
+        var dates = flows(for: account).map(\.date)
+        dates += account.adjustmentList.compactMap(\.date)
+        dates += snapshots(for: account).compactMap { $0.monthID.flatMap(MonthKey.init(id:))?.next.firstDay() }
+        return dates.max() ?? .distantPast
+    }
+
+    /// Whether an account closed on `closed` (nil: open) is part of net worth at `date`.
+    static func counts(closed: Date?, at date: Date) -> Bool {
+        guard let closed else { return true }
+        return date < closed && date.timeIntervalSinceNow < -60
     }
 
     /// Value in the household's currency (ECB rate for that day if needed).
@@ -216,7 +269,7 @@ enum AccountStore {
 
     static func netWorth(_ household: Household, at date: Date = .now) -> NetWorth {
         var worth = NetWorth(assets: 0, debts: 0)
-        for account in ownBalanceAccounts(household) {
+        for account in historyAccounts(household) where counts(closed: closedDate(account), at: date) {
             let value = inBase(balance(of: account, at: date), account: account, on: date)
             if value >= 0 { worth.assets += value } else { worth.debts += -value }
         }
@@ -235,7 +288,8 @@ enum AccountStore {
 
     private static func computeNetWorthHistory(_ household: Household, months: Int, now: Date) -> [(month: MonthKey, worth: NetWorth)] {
         let current = MonthKey(date: now)
-        let accounts = ownBalanceAccounts(household)
+        let accounts = historyAccounts(household)
+        let closed = Dictionary(uniqueKeysWithValues: accounts.map { ($0.objectID, closedDate($0)) })
         // Each account's transactions are loaded and sorted once, not once
         // per month.
         let lists = Dictionary(uniqueKeysWithValues: accounts.map { ($0.objectID, flows(for: $0.balanceAccount)) })
@@ -243,7 +297,7 @@ enum AccountStore {
             let month = current.adding(months: -offset)
             let date = offset == 0 ? now : month.next.firstDay().addingTimeInterval(-1)
             var worth = NetWorth(assets: 0, debts: 0)
-            for account in accounts {
+            for account in accounts where counts(closed: closed[account.objectID] ?? nil, at: date) {
                 let balance = monthEndBalance(account, month: month, current: current, now: now, preloaded: lists[account.objectID]).balance
                 let value = inBase(balance, account: account, on: date)
                 if value >= 0 { worth.assets += value } else { worth.debts += -value }
@@ -315,7 +369,7 @@ enum AccountStore {
     /// The first month with a transaction or an entered balance, across all accounts.
     static func firstDataMonth(_ household: Household) -> MonthKey? {
         var first: MonthKey?
-        for account in ownBalanceAccounts(household) {
+        for account in historyAccounts(household) {
             let base = account.balanceAccount
             var dates = flows(for: base).map(\.date)
             dates += snapshots(for: base).compactMap { $0.monthID.flatMap(MonthKey.init(id:))?.firstDay() }
@@ -333,16 +387,20 @@ enum AccountStore {
         let current = MonthKey(date: now)
         let keys = (0..<months).reversed().map { current.adding(months: -$0) }
         var series: [AccountSeries] = []
-        for account in ownBalanceAccounts(household) {
+        for account in historyAccounts(household) {
+            let closed = closedDate(account)
             let list = flows(for: account.balanceAccount)
             var values: [Decimal] = []
             var entered: [Bool] = []
             for month in keys {
                 let result = monthEndBalance(account, month: month, current: current, now: now, preloaded: list)
                 let date = month == current ? now : month.next.firstDay().addingTimeInterval(-1)
-                values.append(inBase(result.balance, account: account, on: date))
-                entered.append(result.entered)
+                let open = counts(closed: closed, at: date)
+                values.append(open ? inBase(result.balance, account: account, on: date) : 0)
+                entered.append(open && result.entered)
             }
+            // A closed account with nothing in this stretch isn't listed.
+            if closed != nil, values.allSatisfy({ $0 == 0 }) { continue }
             series.append(AccountSeries(account: account, values: values, entered: entered,
                                         gaps: Set(gaps(for: account, through: current.previous, flows: list))))
         }
@@ -395,27 +453,21 @@ enum AccountStore {
         return ownBalanceAccounts(household).filter { usesEnteredBalances($0) && snapshot(for: $0, month: month) == nil }
     }
 
-    /// Makes the account's balance `target` right now. Balances run from the
-    /// latest confirmed month-end (or the opening balance) plus every
-    /// transaction since, so the difference goes into that starting point; no
-    /// transaction is invented. Returns false for accounts that can't be set
-    /// this way (metals, investments with holdings).
+    /// Makes the account's balance `target` right now. It is kept as the
+    /// balance from this moment on; earlier days and confirmed months stay as
+    /// they were, and no transaction is invented. Returns false for accounts
+    /// that can't be set this way (metals, investments with holdings).
     @discardableResult
     static func setBalance(_ target: Decimal, for account: Account, context: NSManagedObjectContext, now: Date = .now) -> Bool {
         let base = account.balanceAccount
         guard base.kind != .metals, base.holdingList.isEmpty else { return false }
-        let difference = target - balance(of: base, at: now)
-        guard difference != 0 else { return true }
-        // The starting point balance(of:at:) uses: the latest check-in whose month has ended.
-        let start = snapshots(for: base).last { snapshot in
-            guard let id = snapshot.monthID, let month = MonthKey(id: id) else { return false }
-            return month.next.firstDay() <= now
-        }
-        if let start {
-            start.balance = ((start.balance?.decimalValue ?? 0) + difference).number
-        } else {
-            base.openingBalance = (base.opening + difference).number
-        }
+        guard target != balance(of: base, at: now) else { return true }
+        // Setting it again the same day replaces the earlier one.
+        let adjustment = base.adjustmentList.first { $0.date.map { Calendar.current.isDate($0, inSameDayAs: now) } ?? false }
+            ?? BalanceAdjustment(context: context)
+        adjustment.date = now
+        adjustment.amount = target.number
+        adjustment.account = base
         context.saveReporting()
         invalidateCache()
         return true
@@ -472,7 +524,18 @@ enum AccountStore {
             return
         }
         let owed = max(0, -balance(of: debt, at: (entry.date ?? .now).addingTimeInterval(-1)))
-        let split = DebtPlanner.split(payment: entry.base, balance: owed, interestRate: debt.rate)
+        // One month of interest a month: what earlier payments this month
+        // covered isn't charged again.
+        var charged: Decimal = 0
+        if let date = entry.date {
+            let month = Calendar.current.dateInterval(of: .month, for: date)
+            for other in entries(for: debt) where other != entry && other.kind == .transfer && other.toAccount?.balanceAccount == debt {
+                if let day = other.date, day <= date, month?.contains(day) == true {
+                    charged += other.interestAmount?.decimalValue ?? 0
+                }
+            }
+        }
+        let split = DebtPlanner.split(payment: entry.base, balance: owed, interestRate: debt.rate, alreadyCharged: charged)
         entry.interestAmount = split.interest.number
         entry.principalAmount = split.principal.number
     }

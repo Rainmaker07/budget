@@ -513,16 +513,12 @@ struct MacActivityView: View {
         let words = PlaceName.key(asked.text)
         let currency = model.currency
         let scope = scopeIDs
-        let interval = timeFrame.interval()
-        let advanced = self.advanced
+        let criteria = ActivityCriteria(filter: filter, interval: timeFrame.interval(), advanced: advanced, asked: asked)
         var shown: [LedgerEntry] = []
         let rows = entries.compactMap { entry -> Row? in
             if let scope, !scope.contains(entry.objectID) { return nil }
-            if let interval, let date = entry.date, date < interval.start || date >= interval.end { return nil }
-            if !advanced.matches(entry) { return nil }
-            if !asked.matches(entry) { return nil }
+            if !criteria.matches(entry) { return nil }
             if let pocketID = model.pocketFilter, entry.pocket?.objectID != pocketID, entry.toPocket?.objectID != pocketID { return nil }
-            if !filter.matches(entry) { return nil }
             let category = entry.category?.path ?? entry.typeTitle
             let account = accountText(entry)
             if !words.isEmpty, !searchTexts.text(for: entry).contains(words) { return nil }

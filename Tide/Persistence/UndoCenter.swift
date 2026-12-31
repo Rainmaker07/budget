@@ -118,7 +118,7 @@ final class UndoCenter {
     /// `context.delete`, such as moving transactions first), saves, and
     /// offers Undo.
     func delete(_ roots: [NSManagedObject], named name: String, context: NSManagedObjectContext,
-                work: (() -> Void)? = nil) {
+                revert: (() -> Void)? = nil, work: (() -> Void)? = nil) {
         let roots = roots.filter { !$0.isDeleted }
         guard !roots.isEmpty else { return }
         let snapshot = capture(roots)
@@ -129,11 +129,11 @@ final class UndoCenter {
             for root in roots { context.delete(root) }
         }
         context.saveReporting()
-        register(snapshot, named: name, context: context)
+        register(snapshot, named: name, context: context, revert: revert)
     }
 
     /// Records a delete that has already happened.
-    func register(_ snapshot: Snapshot, named name: String, context: NSManagedObjectContext) {
+    func register(_ snapshot: Snapshot, named name: String, context: NSManagedObjectContext, revert: (() -> Void)? = nil) {
         let target = Delete()
         let undo: () -> Void = { [weak self, weak context] in
             guard let self, let context, !target.isUndone else { return }
@@ -145,6 +145,11 @@ final class UndoCenter {
                 self.dismissToast()
             }
             let restored = self.restore(snapshot, in: context)
+            // What the delete changed elsewhere.
+            if let revert {
+                revert()
+                context.saveReporting()
+            }
             // Redo: delete what came back, with a fresh snapshot.
             self.registerRedo(restored, named: name, context: context)
         }

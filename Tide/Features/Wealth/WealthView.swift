@@ -281,12 +281,12 @@ private struct NetWorthCard: View {
                              y: .value("Net worth", point.worth.total.doubleValue))
                         .foregroundStyle(LinearGradient(colors: [TidePalette.accent(for: .calm).opacity(0.4), .clear],
                                                         startPoint: .top, endPoint: .bottom))
-                        .interpolationMethod(.catmullRom)
+                        .interpolationMethod(.monotone)
                     LineMark(x: .value("Month", point.month.labelDate(), unit: .month),
                              y: .value("Net worth", point.worth.total.doubleValue))
                         .foregroundStyle(TidePalette.accent(for: .calm))
                         .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round))
-                        .interpolationMethod(.catmullRom)
+                        .interpolationMethod(.monotone)
                 }
             }
             .chartXAxis {

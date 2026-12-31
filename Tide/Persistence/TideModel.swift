@@ -48,8 +48,11 @@ import CoreData
 /// - v21 (0.7.20): loyalty cards (name, number, code type, color)
 /// - v22 (0.8.3): sensitive fields (amounts, names, notes, payees, numbers) are
 ///   end-to-end encrypted in iCloud
+/// - v23 (0.9.x): transactions are indexed by date
+/// - v24 (0.20.0): when an account was closed or an asset sold (history keeps
+///   them), and balance corrections dated the day you made them
 enum TideModel {
-    static let currentVersion = 23
+    static let currentVersion = 24
 
     /// The model the app runs on, bound to Tide's managed object classes.
     static let shared: NSManagedObjectModel = build(version: currentVersion, bindClasses: true)
@@ -510,6 +513,18 @@ enum TideModel {
             ])
             relate(household, "loyaltyCards", .toMany, .cascadeDeleteRule, card, "household", .toOne, .nullifyDeleteRule)
             entities.append(card)
+        }
+
+        if version >= 24 {
+            account.properties += [AttributeSpec.date("closedAt")].map(makeAttribute)
+            entities.first { $0.name == "Asset" }?.properties += [AttributeSpec.date("closedAt")].map(makeAttribute)
+            let adjustment = entity("BalanceAdjustment", BalanceAdjustment.self)
+            adjustment.attributes(common + [
+                .date("date"),
+                .decimal("amount"),
+            ])
+            relate(account, "adjustments", .toMany, .cascadeDeleteRule, adjustment, "account", .toOne, .nullifyDeleteRule)
+            entities.append(adjustment)
         }
 
         if version >= 22 {

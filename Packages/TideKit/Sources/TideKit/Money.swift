@@ -57,6 +57,12 @@ public struct CurrencyCode: Hashable, Codable, Sendable, RawRepresentable, Expre
         return symbol
     }
 
+    /// Whether the locale writes this currency after the number ("5 €").
+    public func symbolTrails(locale: Locale = .current) -> Bool {
+        let text = Decimal(1).formatted(.currency(code: rawValue).locale(locale))
+        return text.first?.isNumber == true
+    }
+
     /// Asked for on nearly every row; a formatter each time is slow.
     private static let symbolLock = NSLock()
     nonisolated(unsafe) private static var symbols: [String: String] = [:]

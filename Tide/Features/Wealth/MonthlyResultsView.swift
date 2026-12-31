@@ -98,6 +98,7 @@ struct MonthlyResultsView: View {
                 }
                 .pickerStyle(.segmented)
                 .frame(width: 96)
+                .padding(.horizontal, 6)
             }
         }
         .sheet(item: $selected) { month in

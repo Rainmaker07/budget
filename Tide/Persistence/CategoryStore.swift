@@ -66,12 +66,54 @@ enum CategoryStore {
         return household.pickableCategories([category.kind]).filter { !excluded.contains($0.objectID) }
     }
 
-    /// Deletes a category and its subcategories. Their transactions move to
-    /// `target` first; their budgets are deleted with them.
-    static func delete(_ category: BudgetCategory, movingTransactionsTo target: BudgetCategory?, context: NSManagedObjectContext) {
-        UndoCenter.shared.delete([category], named: "Delete Category", context: context) {
-            removeCategory(category, movingTransactionsTo: target, context: context)
+    /// Recurring items, subscriptions, goals, linked accounts and tidy-up
+    /// rules of a category.
+    private static let linkedRelations = ["recurringRules", "subscriptions", "goals", "accounts", "organiseRules"]
+
+    static func linkedCount(_ category: BudgetCategory) -> Int {
+        category.subtree.reduce(0) { total, node in
+            total + linkedRelations.reduce(0) { $0 + ((node.value(forKey: $1) as? NSSet)?.count ?? 0) }
         }
+    }
+
+    /// Deletes a category and its subcategories. Their transactions and what
+    /// is linked to them move to `target` first; their budgets are added to
+    /// the target's when merging two categories, else deleted with them.
+    static func delete(_ category: BudgetCategory, movingTransactionsTo target: BudgetCategory?, mergingBudgets: Bool = false,
+                       context: NSManagedObjectContext) {
+        // What Undo has to take back from the target.
+        var added: [MonthlyBudget] = []
+        var amounts: [(budget: MonthlyBudget, amount: NSDecimalNumber?)] = []
+        UndoCenter.shared.delete([category], named: "Delete Category", context: context, revert: {
+            for (budget, amount) in amounts where !budget.isDeleted { budget.amount = amount }
+            for budget in added where !budget.isDeleted { context.delete(budget) }
+        }, work: {
+            if mergingBudgets, let target {
+                var existing: [String: MonthlyBudget] = [:]
+                for budget in (target.budgets as? Set<MonthlyBudget>) ?? [] {
+                    if let month = budget.monthID { existing[month] = budget }
+                }
+                for node in category.subtree {
+                    for budget in (node.budgets as? Set<MonthlyBudget>) ?? [] {
+                        guard let month = budget.monthID else { continue }
+                        if let held = existing[month] {
+                            amounts.append((held, held.amount))
+                            held.amount = (held.value + budget.value).number
+                        } else {
+                            let copy = MonthlyBudget(context: context)
+                            copy.monthID = month
+                            copy.amount = budget.amount
+                            copy.rollsOver = budget.rollsOver
+                            copy.category = target
+                            copy.household = target.household
+                            existing[month] = copy
+                            added.append(copy)
+                        }
+                    }
+                }
+            }
+            removeCategory(category, movingTransactionsTo: target, context: context)
+        })
     }
 
     private static func removeCategory(_ category: BudgetCategory, movingTransactionsTo target: BudgetCategory?, context: NSManagedObjectContext) {
@@ -83,6 +125,11 @@ enum CategoryStore {
                 }
                 for split in (node.splits as? Set<EntrySplit>) ?? [] {
                     split.category = target
+                }
+                for name in linkedRelations {
+                    for object in (node.value(forKey: name) as? Set<NSManagedObject>) ?? [] {
+                        object.setValue(target, forKey: "category")
+                    }
                 }
             }
         }

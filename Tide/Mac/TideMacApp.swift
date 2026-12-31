@@ -157,7 +157,18 @@ private struct MacWindowContent: View {
                 }
             .focusedSceneValue(\.tideModel, model)
             .onChange(of: activeState) { if activeState == .key { MacWindows.active = model } }
-            .onAppear { MacWindows.active = model }
+            .onAppear {
+                MacWindows.active = model
+                // CI's screen is smaller than the usual window: screenshots
+                // would cut it off.
+                if LaunchOptions.isDemo {
+                    DispatchQueue.main.async {
+                        if let window = NSApp.windows.first(where: \.canBecomeMain), let frame = window.screen?.visibleFrame {
+                            window.setFrame(frame, display: true)
+                        }
+                    }
+                }
+            }
             .task { if LaunchOptions.benchmark, model.isPrimary { await MacBenchmark.runOnCI(model) } }
             .onDisappear { MacWindows.release(model) }
             .frame(minWidth: 1000, minHeight: 640)

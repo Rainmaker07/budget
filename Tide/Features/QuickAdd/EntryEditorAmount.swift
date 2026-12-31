@@ -16,9 +16,11 @@ extension EntryEditorView {
             } label: {
                 VStack(spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(currency.symbol())
-                            .font(.tideNumber(28, weight: .semibold))
-                            .foregroundStyle(TidePalette.secondaryText)
+                        if !currency.symbolTrails() {
+                            Text(currency.symbol())
+                                .font(.tideNumber(28, weight: .semibold))
+                                .foregroundStyle(TidePalette.secondaryText)
+                        }
                         Text(input.displayText())
                             .font(.tideNumber(54, weight: .bold))
                             .monospacedDigit()
@@ -27,6 +29,11 @@ extension EntryEditorView {
                             .foregroundStyle(input.isEmpty ? HierarchicalShapeStyle.tertiary : HierarchicalShapeStyle.primary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.4)
+                        if currency.symbolTrails() {
+                            Text(currency.symbol())
+                                .font(.tideNumber(28, weight: .semibold))
+                                .foregroundStyle(TidePalette.secondaryText)
+                        }
                     }
                     Text(macOSOnly ? "Type the amount"
                          : showsPad ? "Tap Done when finished" : (input.isEmpty ? "Tap to enter amount" : "Tap to change"))
@@ -83,13 +90,19 @@ extension EntryEditorView {
                         .font(.subheadline.weight(.semibold))
                     Spacer()
                     HStack(spacing: 2) {
-                        Text(baseCurrency.symbol())
-                            .foregroundStyle(TidePalette.secondaryText)
-                        TextField("0.00", text: $chargedText)
+                        if !baseCurrency.symbolTrails() {
+                            Text(baseCurrency.symbol())
+                                .foregroundStyle(TidePalette.secondaryText)
+                        }
+                        TextField(Decimal(0).formatted(.number.precision(.fractionLength(2))), text: $chargedText)
                             .tideKeyboard(.decimal)
                             .multilineTextAlignment(.trailing)
                             .focused($focusedField, equals: .charged)
                             .frame(maxWidth: 110)
+                        if baseCurrency.symbolTrails() {
+                            Text(baseCurrency.symbol())
+                                .foregroundStyle(TidePalette.secondaryText)
+                        }
                     }
                     .font(.tideNumber(20, weight: .semibold))
                 }

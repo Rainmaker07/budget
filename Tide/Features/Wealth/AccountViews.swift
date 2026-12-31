@@ -192,7 +192,7 @@ struct AccountEditorView: View {
                     Section {
                         Button("Archive account", systemImage: "archivebox", role: .destructive) { confirmingArchive = true }
                     } footer: {
-                        Text("Archived accounts are hidden but keep their transactions.")
+                        Text("Archived accounts are hidden but keep their transactions and stay in past net worth.")
                     }
                 }
             }
@@ -214,6 +214,7 @@ struct AccountEditorView: View {
             .confirmationDialog("Archive this account?", isPresented: $confirmingArchive, titleVisibility: .visible) {
                 Button("Archive", role: .destructive) {
                     existing?.isArchived = true
+                    existing?.closedAt = .now
                     context.saveReporting()
                     dismiss()
                 }
@@ -536,7 +537,7 @@ struct AccountDetailView: View {
                                 LineMark(x: .value("Month", point.month.labelDate(), unit: .month),
                                          y: .value("Balance", point.balance.doubleValue))
                                     .foregroundStyle(account.color)
-                                    .interpolationMethod(.catmullRom)
+                                    .interpolationMethod(.monotone)
                                 PointMark(x: .value("Month", point.month.labelDate(), unit: .month),
                                           y: .value("Balance", point.balance.doubleValue))
                                     .foregroundStyle(account.color)
@@ -678,8 +679,8 @@ struct AccountDetailView: View {
             }
         } message: {
             Text(account.kind.isLiability
-                 ? "Enter what you owe right now. Tides adjusts the starting point; no transaction is added."
-                 : "Enter the balance right now. Tides adjusts the starting point; no transaction is added.")
+                 ? "Enter what you owe right now. Tides counts on from this figure; earlier months stay as they were and no transaction is added."
+                 : "Enter the balance right now. Tides counts on from this figure; earlier months stay as they were and no transaction is added.")
         }
         .alert("Correct cash", isPresented: $correctingCash) {
             TextField(Money(InvestmentStore.portfolio(account).cash, account.currency).formatted(), text: $cashText)

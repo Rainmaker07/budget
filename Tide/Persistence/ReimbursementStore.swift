@@ -89,6 +89,23 @@ enum ReimbursementStore {
         refund.countedAmount = nil
     }
 
+    /// After a transaction changed: a settlement it belongs to is worked
+    /// out again from the new figures.
+    static func resettle(_ entry: LedgerEntry) {
+        if let refund = entry.settledBy {
+            // No longer an expense: it leaves the settlement.
+            if entry.kind != .expense {
+                entry.settledBy = nil
+                entry.reimbursement = nil
+                entry.countedAmount = nil
+            }
+            let expenses = settled(by: refund)
+            if expenses.isEmpty { unsettle(refund) } else { settle(expenses, with: refund) }
+        } else if !settled(by: entry).isEmpty {
+            if entry.kind == .income { settle(settled(by: entry), with: entry) } else { unsettle(entry) }
+        }
+    }
+
     /// Before `entries` are deleted: what they settled is open again, and a
     /// refund whose expense goes is worked out from the ones that stay.
     static func unlink(_ entries: [LedgerEntry]) {

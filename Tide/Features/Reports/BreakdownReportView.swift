@@ -189,7 +189,7 @@ struct BreakdownReportView: View {
             Label(model.money(difference).formatted(cents: false, signed: true),
                   systemImage: up ? "arrow.up.right" : "arrow.down.right")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(up ? TidePalette.accent(for: .over) : TidePalette.income)
+                .foregroundStyle(up ? TidePalette.watch : TidePalette.income)
         }
     }
 

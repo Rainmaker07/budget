@@ -70,12 +70,15 @@ public struct RecapFacts: Sendable {
         public var before: Decimal
         /// 0: no budget.
         public var budget: Decimal
+        /// Spent in the months that had a budget.
+        public var budgetSpent: Decimal
 
-        public init(name: String, amount: Decimal, before: Decimal, budget: Decimal) {
+        public init(name: String, amount: Decimal, before: Decimal, budget: Decimal, budgetSpent: Decimal? = nil) {
             self.name = name
             self.amount = amount
             self.before = before
             self.budget = budget
+            self.budgetSpent = budgetSpent ?? amount
         }
     }
 
@@ -198,12 +201,12 @@ public enum Recap {
         // Budgets.
         let budgeted = facts.categories.filter { $0.budget > 0 }
         if !budgeted.isEmpty {
-            let over = budgeted.filter { $0.amount > $0.budget }.sorted { $0.amount - $0.budget > $1.amount - $1.budget }
-            let named = over.prefix(3).map { "\($0.name) by \(money($0.amount - $0.budget))" }.joined(separator: ", ")
+            let over = budgeted.filter { $0.budgetSpent > $0.budget }.sorted { $0.budgetSpent - $0.budget > $1.budgetSpent - $1.budget }
+            let named = over.prefix(3).map { "\($0.name) by \(money($0.budgetSpent - $0.budget))" }.joined(separator: ", ")
             lines.append(over.isEmpty
                 ? Line(id: "budgets", symbol: "checkmark.seal.fill",
                        title: budgeted.count == 1 ? "Your budget was kept" : "All \(budgeted.count) budgets kept",
-                       text: "\(money(budgeted.reduce(0) { $0 + $1.budget - $1.amount })) was left in them.", tone: .good)
+                       text: "\(money(budgeted.reduce(0) { $0 + $1.budget - $1.budgetSpent })) was left in them.", tone: .good)
                 : Line(id: "budgets", symbol: "checklist", title: "\(budgeted.count - over.count) of \(budgeted.count) budgets kept",
                        text: "Over: \(named)\(over.count > 3 ? " and \(over.count - 3) more" : "").", tone: .careful))
         }

@@ -83,6 +83,12 @@ enum AccountMerge {
             }
         }
 
+        // The same for every moment a balance was set on either account.
+        let moments = (source.adjustmentList + target.adjustmentList).compactMap(\.date)
+        let setTotals = Dictionary(moments.map { moment in
+            (moment, AccountStore.balance(of: source, at: moment) + AccountStore.balance(of: target, at: moment))
+        }, uniquingKeysWith: { first, _ in first })
+
         for transfer in transfersBetween(source, target) { context.delete(transfer) }
 
         // Every to-many relationship that points at an account: move it.
@@ -90,7 +96,7 @@ enum AccountMerge {
         // subscriptions, defaults per person.)
         for (name, relationship) in source.entity.relationshipsByName where relationship.isToMany {
             guard let inverse = relationship.inverseRelationship, !inverse.isToMany,
-                  !["pointsRates", "snapshots", "holdings"].contains(name) else { continue }
+                  !["pointsRates", "snapshots", "holdings", "adjustments"].contains(name) else { continue }
             for object in set(source, name) {
                 object.setValue(target, forKey: inverse.name)
             }
@@ -122,6 +128,11 @@ enum AccountMerge {
         }
         for snapshot in AccountStore.snapshots(for: source) + AccountStore.snapshots(for: target) where !snapshot.isDeleted {
             if let id = snapshot.monthID, let total = totals[id] { snapshot.balance = NSDecimalNumber(decimal: total) }
+        }
+
+        for adjustment in source.adjustmentList { adjustment.account = target }
+        for adjustment in target.adjustmentList {
+            if let date = adjustment.date, let total = setTotals[date] { adjustment.amount = NSDecimalNumber(decimal: total) }
         }
 
         target.openingBalance = NSDecimalNumber(decimal: target.opening + source.opening)

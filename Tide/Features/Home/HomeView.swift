@@ -4,6 +4,9 @@ import TideKit
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @State private var sheet: HomeSheet? = HomeSheet(launchValue: LaunchOptions.sheet)
+    #if os(macOS)
+    @Environment(\.openSettings) private var openSettings
+    #endif
     @State private var showsReinstall = false
 
     private var snapshot: MonthSnapshot { model.snapshot }
@@ -34,7 +37,7 @@ struct HomeView: View {
                     .macPageActions {
                         MonthSwitcher()
                             .help("Choose month")
-                        HouseholdButton { sheet = .settings }
+                        HouseholdButton { openTideSettings() }
                             .help("Settings")
                     }
                     .spansColumns()
@@ -134,7 +137,7 @@ struct HomeView: View {
                            systemImage: PrivacyMode.shared.isOn ? "eye.slash" : "eye") { PrivacyMode.shared.toggle() }
                 }
                 ToolbarItem(placement: .tideTrailing) {
-                    HouseholdButton { sheet = .settings }
+                    HouseholdButton { openTideSettings() }
                 }
             }
             .sheet(isPresented: $showsReinstall) { ReinstallSheet() }
@@ -158,6 +161,15 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    /// The Mac has one Settings: the window behind ⌘, .
+    private func openTideSettings() {
+        #if os(macOS)
+        openSettings()
+        #else
+        sheet = .settings
+        #endif
     }
 
     private var monthTitle: String {
@@ -363,6 +375,7 @@ private struct GoalStrip: View {
             }
             .padding(.horizontal, 16)
         }
+        .scrollClipDisabled()
         .scrollIndicators(.hidden)
         .padding(.horizontal, -16)
     }

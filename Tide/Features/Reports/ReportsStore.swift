@@ -21,8 +21,9 @@ enum ReportPeriod: String, CaseIterable, Identifiable {
 
     func interval(now: Date = .now, calendar: Calendar = .current) -> DateInterval {
         let month = MonthKey(date: now, calendar: calendar)
-        let year = calendar.component(.year, from: now)
-        func yearStart(_ y: Int) -> Date { calendar.date(from: DateComponents(year: y, month: 1, day: 1)) ?? now }
+        // With a custom month start a year runs from its January to the next.
+        let year = month.year
+        func yearStart(_ y: Int) -> Date { MonthKey(year: y, month: 1).firstDay(calendar: calendar) }
         switch self {
         case .thisMonth: return month.interval(calendar: calendar)
         case .lastMonth: return month.previous.interval(calendar: calendar)
@@ -33,27 +34,29 @@ enum ReportPeriod: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The same length of time just before, for comparisons (nil for all time).
+    /// What the period is compared with (nil for all time). A period that
+    /// isn't over is compared with the same part of the one before.
     func previous(now: Date = .now, calendar: Calendar = .current) -> DateInterval? {
-        let month = MonthKey(date: now, calendar: calendar)
-        switch self {
-        case .thisMonth: return month.previous.interval(calendar: calendar)
-        case .lastMonth: return month.adding(months: -2).interval(calendar: calendar)
-        case .threeMonths: return DateInterval(start: month.adding(months: -5).firstDay(calendar: calendar), end: month.adding(months: -2).firstDay(calendar: calendar))
-        case .thisYear, .lastYear:
-            let current = interval(now: now, calendar: calendar)
-            let start = calendar.date(byAdding: .year, value: -1, to: current.start) ?? current.start
-            return DateInterval(start: start, end: current.start)
-        case .allTime: return nil
+        guard self != .allTime else { return nil }
+        let current = interval(now: now, calendar: calendar)
+        let months = switch self {
+        case .thisMonth, .lastMonth: 1
+        case .threeMonths: 3
+        default: 12
         }
+        func earlier(_ date: Date) -> Date { calendar.date(byAdding: .month, value: -months, to: date) ?? date }
+        let start = earlier(current.start)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+        let end = tomorrow < current.end ? min(earlier(tomorrow), current.start) : current.start
+        return DateInterval(start: start, end: max(end, start))
     }
 
     var previousTitle: String {
         switch self {
-        case .thisMonth: "last month"
+        case .thisMonth: "the same days last month"
         case .lastMonth: "the month before"
         case .threeMonths: "the 3 months before"
-        case .thisYear: "last year"
+        case .thisYear: "the same time last year"
         case .lastYear: "the year before"
         case .allTime: ""
         }
@@ -121,6 +124,25 @@ enum ReportsStore {
             request.relationshipKeyPathsForPrefetching = ["category", "splits", "place"]
             return context.readAll(request)
         }
+    }
+
+    /// When the records begin.
+    static func firstEntryDate(_ household: Household, context: NSManagedObjectContext) -> Date? {
+        ModelCache.value("r.first", for: household) {
+            let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+            request.predicate = LedgerEntry.visible(NSPredicate(format: "household == %@ AND isPending == NO AND date != nil", household))
+            request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: true)]
+            request.fetchLimit = 1
+            return context.readAll(request).first?.date
+        }
+    }
+
+    /// The months of `months` that the records cover: an average mustn't
+    /// count the time before the first entry as spending nothing.
+    static func recorded(_ months: [MonthKey], _ household: Household, context: NSManagedObjectContext) -> [MonthKey] {
+        guard let first = firstEntryDate(household, context: context) else { return [] }
+        let start = MonthKey(date: first)
+        return months.filter { $0 >= start }
     }
 
     // MARK: - Calendar
@@ -418,6 +440,7 @@ enum ReportsStore {
             let lastTotals = categoryTotals(household, context: context, in: last.interval())
             let before = DateInterval(start: last.adding(months: -3).firstDay(), end: last.firstDay())
             let beforeTotals = categoryTotals(household, context: context, in: before)
+            let beforeCount = Decimal(max(recorded((2...4).map { current.adding(months: -$0) }, household, context: context).count, 1))
             let history = budgetHistory(household, context: context, last: last, count: 4)
             let historyByName = Dictionary(history.map { ($0.category.displayName, $0) }, uniquingKeysWith: { first, _ in first })
 
@@ -427,7 +450,7 @@ enum ReportsStore {
                 let records = row?.months.map(\.record) ?? []
                 let within = ReportMath.withinBudget(records)
                 return Insights.CategoryTrend(name: name, last: lastTotals[name] ?? 0,
-                                              average: ((beforeTotals[name] ?? 0) / 3).rounded(scale: 2),
+                                              average: ((beforeTotals[name] ?? 0) / beforeCount).rounded(scale: 2),
                                               budget: records.last?.budgeted ?? 0,
                                               monthsBudgeted: within.budgeted, monthsOver: within.budgeted - within.within)
             }
@@ -473,9 +496,14 @@ enum ReportsStore {
             var invested: [MonthKey: Decimal] = [:]
             for entry in entries(household, context: context, in: interval, kinds: [.transfer]) {
                 guard let date = entry.date, !entry.paidByOther else { continue }
+                let month = MonthKey(date: date)
                 let target = entry.toAccount?.balanceAccount.kind
-                if target == .savings { saved[MonthKey(date: date), default: 0] += entry.base }
-                if target == .investment { invested[MonthKey(date: date), default: 0] += entry.base }
+                if target == .savings { saved[month, default: 0] += entry.base }
+                if target == .investment { invested[month, default: 0] += entry.base }
+                // Money taken back out comes off again.
+                let source = entry.account?.balanceAccount.kind
+                if source == .savings { saved[month, default: 0] -= entry.base }
+                if source == .investment { invested[month, default: 0] -= entry.base }
             }
             let rates = AccountStore.savingsRates(household, context: context, months: count, now: last.firstDay())
             let rateByMonth = Dictionary(rates.map { ($0.month, $0.rate) }, uniquingKeysWith: { first, _ in first })

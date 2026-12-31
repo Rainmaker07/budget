@@ -221,8 +221,15 @@ final class MonthTotalsCache {
 
     init() {
         // Any context's changes clear the months they touch.
-        observer = NotificationCenter.default.addObserver(forName: .NSManagedObjectContextObjectsDidChange, object: nil, queue: .main) { notification in
-            MainActor.assumeIsolated { MonthTotalsCache.shared.invalidate(for: notification) }
+        // No queue: iCloud's background work mustn't wait for the main
+        // thread, and its objects are only read on its own.
+        observer = NotificationCenter.default.addObserver(forName: .NSManagedObjectContextObjectsDidChange, object: nil, queue: nil) { notification in
+            let scope = ChangeScope(notification)
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { MonthTotalsCache.shared.invalidate(scope) }
+            } else {
+                Task { @MainActor in MonthTotalsCache.shared.invalidate(scope) }
+            }
         }
     }
 
@@ -230,14 +237,48 @@ final class MonthTotalsCache {
         memory.removeAll()
         idCache.removeAll()
         loaded = true
-        DiskCache.save(memory, name: "month-totals")
+        save()
     }
 
     private func loadIfNeeded() {
         guard !loaded else { return }
         loaded = true
-        // With iCloud, changes can have arrived while Tide was closed.
-        if !LaunchOptions.isDemo, !ICloudSync.activeThisLaunch { memory = DiskCache.load([String: Totals].self, name: "month-totals") ?? [:] }
+        guard !LaunchOptions.isDemo, let saved = DiskCache.load(Saved.self, name: "month-totals") else { return }
+        // With iCloud, changes can have arrived while Tide was closed: kept
+        // totals are used only when nothing has changed since they were saved.
+        if !ICloudSync.activeThisLaunch || Self.unchanged(since: saved.token) { memory = saved.totals }
+    }
+
+    private struct Saved: Codable {
+        var totals: [String: Totals]
+        /// Where the store's change history stood.
+        var token: Data?
+    }
+
+    private func save() {
+        guard !LaunchOptions.isDemo else { return }
+        var token: Data?
+        if ICloudSync.activeThisLaunch,
+           let current = PersistenceController.shared.container.persistentStoreCoordinator.currentPersistentHistoryToken(fromStores: nil) {
+            token = try? NSKeyedArchiver.archivedData(withRootObject: current, requiringSecureCoding: true)
+        }
+        DiskCache.save(Saved(totals: memory, token: token), name: "month-totals")
+    }
+
+    /// Whether no transaction or category changed after `token`.
+    private static func unchanged(since data: Data?) -> Bool {
+        guard let data, let token = try? NSKeyedUnarchiver.unarchivedObject(ofClass: NSPersistentHistoryToken.self, from: data) else { return false }
+        let request = NSPersistentHistoryChangeRequest.fetchHistory(after: token)
+        request.resultType = .transactionsAndChanges
+        let context = PersistenceController.shared.container.newBackgroundContext()
+        return context.performAndWait {
+            guard let result = try? context.execute(request) as? NSPersistentHistoryResult,
+                  let transactions = result.result as? [NSPersistentHistoryTransaction] else { return false }
+            let watched: Set<String> = ["LedgerEntry", "EntrySplit", "BudgetCategory", "Account", "Household"]
+            return !transactions.contains { transaction in
+                (transaction.changes ?? []).contains { watched.contains($0.changedObjectID.entity.name ?? "") }
+            }
+        }
     }
 
     /// Saves to disk a moment later, once for a burst of changes.
@@ -247,7 +288,7 @@ final class MonthTotalsCache {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             MainActor.assumeIsolated {
                 MonthTotalsCache.shared.saveScheduled = false
-                DiskCache.save(MonthTotalsCache.shared.memory, name: "month-totals")
+                MonthTotalsCache.shared.save()
             }
         }
     }
@@ -295,10 +336,9 @@ final class MonthTotalsCache {
 
     /// Clears the months changed by a save (or everything, for changes
     /// that affect all months, like a category or account being removed).
-    func invalidate(for notification: Notification) {
+    func invalidate(_ scope: ChangeScope) {
         loadIfNeeded()
         DataStamp.bump()
-        let scope = ChangeScope(notification)
         if scope.everything { clear(); return }
         let months = Set(scope.entryMonths.map(\.id))
         guard !months.isEmpty else { return }
@@ -313,7 +353,7 @@ final class MonthTotalsCache {
 /// What a burst of Core Data changes touched: which months' transactions
 /// and budgets, whether transactions were added, or everything (categories,
 /// accounts, a big import).
-struct ChangeScope {
+struct ChangeScope: Sendable {
     var entryMonths = Set<MonthKey>()
     var budgetMonths = Set<MonthKey>()
     var everything = false

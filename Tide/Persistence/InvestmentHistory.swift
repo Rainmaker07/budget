@@ -151,7 +151,7 @@ enum InvestmentHistory {
             let trades = holding.tradeList.compactMap { trade -> (date: Date, quantity: Decimal, price: Decimal)? in
                 guard let date = trade.date else { return nil }
                 let quantity = trade.quantity?.decimalValue ?? 0
-                return (date, trade.side == .buy ? quantity : -quantity, trade.price?.decimalValue ?? 0)
+                return (date, trade.side == .sell ? -quantity : quantity, trade.price?.decimalValue ?? 0)
             }
             let closes = holding.priceList.compactMap { point -> (date: Date, price: Decimal)? in
                 guard let day = point.dayID.flatMap({ ISO8601DateFormatter.day.date(from: $0) }), let close = point.close?.decimalValue else { return nil }

@@ -17,8 +17,23 @@ enum AssetStore {
         asset.valueList.first(where: { ($0.date ?? .distantFuture) <= date })?.value ?? 0
     }
 
+    /// What the assets were worth then, ones sold later included.
     static func total(_ household: Household, at date: Date = .now) -> Decimal {
-        all(household).reduce(Decimal(0)) { $0 + value(of: $1, at: date) }
+        all(household, includeArchived: true)
+            .filter { AccountStore.counts(closed: closedDate($0), at: date) }
+            .reduce(Decimal(0)) { $0 + value(of: $1, at: date) }
+    }
+
+    static func closedDate(_ asset: Asset) -> Date? {
+        guard asset.isArchived else { return nil }
+        return asset.closedAt ?? asset.valueList.compactMap(\.date).max() ?? .distantPast
+    }
+
+    /// Sold or given away: gone from today, still part of earlier months.
+    static func close(_ asset: Asset, on date: Date = .now, context: NSManagedObjectContext) {
+        asset.isArchived = true
+        asset.closedAt = date
+        context.saveReporting()
     }
 
     /// Adds an asset with its first value.

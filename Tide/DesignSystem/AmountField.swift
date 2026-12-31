@@ -60,8 +60,10 @@ struct AmountTextField: View {
         HStack {
             Text(title)
             Spacer()
-            Text(currency.symbol())
-                .foregroundStyle(TidePalette.secondaryText)
+            if !currency.symbolTrails() {
+                Text(currency.symbol())
+                    .foregroundStyle(TidePalette.secondaryText)
+            }
             TextField("0", text: $text)
                 .tideKeyboard(allowsNegative ? .numbersAndPunctuation : .decimal)
                 .multilineTextAlignment(.trailing)
@@ -73,6 +75,10 @@ struct AmountTextField: View {
                     filled = nil
                     value = AmountParser.signed(text, precise: precise) ?? 0
                 }
+            if currency.symbolTrails() {
+                Text(currency.symbol())
+                    .foregroundStyle(TidePalette.secondaryText)
+            }
         }
         .onAppear {
             fill()

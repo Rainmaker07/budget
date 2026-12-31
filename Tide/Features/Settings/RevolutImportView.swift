@@ -54,6 +54,8 @@ struct RevolutImportView: View {
     @State private var keptDuplicates = Set<String>()
     /// Rows that look like ones already in Tide that you confirmed to leave out.
     @State private var leftOutDuplicates = Set<String>()
+    /// Exchange rates typed for dates Tide has no rate for.
+    @State private var rates: [CurrencyCode: Decimal] = [:]
     @State private var memo = Memo()
     @State private var loaded = false
     @State private var result: String?
@@ -69,6 +71,7 @@ struct RevolutImportView: View {
         // Worked out again only when a choice or the data changes.
         let picked = "\(String(describing: productChoice))\(String(describing: nameChoice))\(String(describing: overrides))\(String(describing: incomingChoice))"
             + "\(rows.count)|\(sparkasseRows.count)|\(comdirectRows.count)|\(DataStamp.value)"
+        _ = ExchangeRateService.shared.rates?.days.count
         let items = memo("planned", picked) { planned() }
         // Looking each row up in the database happens once per choice, not
         // on every tap.
@@ -90,6 +93,9 @@ struct RevolutImportView: View {
         // Nothing is left out on its own: each match waits for your answer.
         let awaiting = items.filter { $0.kind != .skip && isDuplicate($0) && !leftOutDuplicates.contains($0.id) }
         let skipped = items.filter { $0.kind == .skip }
+        let unrated = Set(toImport.compactMap { RevolutImport.missingRate($0, household: household) })
+            .sorted { $0.rawValue < $1.rawValue }
+        let missingRate = unrated.contains { (rates[$0] ?? 0) <= 0 }
 
         NavigationStack {
             TideForm {
@@ -134,6 +140,10 @@ struct RevolutImportView: View {
                     }
                 }
 
+                if undecided.isEmpty, !unrated.isEmpty {
+                    MissingRatesSection(currencies: unrated, rates: $rates)
+                }
+
                 if undecided.isEmpty {
                     Section {
                         // Every possible duplicate is shown: each needs an answer.
@@ -161,7 +171,7 @@ struct RevolutImportView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Import \(toImport.count)") { runImport(toImport) }
-                        .disabled(!undecided.isEmpty || !awaiting.isEmpty || toImport.isEmpty)
+                        .disabled(!undecided.isEmpty || !awaiting.isEmpty || toImport.isEmpty || missingRate)
                 }
             }
             .alert(result ?? "", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil; dismiss() } })) {
@@ -492,7 +502,12 @@ struct RevolutImportView: View {
 
     private func detail(_ item: Revolut.Item, duplicate: Bool) -> String {
         let date = item.date.formatted(date: .abbreviated, time: .shortened)
-        if duplicate { return "\(date) · already in Tides" }
+        if duplicate {
+            if RevolutImport.oneSidedTransfer(item, household: model.household, context: context) != nil {
+                return "\(date) · same as a broker deposit? Leaving it out joins the two"
+            }
+            return "\(date) · already in Tides"
+        }
         switch item.kind {
         case .skip: return "\(date) · skipped: \(item.note ?? "")"
         case .transfer:
@@ -632,9 +647,33 @@ struct RevolutImportView: View {
             item.toPocket = ensurePocket(item.toPocket)
             return item
         }
-        let count = RevolutImport.importItems(resolved, household: household, context: context)
+        // Left out because it's the other half of a broker's entry: join them.
+        RevolutImport.join(planned().filter { leftOutDuplicates.contains($0.id) && !keptDuplicates.contains($0.id) },
+                           household: household, context: context)
+        let count = RevolutImport.importItems(resolved, household: household, context: context, rates: rates)
         model.refresh()
         result = count == 1 ? "1 transaction imported." : "\(count) transactions imported."
+    }
+}
+
+/// Asks what a currency was worth when the ECB rate isn't there.
+struct MissingRatesSection: View {
+    let currencies: [CurrencyCode]
+    @Binding var rates: [CurrencyCode: Decimal]
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Section {
+            ForEach(currencies, id: \.self) { code in
+                AmountTextField(title: "1 \(code.rawValue) is worth",
+                                value: Binding(get: { rates[code] ?? 0 }, set: { rates[code] = $0 }),
+                                currency: model.currency, precise: true)
+            }
+        } header: {
+            Text("Exchange rates")
+        } footer: {
+            Text("Tides is getting the European Central Bank's rates for these dates. If none arrives, enter one; nothing is counted 1:1.")
+        }
     }
 }
 

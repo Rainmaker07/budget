@@ -390,7 +390,9 @@ struct CSVImportView: View {
 
     var body: some View {
         // Worked out when the columns or the data change, not on every tap.
-        let rows = memo("rows", "\(String(describing: mapping))|\(DataStamp.value)") {
+        // Older rates arriving works the amounts out again.
+        let ratesOnHand = ExchangeRateService.shared.rates?.days.count ?? 0
+        let rows = memo("rows", "\(String(describing: mapping))|\(DataStamp.value)|\(ratesOnHand)") {
             mapping.isComplete ? CSVService.rows(table, mapping: mapping, household: model.household, context: context) : []
         }
         let importable = rows.filter { (!$0.isDuplicate || kept.contains($0.id)) && !excluded.contains($0.id) }
@@ -447,7 +449,7 @@ struct CSVImportView: View {
                     } header: {
                         Text("Exchange rates")
                     } footer: {
-                        Text("Tides has no rate for these dates (the ECB list covers 90 days). Enter one so the amounts count correctly.")
+                        Text("Tides is getting the European Central Bank's rates for these dates. If none arrives, enter one; nothing is counted 1:1.")
                     }
                 }
 
@@ -467,7 +469,7 @@ struct CSVImportView: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(row.description.isEmpty ? "—" : row.description).lineLimit(1)
-                                    Text("\(row.date.formatted(date: .abbreviated, time: .omitted)) · \(row.kind.title)\(row.isDuplicate ? (row.looksLikeManualEntry ? " · looks like one you entered" : " · already in Tides") : "")")
+                                    Text("\(row.date.formatted(date: .abbreviated, time: .omitted)) · \(row.kind.title)\(row.transferMatch != nil ? " · same as a broker deposit? Leaving it out joins the two" : row.isDuplicate ? (row.looksLikeManualEntry ? " · looks like one you entered" : " · already in Tides") : "")")
                                         .font(.caption)
                                         .foregroundStyle(TidePalette.secondaryText)
                                 }

@@ -55,9 +55,10 @@ enum BudgetStore {
     static func fillWithAverages(_ month: MonthKey, months: Int = 3, household: Household, context: NSManagedObjectContext) -> Int {
         let existing = Set(budgets(for: month, in: household, context: context).compactMap { $0.category?.objectID })
         let history = monthlyActuals(before: month, months: months, household: household, context: context)
+        let covered = ReportsStore.recorded((1...months).map { month.adding(months: -$0) }, household, context: context)
         var added = 0
         for category in plannableCategories(household) where !existing.contains(category.objectID) {
-            let amounts = (1...months).map { history[month.adding(months: -$0)]?[category.objectID] ?? 0 }
+            let amounts = covered.map { history[$0]?[category.objectID] ?? 0 }
             let average = BudgetSuggestion.average(amounts)
             guard average > 0 else { continue }
             setBudget(average, rollsOver: false, for: category, month: month, context: context, save: false)
@@ -131,7 +132,8 @@ enum BudgetStore {
                         context: NSManagedObjectContext) -> Decimal {
         guard let household = category.household else { return 0 }
         let history = monthlyActuals(before: month, months: months, household: household, context: context)
-        return BudgetSuggestion.average((1...months).map { history[month.adding(months: -$0)]?[category.objectID] ?? 0 })
+        let covered = ReportsStore.recorded((1...months).map { month.adding(months: -$0) }, household, context: context)
+        return BudgetSuggestion.average(covered.map { history[$0]?[category.objectID] ?? 0 })
     }
 
     /// What a category had last month.

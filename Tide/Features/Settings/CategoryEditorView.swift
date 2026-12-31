@@ -149,6 +149,9 @@ struct DeleteCategorySheet: View {
     @State private var target: BudgetCategory?
 
     private var count: Int { CategoryStore.transactionCount(category) }
+    /// Recurring items, subscriptions, goals, accounts and rules that move too.
+    private var linked: Int { CategoryStore.linkedCount(category) }
+    private var needsTarget: Bool { (count > 0 || linked > 0) && !CategoryStore.reassignTargets(for: category).isEmpty }
 
     var body: some View {
         NavigationStack {
@@ -166,8 +169,8 @@ struct DeleteCategorySheet: View {
                     }
                 }
 
-                if count > 0 {
-                    Section("Move its transactions to") {
+                if needsTarget {
+                    Section(linked > 0 ? "Move its transactions and linked items to" : "Move its transactions to") {
                         ForEach(CategoryStore.reassignTargets(for: category), id: \.objectID) { option in
                             Button {
                                 target = option
@@ -191,7 +194,7 @@ struct DeleteCategorySheet: View {
                         CategoryStore.delete(category, movingTransactionsTo: target, context: context)
                         finish()
                     }
-                    .disabled(count > 0 && target == nil)
+                    .disabled(needsTarget && target == nil)
 
                     if count > 0 {
                         Button("Hide instead") {

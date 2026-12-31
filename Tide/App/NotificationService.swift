@@ -96,11 +96,15 @@ enum NotificationService {
         let household = model.household
         let now = Date.now
 
-        if isOn(.budget), model.month == MonthKey(date: now) {
-            for (id, line) in model.snapshot.lines where line.kind == .expense && line.isBudgeted {
+        if isOn(.budget) {
+            // This month's budgets, whichever month is on screen.
+            let current = MonthKey(date: now)
+            let snapshot = model.month == current ? model.snapshot
+                : MonthSnapshot.build(for: current, household: household, context: context, history: model.history)
+            for (id, line) in snapshot.lines where line.kind == .expense && line.isBudgeted {
                 guard let category = try? context.existingObject(with: id) as? BudgetCategory else { continue }
                 let level = BudgetAlert.level(budgeted: line.available, spent: line.actual)
-                let base = "budget.\(model.month.id).\(id.uriRepresentation().absoluteString)"
+                let base = "budget.\(current.id).\(id.uriRepresentation().absoluteString)"
                 switch level {
                 case .over:
                     items.append(Item(id: base + ".over", title: "\(category.displayName) is over budget",

@@ -464,7 +464,7 @@ struct HoldingDetailView: View {
                             LineMark(x: .value("Day", ISO8601DateFormatter.day.date(from: point.dayID ?? "") ?? .now),
                                      y: .value("Close", point.close?.decimalValue.doubleValue ?? 0))
                                 .foregroundStyle(TidePalette.accent(for: .calm))
-                                .interpolationMethod(.catmullRom)
+                                .interpolationMethod(.monotone)
                         }
                         .chartYScale(domain: .automatic(includesZero: false))
                         .frame(height: 170)
@@ -500,8 +500,8 @@ struct HoldingDetailView: View {
                         ForEach(holding.tradeList.reversed(), id: \.objectID) { trade in
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(trade.side == .buy ? "Buy" : "Sell").font(.subheadline.weight(.semibold))
-                                    Text("\(trade.date?.formatted(date: .abbreviated, time: .omitted) ?? "") · \((trade.quantity?.decimalValue ?? 0).formatted(.number.precision(.fractionLength(0...6)))) × \(Money(trade.price?.decimalValue ?? 0, CurrencyCode(trade.priceCurrency ?? "EUR")).formatted())")
+                                    Text(trade.side == .split ? "Stock split" : trade.side == .buy ? "Buy" : "Sell").font(.subheadline.weight(.semibold))
+                                    Text("\(trade.date?.formatted(date: .abbreviated, time: .omitted) ?? "") · \(trade.side == .split ? "\((trade.quantity?.decimalValue ?? 0).formatted(.number.precision(.fractionLength(0...6)).sign(strategy: .always()))) shares" : "\((trade.quantity?.decimalValue ?? 0).formatted(.number.precision(.fractionLength(0...6)))) × \(Money(trade.price?.decimalValue ?? 0, CurrencyCode(trade.priceCurrency ?? "EUR")).formatted())")")
                                         .font(.caption).foregroundStyle(TidePalette.secondaryText)
                                 }
                                 Spacer()
@@ -670,7 +670,7 @@ struct TradeEditorView: View {
         let currency = holding.account?.currency ?? .eur
         let gross = (quantity * price).rounded(scale: 2)
         let isForeign = holding.currency != currency
-        let automatic = isForeign ? ExchangeService.rate(from: holding.currency, to: currency, on: date)?
+        let automatic = isForeign ? ExchangeRateService.shared.exactRate(from: holding.currency, to: currency, on: date)?
             .convert(Money(gross, holding.currency)).amount : gross
         let value: Decimal? = isForeign && converted > 0 ? converted : automatic
         NavigationStack {
@@ -727,12 +727,24 @@ struct Trading212ImportView: View {
     @State private var result: String?
     /// You confirmed leaving out the ones imported before.
     @State private var leavesOutKnown = false
+    /// Your answers on transfers that look like ones already there.
+    @State private var leftOut = Set<String>()
+    @State private var kept = Set<String>()
+    @State private var rates: [CurrencyCode: Decimal] = [:]
     @State private var memo = Memo()
 
     var body: some View {
         let plan = memo("plan", "\(account.objectID.uriRepresentation().absoluteString)|\(DataStamp.value)") {
             InvestmentStore.plan(table, into: account, context: context)
         }
+        let home = model.household.currency
+        _ = ExchangeRateService.shared.rates?.days.count
+        let unrated = Set(plan.events.filter { event in
+            [.dividend, .interest, .deposit, .withdrawal].contains(event.kind) && event.currency != home
+                && !plan.duplicates.contains(event.id) && !leftOut.contains(event.id)
+                && ExchangeRateService.shared.exactRate(from: event.currency, to: home, on: event.date) == nil
+        }.map(\.currency)).sorted { $0.rawValue < $1.rawValue }
+        let undecided = plan.doubles.keys.filter { !leftOut.contains($0) && !kept.contains($0) }
         NavigationStack {
             TideForm {
                 Section("Found") {
@@ -741,10 +753,37 @@ struct Trading212ImportView: View {
                     LabeledContent("Dividends", value: "\(plan.count(.dividend))")
                     LabeledContent("Interest", value: "\(plan.count(.interest))")
                     LabeledContent("Deposits & withdrawals", value: "\(plan.count(.deposit) + plan.count(.withdrawal))")
+                    if plan.count(.split) > 0 { LabeledContent("Stock splits", value: "\(plan.count(.split))") }
                     if !plan.duplicates.isEmpty {
                         LabeledContent("Already imported", value: "\(plan.duplicates.count)")
                         Toggle("Leave these out", isOn: $leavesOutKnown)
                     }
+                }
+                if !plan.doubles.isEmpty {
+                    Section {
+                        ForEach(plan.events.filter { plan.doubles[$0.id] != nil }) { event in
+                            Picker(selection: Binding(get: { leftOut.contains(event.id) ? 1 : kept.contains(event.id) ? 2 : 0 },
+                                                      set: { choice in
+                                                          leftOut.remove(event.id)
+                                                          kept.remove(event.id)
+                                                          if choice == 1 { leftOut.insert(event.id) }
+                                                          if choice == 2 { kept.insert(event.id) }
+                                                      })) {
+                                Text("Decide…").tag(0)
+                                Text("Leave out (same one)").tag(1)
+                                Text("Import as well").tag(2)
+                            } label: {
+                                Text("\(event.kind == .deposit ? "Deposit" : "Withdrawal") \(Money(event.total, event.currency).formatted()) · \(event.date.formatted(date: .abbreviated, time: .omitted))")
+                            }
+                        }
+                    } header: {
+                        Text("Already there from your bank?")
+                    } footer: {
+                        Text("A transfer for the same amount is already on this account within a few days. Nothing is left out unless you say so.")
+                    }
+                }
+                if !unrated.isEmpty {
+                    MissingRatesSection(currencies: unrated, rates: $rates)
                 }
                 if !plan.newHoldings.isEmpty {
                     Section("New holdings") {
@@ -767,12 +806,14 @@ struct Trading212ImportView: View {
             .tideToolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Import \(plan.importable)") {
-                        let count = InvestmentStore.importTrading212(plan, into: account, household: model.household, context: context)
+                    Button("Import \(plan.importable - leftOut.count)") {
+                        let count = InvestmentStore.importTrading212(plan, into: account, household: model.household, context: context,
+                                                                     leftOut: leftOut, rates: rates)
                         result = "Imported \(count) items."
                         Task { await MarketData.shared.refresh(model.household, context: context) }
                     }
-                    .disabled(plan.importable == 0 || (!plan.duplicates.isEmpty && !leavesOutKnown))
+                    .disabled(plan.importable == 0 || (!plan.duplicates.isEmpty && !leavesOutKnown) || !undecided.isEmpty
+                              || unrated.contains { (rates[$0] ?? 0) <= 0 })
                 }
             }
             .alert(result ?? "", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil; dismiss() } })) {

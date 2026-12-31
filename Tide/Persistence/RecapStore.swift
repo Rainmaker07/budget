@@ -42,16 +42,33 @@ enum RecapStore {
         var facts = RecapFacts()
         guard let first = months.first, let last = months.last else { return facts }
         let flows = months.map(flow), before = monthsBefore.map(flow)
+        // A period that isn't over is compared with the same part of the one
+        // before, not with all of it.
+        let calendar = Calendar.current
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+        let running = last == current && tomorrow < current.next.firstDay()
+        let lastBefore = monthsBefore[monthsBefore.count - 1]
+        var endBefore = lastBefore.next.firstDay()
+        if running {
+            endBefore = min(calendar.date(byAdding: .day, value: current.dayIndex(of: now), to: lastBefore.firstDay()) ?? endBefore, endBefore)
+        }
+        let intervalBefore = DateInterval(start: monthsBefore[0].firstDay(), end: max(endBefore, monthsBefore[0].firstDay()))
         facts.income = flows.reduce(0) { $0 + $1.income }
         facts.spent = flows.reduce(0) { $0 + $1.spending }
-        let spentBefore = before.reduce(Decimal(0)) { $0 + $1.spending }
+        var spentBefore = before.reduce(Decimal(0)) { $0 + $1.spending }
+        if running {
+            spentBefore -= before[before.count - 1].spending
+            spentBefore += ReportsStore.entries(household, context: context,
+                                                in: DateInterval(start: lastBefore.firstDay(), end: max(endBefore, lastBefore.firstDay())),
+                                                kinds: [.expense]).reduce(0) { $0 + $1.counted }
+        }
         facts.spentBefore = spentBefore > 0 ? spentBefore : nil
 
         switch period {
         case .month(let month):
             facts.previousName = shortTitle(month.previous, besides: month)
             let earlier = (1...3).map { flow(month.adding(months: -$0)).spending }.filter { $0 > 0 }
-            if earlier.count == 3 { facts.usual = (earlier.reduce(0, +) / 3).rounded(scale: 2) }
+            if earlier.count == 3, !running { facts.usual = (earlier.reduce(0, +) / 3).rounded(scale: 2) }
         case .year(let year):
             facts.isYear = true
             facts.previousName = String(year - 1)
@@ -59,13 +76,24 @@ enum RecapStore {
         }
 
         let rows = ReportsStore.budgetHistory(household, context: context, last: last, count: months.count)
-        let rowsBefore = Dictionary(ReportsStore.budgetHistory(household, context: context, last: monthsBefore[monthsBefore.count - 1], count: months.count)
-            .map { ($0.id, $0.months.reduce(Decimal(0)) { $0 + $1.record.actual }) }, uniquingKeysWith: { first, _ in first })
+        let rowsBefore = Dictionary(ReportsStore.breakdown(household, context: context, in: intervalBefore, by: .category)
+            .compactMap { slice in slice.categoryID.map { ($0, slice.amount) } }, uniquingKeysWith: { first, _ in first })
+        var carryovers: [MonthKey: [NSManagedObjectID: Decimal]] = [:]
         facts.categories = rows.map { row in
-            RecapFacts.Category(name: row.category.displayName,
-                                amount: row.months.reduce(0) { $0 + $1.record.actual },
-                                before: rowsBefore[row.id] ?? 0,
-                                budget: row.months.reduce(0) { $0 + $1.record.budgeted })
+            // Budgets are compared over the months that had one, with what
+            // had rolled over into the first of them.
+            let budgetedMonths = row.months.filter { $0.record.budgeted > 0 }
+            var budget = budgetedMonths.reduce(Decimal(0)) { $0 + $1.record.budgeted }
+            if let start = budgetedMonths.first?.month {
+                let carried = carryovers[start] ?? MonthSnapshot.carryovers(into: start, household: household, context: context)
+                carryovers[start] = carried
+                budget += row.category.subtree.reduce(Decimal(0)) { $0 + (carried[$1.objectID] ?? 0) }
+            }
+            return RecapFacts.Category(name: row.category.displayName,
+                                       amount: row.months.reduce(0) { $0 + $1.record.actual },
+                                       before: rowsBefore[row.id] ?? 0,
+                                       budget: budget,
+                                       budgetSpent: budgetedMonths.isEmpty ? nil : budgetedMonths.reduce(0) { $0 + $1.record.actual })
         }
 
         let interval = DateInterval(start: first.firstDay(), end: last.next.firstDay())
@@ -82,9 +110,10 @@ enum RecapStore {
         }
         facts.places = Array(places.values)
 
-        let calendar = Calendar.current
-        let end = min(interval.end, calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now)
-        let days = calendar.dateComponents([.day], from: interval.start, to: end).day ?? 0
+        let end = min(interval.end, tomorrow)
+        let began = ReportsStore.firstEntryDate(household, context: context).map { calendar.startOfDay(for: $0) }
+        let start = min(max(interval.start, began ?? end), end)
+        let days = calendar.dateComponents([.day], from: start, to: end).day ?? 0
         let spentDays = Set(entries.compactMap { $0.date.map(calendar.startOfDay) }).count
         facts.daysWithoutSpending = max(0, days - spentDays)
 

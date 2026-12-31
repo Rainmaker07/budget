@@ -244,6 +244,7 @@ struct PlanView: View {
                 }
                 .padding(.horizontal, 16)
             }
+            .scrollClipDisabled()
             .scrollIndicators(.hidden)
             .padding(.horizontal, -16)
             #endif

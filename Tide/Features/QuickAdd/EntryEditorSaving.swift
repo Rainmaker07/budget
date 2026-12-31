@@ -170,6 +170,10 @@ extension EntryEditorView {
             resolvedPlace = PlaceStore.findOrCreate(named: cleanedPlace, in: household, context: context)
         }
 
+        // Points nobody set by hand follow the purchase.
+        let recountsPoints = mode.isEditing && !entry.pointsManual && (points == nil || points == entry.points)
+            && (entry.base != baseAmount || entry.account != account || entry.place != resolvedPlace || entry.payer != payer)
+
         entry.kind = kind
         entry.date = date
         entry.originalAmount = input.value.number
@@ -190,7 +194,10 @@ extension EntryEditorView {
         entry.pocket = otherPayer == nil && pocket?.account == account?.balanceAccount ? pocket : nil
         entry.toPocket = kind == .transfer && toPocket?.account == entry.toAccount?.balanceAccount ? toPocket : nil
         entry.countryCode = country
-        if let points {
+        if recountsPoints {
+            let collects = kind == .expense && account?.balanceAccount.collectsPoints == true
+            entry.points = collects ? PointsStore.suggested(amount: baseAmount, account: account, member: payer, place: resolvedPlace) : 0
+        } else if let points {
             if points != entry.points { entry.pointsManual = true }
             entry.points = points
         } else if kind == .expense, account?.balanceAccount.collectsPoints == true, !mode.isEditing {
@@ -220,6 +227,7 @@ extension EntryEditorView {
             OtherPayerStore.mark(entry, paidBy: nil)
         }
         AccountStore.splitDebtPayment(entry)
+        ReimbursementStore.resettle(entry)
 
         do {
             try context.save()

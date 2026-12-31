@@ -2,7 +2,8 @@ import Foundation
 
 /// One buy or sell of a security.
 public struct TradeRecord: Hashable, Sendable {
-    public enum Side: String, Codable, Sendable { case buy, sell }
+    /// A split changes the number of shares (quantity is the change, amount 0).
+    public enum Side: String, Codable, Sendable { case buy, sell, split }
 
     public var date: Date
     public var side: Side
@@ -75,6 +76,9 @@ public struct Position: Hashable, Sendable {
                 position.netInvested -= trade.amount
                 position.totalSold += trade.amount
                 if position.isClosed { position.quantity = 0; position.costBasis = 0 }
+            case .split:
+                // The same money in more (or fewer) shares.
+                if position.quantity > 0 { position.quantity = max(0, position.quantity + trade.quantity) }
             }
         }
         return position
@@ -82,7 +86,7 @@ public struct Position: Hashable, Sendable {
 
     /// Shares held at the end of `date`.
     public static func quantity(of trades: [TradeRecord], at date: Date) -> Decimal {
-        trades.filter { $0.date <= date }.reduce(Decimal(0)) { $0 + ($1.side == .buy ? $1.quantity : -$1.quantity) }
+        trades.filter { $0.date <= date }.reduce(Decimal(0)) { $0 + ($1.side == .sell ? -$1.quantity : $1.quantity) }
     }
 }
 
@@ -482,6 +486,14 @@ public struct PortfolioTimeline: Sendable {
         self.countsCash = countsCash
     }
 
+    /// The last traded price after `trade`. A split (no price) divides the
+    /// earlier one over the new number of shares.
+    static func price(after trade: (date: Date, quantity: Decimal, price: Decimal), held: Decimal, last: Decimal?) -> Decimal? {
+        guard trade.price == 0 else { return trade.price }
+        guard let last, held > 0, held + trade.quantity > 0 else { return last }
+        return (last * held / (held + trade.quantity)).rounded(scale: 4)
+    }
+
     /// Value and put-in at the end of each date (dates oldest first).
     public func points(at dates: [Date]) -> [Point] {
         let dates = dates.sorted()
@@ -504,8 +516,9 @@ public struct PortfolioTimeline: Sendable {
             var value: Decimal = countsCash ? cash : 0
             for (h, holding) in holdings.enumerated() {
                 while tradeIndex[h] < holding.trades.count, holding.trades[tradeIndex[h]].date <= date {
-                    quantity[h] += holding.trades[tradeIndex[h]].quantity
-                    lastTradePrice[h] = holding.trades[tradeIndex[h]].price
+                    let trade = holding.trades[tradeIndex[h]]
+                    lastTradePrice[h] = Self.price(after: trade, held: quantity[h], last: lastTradePrice[h])
+                    quantity[h] += trade.quantity
                     tradeIndex[h] += 1
                 }
                 while closeIndex[h] < holding.closes.count, holding.closes[closeIndex[h]].date <= date {

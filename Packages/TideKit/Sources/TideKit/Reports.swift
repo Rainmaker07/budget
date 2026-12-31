@@ -121,15 +121,19 @@ public enum ReportMath {
         public var averageSpending: Decimal
     }
 
-    public static func year(_ months: [FlowMonth]) -> YearSummary {
-        let actual = months.filter { !$0.isForecast && ($0.income != 0 || $0.spending != 0) }
-        let income = actual.reduce(Decimal(0)) { $0 + $1.income }
-        let spending = actual.reduce(Decimal(0)) { $0 + $1.spending }
+    /// The totals cover every month; best, worst and the average leave out
+    /// the `unfinished` one.
+    public static func year(_ months: [FlowMonth], unfinished: MonthKey? = nil) -> YearSummary {
+        let recorded = months.filter { !$0.isForecast && ($0.income != 0 || $0.spending != 0) }
+        let income = recorded.reduce(Decimal(0)) { $0 + $1.income }
+        let spending = recorded.reduce(Decimal(0)) { $0 + $1.spending }
+        let complete = recorded.filter { $0.month != unfinished }
+        let actual = complete.isEmpty ? recorded : complete
         let best = actual.max { ($0.net, $1.month) < ($1.net, $0.month) }?.month
         let worst = actual.min { ($0.net, $0.month) < ($1.net, $1.month) }?.month
         return YearSummary(income: income, spending: spending,
                            bestMonth: actual.count > 1 ? best : nil, worstMonth: actual.count > 1 ? worst : nil,
-                           averageSpending: actual.isEmpty ? 0 : (spending / Decimal(actual.count)).rounded(scale: 2))
+                           averageSpending: actual.isEmpty ? 0 : (actual.reduce(Decimal(0)) { $0 + $1.spending } / Decimal(actual.count)).rounded(scale: 2))
     }
 
     // MARK: - Budget history
@@ -290,19 +294,20 @@ public enum Insights {
         var tips: [Insight] = []
 
         for category in input.categories {
+            let oftenOver = category.monthsBudgeted >= 3 && category.monthsOver * 4 >= category.monthsBudgeted * 3 && category.budget > 0
             let change = category.last - category.average
             if category.average > 0, change >= 30, change / category.average >= 0.25 {
                 let percent = Int(((change / category.average).doubleValue * 100).rounded())
-                tips.append(Insight(kind: .spendingUp, title: "\(category.name) up \(percent) %",
+                tips.append(Insight(kind: .spendingUp, title: "\(category.name) up \(percent)\u{00A0}%",
                                     detail: "\(format(category.last)) in \(input.lastMonthName) vs. \(format(category.average)) on average before. Bringing it back would save \(format(change)) a month.",
                                     amount: change, symbol: "arrow.up.right"))
-            } else if category.average > 0, -change >= 30, -change / category.average >= 0.25 {
+            } else if !oftenOver, category.last > 0, category.average > 0, -change >= 30, -change / category.average >= 0.25 {
                 let percent = Int(((-change / category.average).doubleValue * 100).rounded())
-                tips.append(Insight(kind: .spendingDown, title: "\(category.name) down \(percent) %",
+                tips.append(Insight(kind: .spendingDown, title: "\(category.name) down \(percent)\u{00A0}%",
                                     detail: "Nice: \(format(-change)) less than your average.",
                                     amount: -change, symbol: "arrow.down.right"))
             }
-            if category.monthsBudgeted >= 3, category.monthsOver * 4 >= category.monthsBudgeted * 3, category.budget > 0 {
+            if oftenOver {
                 tips.append(Insight(kind: .overBudget, title: "\(category.name) is over budget most months",
                                     detail: "Over in \(category.monthsOver) of the last \(category.monthsBudgeted) months. A budget of \(format(category.average)) would match what you really spend, or look for a cheaper habit.",
                                     amount: max(0, category.average - category.budget), symbol: "exclamationmark.triangle"))
@@ -324,7 +329,7 @@ public enum Insights {
 
         if let rate = input.savingsRate, rate < 0.1 {
             tips.append(Insight(kind: .savingsRate,
-                                title: rate < 0 ? "You spent more than you earned" : "Savings rate \(Int((rate * 100).rounded())) %",
+                                title: rate < 0 ? "You spent more than you earned" : "Savings rate \(Int((rate * 100).rounded()))\u{00A0}%",
                                 detail: "Aim for at least 10–20 % of income. Set up a savings goal and a recurring transfer on payday.",
                                 amount: nil, symbol: "banknote"))
         }

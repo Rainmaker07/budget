@@ -91,7 +91,8 @@ enum RevolutImport {
     /// Revolut row IDs already imported.
     static func importedRowIDs(_ household: Household, context: NSManagedObjectContext) -> Set<String> {
         let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
-        request.predicate = NSPredicate(format: "household == %@ AND (externalID BEGINSWITH %@ OR externalID BEGINSWITH %@ OR externalID BEGINSWITH %@)",
+        // A joined transfer keeps both IDs, so look inside.
+        request.predicate = NSPredicate(format: "household == %@ AND (externalID CONTAINS %@ OR externalID CONTAINS %@ OR externalID CONTAINS %@)",
                                         household, "revolut|", "sparkasse|", "comdirect|")
         var ids = Set<String>()
         for entry in context.readAll(request) {
@@ -115,12 +116,43 @@ enum RevolutImport {
         // German banks list booking days without a time.
         func dateOnly(_ id: String?) -> Bool { (id ?? "").hasPrefix("sparkasse|") || (id ?? "").hasPrefix("comdirect|") }
         let itemIsDateOnly = dateOnly(item.id)
-        return context.readAll(request).contains { entry in
+        return oneSidedTransfer(item, household: household, context: context) != nil || context.readAll(request).contains { entry in
             guard entry.original.amount == item.amount, let date = entry.date,
                   entry.pocket.map({ key($0) }) == item.pocket, entry.toPocket.map({ key($0) }) == item.toPocket else { return false }
             let close = abs(date.timeIntervalSince(item.date)) <= 600
             return close || itemIsDateOnly || dateOnly(entry.externalID)
         }
+    }
+
+    /// A broker's deposit or withdrawal (only the investment side is known)
+    /// that looks like the other half of this bank transfer: same amount,
+    /// within 4 days.
+    static func oneSidedTransfer(_ item: Revolut.Item, household: Household, context: NSManagedObjectContext) -> LedgerEntry? {
+        guard item.kind == .transfer, item.paidBy == nil, let from = account(forKey: item.account, in: household),
+              let to = account(forKey: item.toAccount, in: household) else { return nil }
+        let window: TimeInterval = 4 * 86_400
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        request.predicate = NSPredicate(format: "household == %@ AND kindRaw == %@ AND ((account == nil AND toAccount == %@) OR (account == %@ AND toAccount == nil)) AND date >= %@ AND date <= %@",
+                                        household, EntryKind.transfer.rawValue, to, from,
+                                        item.date.addingTimeInterval(-window) as NSDate, item.date.addingTimeInterval(window) as NSDate)
+        return context.readAll(request).first {
+            $0.original.amount == item.amount && $0.original.currency == item.currency && !$0.paidByOther
+        }
+    }
+
+    /// You said the bank row and the broker's entry are one transfer: the
+    /// entry gets its other side, and the row counts as imported.
+    static func join(_ items: [Revolut.Item], household: Household, context: NSManagedObjectContext) {
+        for item in items {
+            guard let entry = oneSidedTransfer(item, household: household, context: context) else { continue }
+            if entry.account == nil {
+                entry.account = account(forKey: item.account, in: household)
+            } else {
+                entry.toAccount = account(forKey: item.toAccount, in: household)
+            }
+            entry.externalID = [entry.externalID, item.id].compactMap { $0 }.joined(separator: " & ")
+        }
+        context.saveReporting()
     }
 
     /// A transaction you entered by hand matches (same account, type and
@@ -161,20 +193,23 @@ enum RevolutImport {
     // MARK: Import
 
     @discardableResult
-    static func importItems(_ items: [Revolut.Item], household: Household, context: NSManagedObjectContext) -> Int {
+    static func importItems(_ items: [Revolut.Item], household: Household, context: NSManagedObjectContext,
+                            rates: [CurrencyCode: Decimal] = [:]) -> Int {
         var count = 0
         let interestCategory = household.categoryList.first { $0.displayName == "Interest & dividends" && $0.kind == .income }
         var places = PlaceStore.Lookup()
         for item in items where item.kind != .skip {
             // Paid by someone else: the money went into `toAccount`, from none of yours.
             guard let account = account(forKey: item.account ?? (item.paidBy != nil ? item.toAccount : nil), in: household) else { continue }
+            // Without a rate it isn't imported (the preview asks for one first).
+            guard let amounts = amounts(item, household: household, rates: rates) else { continue }
             let entry = LedgerEntry(context: context)
             entry.pocket = self.pocket(forKey: item.pocket, in: household)
             entry.toPocket = self.pocket(forKey: item.toPocket, in: household)
             entry.date = item.date
             entry.originalAmount = item.amount.number
             entry.originalCurrency = item.currency.rawValue
-            entry.baseAmount = base(item, household: household).number
+            entry.baseAmount = amounts.value.number
             entry.account = account
             entry.payer = account.owner ?? account.defaultForMembersList.first ?? household.memberList.first
             // A transfer from a joint account wasn't paid by either person.
@@ -187,24 +222,16 @@ enum RevolutImport {
             }
             switch item.kind {
             case .exchange:
-                guard let to = item.toCurrency else { break }
-                var from = Money(item.amount, item.currency)
-                var received = Money(item.toAmount, to)
-                // Only one side was in the file: the other from the ECB rate.
-                if from.amount == 0, let rate = ExchangeService.rate(from: to, to: from.currency, on: item.date) {
-                    from = rate.convert(received)
-                }
-                if received.amount == 0, let rate = ExchangeService.rate(from: from.currency, to: to, on: item.date) {
-                    received = rate.convert(from)
-                }
-                ExchangeStore.makeExchange(entry, from: from, to: received)
+                guard let received = amounts.received else { break }
+                ExchangeStore.makeExchange(entry, from: amounts.from, to: received, value: amounts.value)
                 entry.countryCode = nil
                 entry.note = item.description
                 if item.fee > 0 {
                     let fee = LedgerEntry(context: context)
                     fee.kind = .expense
                     fee.date = item.date
-                    fee.baseAmount = item.fee.number
+                    fee.baseAmount = (ExchangeRateService.shared.convert(item.fee, from: item.currency, to: household.currency,
+                                                                         on: item.date, typed: rates, home: household.currency) ?? 0).number
                     fee.originalAmount = item.fee.number
                     fee.originalCurrency = item.currency.rawValue
                     fee.account = account
@@ -271,11 +298,41 @@ enum RevolutImport {
         return "Revolut"
     }
 
-    private static func base(_ item: Revolut.Item, household: Household) -> Decimal {
-        guard item.currency != household.currency,
-              let rate = ExchangeRateService.shared.rate(from: item.currency, to: household.currency, on: item.date)
-        else { return item.amount }
-        return rate.convert(Money(item.amount, item.currency)).amount
+    /// What an item comes to: both sides of an exchange and its value in
+    /// the household currency. Nil while a rate is missing.
+    static func amounts(_ item: Revolut.Item, household: Household, rates: [CurrencyCode: Decimal] = [:])
+        -> (from: Money, received: Money?, value: Decimal)? {
+        let home = household.currency
+        func convert(_ money: Money, to currency: CurrencyCode) -> Money? {
+            ExchangeRateService.shared.convert(money.amount, from: money.currency, to: currency, on: item.date,
+                                               typed: rates, home: home).map { Money($0, currency) }
+        }
+        var from = Money(item.amount, item.currency)
+        var received: Money?
+        if item.kind == .exchange, let to = item.toCurrency {
+            var other = Money(item.toAmount, to)
+            // Only one side was in the file: the other from the ECB rate.
+            if from.amount == 0 {
+                guard let converted = convert(other, to: from.currency) else { return nil }
+                from = converted
+            }
+            if other.amount == 0 {
+                guard let converted = convert(from, to: to) else { return nil }
+                other = converted
+            }
+            received = other
+        }
+        if from.currency == home { return (from, received, from.amount) }
+        if let received, received.currency == home { return (from, received, received.amount) }
+        guard let value = convert(from, to: home) else { return nil }
+        return (from, received, value.amount)
+    }
+
+    /// The currency a rate has to be typed for before this can be imported.
+    static func missingRate(_ item: Revolut.Item, household: Household) -> CurrencyCode? {
+        guard amounts(item, household: household) == nil else { return nil }
+        if item.currency != household.currency { return item.currency }
+        return item.toCurrency
     }
 
     private static func category(for entry: LedgerEntry, household: Household) -> BudgetCategory? {

@@ -118,7 +118,7 @@ enum ComparisonStore {
             return result
         }
         let current = totals(month)
-        let months = baselineMonths(baseline, for: month)
+        let months = ReportsStore.recorded(baselineMonths(baseline, for: month), household, context: context)
         var before: [NSManagedObjectID: (BudgetCategory, Decimal)] = [:]
         for other in months {
             for (id, value) in totals(other) { before[id, default: (value.0, 0)].1 += value.1 }
@@ -146,7 +146,7 @@ enum ComparisonStore {
             other = series(for: month.previous, household: household, context: context, categoryIDs: ids)
             label = month.previous.labelDate().formatted(.dateTime.month(.wide))
         case .threeMonths:
-            let months = (1...3).map { month.adding(months: -$0) }
+            let months = ReportsStore.recorded((1...3).map { month.adding(months: -$0) }, household, context: context)
             other = SpendingComparison.average(months.map { series(for: $0, household: household, context: context, categoryIDs: ids) },
                                                days: month.numberOfDays())
             label = "3-month average"
@@ -248,7 +248,7 @@ struct ComparisonCard: View {
 
     private func subline(_ result: ComparisonStore.Result) -> String {
         let amount = model.money(abs(result.difference)).formatted(cents: false)
-        let percent = result.percent.map { " (\($0 > 0 ? "+" : "")\($0) %)" } ?? ""
+        let percent = result.percent.map { " (\($0 > 0 ? "+" : "")\($0)\u{00A0}%)" } ?? ""
         if result.baselineTotal == 0 { return "Nothing recorded by this day in \(result.baselineLabel)" }
         if result.difference == 0 { return "Same as by this day in \(result.baselineLabel)" }
         return "\(amount) \(result.difference > 0 ? "more" : "less") than by this day in \(result.baselineLabel)\(percent)"

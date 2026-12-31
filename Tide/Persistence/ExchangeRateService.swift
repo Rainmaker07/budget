@@ -59,10 +59,34 @@ final class ExchangeRateService {
         return rate
     }
 
+    /// The rate for that very day (the latest published one up to it), or
+    /// nil while it isn't on hand; then the older days are fetched and
+    /// `rates` changes. Used wherever an amount is saved.
+    func exactRate(from: CurrencyCode, to: CurrencyCode, on date: Date) -> ExchangeRate? {
+        if from == to { return ExchangeRate(from: from, to: to, rate: 1, date: date) }
+        guard let rates, let earliest = rates.earliestDate, earliest <= date else {
+            wantHistory(from: date)
+            return nil
+        }
+        return rates.rate(from: from, to: to, on: date)
+    }
+
+    /// `amount` of `from` in `to`, at that day's rate or else at the typed
+    /// ones (what one unit is worth in `home`). Nil when neither is there:
+    /// an amount is never counted 1:1 for want of a rate.
+    func convert(_ amount: Decimal, from: CurrencyCode, to: CurrencyCode, on date: Date,
+                 typed: [CurrencyCode: Decimal] = [:], home: CurrencyCode) -> Decimal? {
+        if from == to { return amount }
+        if let rate = exactRate(from: from, to: to, on: date) { return rate.convert(Money(amount, from)).amount }
+        func worth(_ code: CurrencyCode) -> Decimal? { code == home ? 1 : typed[code].flatMap { $0 > 0 ? $0 : nil } }
+        guard let source = worth(from), let target = worth(to) else { return nil }
+        return (amount * source / target).rounded(scale: 2)
+    }
+
     /// The suggested base-currency amount for `money` paid on `date`.
     func suggestion(for money: Money, in base: CurrencyCode, on date: Date) -> (amount: Money, rate: ExchangeRate)? {
         guard money.amount > 0, money.currency != base,
-              let rate = rate(from: money.currency, to: base, on: date) else { return nil }
+              let rate = exactRate(from: money.currency, to: base, on: date) else { return nil }
         return (rate.convert(money), rate)
     }
 

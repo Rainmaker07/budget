@@ -66,7 +66,7 @@ struct MetalsSection: View {
                                 LineMark(x: .value("Day", ISO8601DateFormatter.day.date(from: point.dayID ?? "") ?? .now),
                                          y: .value("Price", point.close?.decimalValue.doubleValue ?? 0))
                                     .foregroundStyle(metal == .gold ? Color.yellow : Color.gray)
-                                    .interpolationMethod(.catmullRom)
+                                    .interpolationMethod(.monotone)
                             }
                             .chartYScale(domain: .automatic(includesZero: false))
                             .frame(height: 140)

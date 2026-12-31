@@ -153,7 +153,7 @@ struct MonthSnapshot {
 
     /// Money carried into `month` per category from budgets that roll over.
     @MainActor
-    private static func carryovers(into month: MonthKey, household: Household,
+    static func carryovers(into month: MonthKey, household: Household,
                                    context: NSManagedObjectContext) -> [NSManagedObjectID: Decimal] {
         let first = month.adding(months: -rolloverHistory)
         let request = NSFetchRequest<MonthlyBudget>(entityName: "MonthlyBudget")

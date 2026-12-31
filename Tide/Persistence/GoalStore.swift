@@ -2,7 +2,7 @@ import CoreData
 import TideKit
 
 /// Goal progress: a starting amount plus money moved into the goal's
-/// category since the goal was created.
+/// category since the goal was created, minus money moved back out.
 @MainActor
 enum GoalStore {
     static func progress(for goal: SavingsGoal, now: Date = .now) -> GoalProgress {
@@ -26,36 +26,44 @@ enum GoalStore {
         if goal.kind == .netWorth, let household = goal.household {
             return AccountStore.netWorth(household).total
         }
-        var total = goal.saved
-        guard let category = goal.category else { return total }
-        let since = goal.createdAt ?? .distantPast
-        let ids = Set(category.subtree.map(\.objectID))
-        let entries = category.subtree.flatMap { node in
-            ((node.entries as? Set<LedgerEntry>) ?? []).map { $0 } + ((node.splits as? Set<EntrySplit>) ?? []).compactMap(\.entry)
-        }
-        for entry in Set(entries) where !entry.isPending && entry.kind == .transfer {
-            guard let date = entry.date, date >= since else { continue }
-            total += entry.fullAllocations.filter { $0.category.map { ids.contains($0.objectID) } ?? false }
-                .reduce(Decimal(0)) { $0 + $1.amount }
-        }
-        return total
+        guard goal.category != nil else { return goal.saved }
+        return max(0, movements(for: goal).reduce(goal.saved) { $0 + $1.amount })
     }
 
-    /// Money moved into the goal's category since it was created, newest first.
+    /// Money moved into the goal's category, and back out of it (negative),
+    /// since the goal was created, newest first.
     static func payments(for goal: SavingsGoal) -> [(entry: LedgerEntry, amount: Decimal)] {
-        guard goal.kind != .netWorth, let category = goal.category else { return [] }
+        guard goal.kind != .netWorth else { return [] }
+        return movements(for: goal).sorted { ($0.entry.date ?? .distantPast) > ($1.entry.date ?? .distantPast) }
+    }
+
+    private static func movements(for goal: SavingsGoal) -> [(entry: LedgerEntry, amount: Decimal)] {
+        guard let category = goal.category else { return [] }
         let since = goal.createdAt ?? .distantPast
         let ids = Set(category.subtree.map(\.objectID))
-        let entries = category.subtree.flatMap { node in
+        var entries = Set(category.subtree.flatMap { node in
             ((node.entries as? Set<LedgerEntry>) ?? []).map { $0 } + ((node.splits as? Set<EntrySplit>) ?? []).compactMap(\.entry)
+        })
+        // Money taken out has no category of its own: it's found on the
+        // accounts that belong to the goal's category.
+        for node in category.subtree {
+            for account in (node.accounts as? Set<Account>) ?? [] {
+                for source in [account] + Array((account.cards as? Set<Account>) ?? []) {
+                    entries.formUnion((source.entries as? Set<LedgerEntry>) ?? [])
+                }
+            }
         }
-        return Set(entries).compactMap { entry -> (entry: LedgerEntry, amount: Decimal)? in
+        return entries.compactMap { entry -> (entry: LedgerEntry, amount: Decimal)? in
             guard !entry.isPending, entry.kind == .transfer, let date = entry.date, date >= since else { return nil }
-            let amount = entry.fullAllocations.filter { $0.category.map { ids.contains($0.objectID) } ?? false }
-                .reduce(Decimal(0)) { $0 + $1.amount }
+            let amount: Decimal
+            if let source = entry.withdrawalCategory {
+                amount = ids.contains(source.objectID) ? -entry.base : 0
+            } else {
+                amount = entry.fullAllocations.filter { $0.category.map { ids.contains($0.objectID) } ?? false }
+                    .reduce(Decimal(0)) { $0 + $1.amount }
+            }
             return amount == 0 ? nil : (entry, amount)
         }
-        .sorted { ($0.entry.date ?? .distantPast) > ($1.entry.date ?? .distantPast) }
     }
 
     /// Average monthly expenses over the last 3 full months (falls back to

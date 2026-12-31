@@ -243,8 +243,8 @@ Grouped by topic with current values: one list on the iPhone, a sidebar on the M
 ### ✅ v0.11.1 — Safer data, Mac fixes
 Shared budgets can't be replaced from a partner's device, backups are required before big changes, and Mac Activity matches the iPhone.
 
-### ⏳ v0.11.2 — Numbers that add up, then looks and speed (queued)
-From the code reviews; not built yet. Found by reading the code.
+### ✅ v0.20.0 — Numbers that add up, looks and speed
+From the code reviews (found by reading the code).
 
 Totals and balances:
 - Money moved out of a savings goal lowers what's saved. "Put aside" in recaps and reports takes it off too.

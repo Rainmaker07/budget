@@ -225,6 +225,13 @@ final class Account: TideObject {
     /// Whose account it is; nil means joint.
     @NSManaged var owner: Member?
     @NSManaged var holdings: NSSet?
+    /// When it was archived (nil for accounts archived before 0.20.0).
+    @NSManaged var closedAt: Date?
+    @NSManaged var adjustments: NSSet?
+
+    var adjustmentList: [BalanceAdjustment] {
+        (adjustments as? Set<BalanceAdjustment> ?? []).sorted { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
+    }
     /// Sub-accounts inside this account (0.5.10).
     @NSManaged var pockets: NSSet?
 
@@ -487,8 +494,10 @@ final class LedgerEntry: TideObject {
     /// category (the withdrawal lowers it). Moves inside one account, such as
     /// between pockets, and transfers between accounts of one category don't.
     var withdrawalCategory: BudgetCategory? {
-        guard kind == .transfer, category == nil, splitList.isEmpty,
+        // Naming the source's own category on the way out means the same.
+        guard kind == .transfer, splitList.isEmpty,
               let source = account?.balanceAccount, let from = source.category, from.kind.isBalanceBacked,
+              category == nil || category == from,
               let target = toAccount?.balanceAccount, target != source,
               target.category?.objectID != from.objectID else { return nil }
         return from
@@ -593,6 +602,17 @@ final class BalanceSnapshot: TideObject {
     @NSManaged var monthID: String?
     @NSManaged var balance: NSDecimalNumber?
     @NSManaged var account: Account?
+}
+
+/// A correction of an account's balance, from the day you made it on
+/// ("Set balance"). Earlier months stay as they were.
+@objc(TDBalanceAdjustment)
+final class BalanceAdjustment: TideObject {
+    @NSManaged var date: Date?
+    @NSManaged var amount: NSDecimalNumber?
+    @NSManaged var account: Account?
+
+    var value: Decimal { amount?.decimalValue ?? 0 }
 }
 
 @objc(TDSavingsGoal)
@@ -1121,6 +1141,8 @@ final class Asset: TideObject {
     @NSManaged var note: String?
     @NSManaged var sortOrder: Int16
     @NSManaged var isArchived: Bool
+    /// When it was sold or given up: history counts it until then.
+    @NSManaged var closedAt: Date?
     @NSManaged var household: Household?
     @NSManaged var values: NSSet?
 

@@ -116,6 +116,8 @@ enum CSVService {
         /// A duplicate you chose to import anyway.
         var keepDuplicate = false
         var include = true
+        /// A broker's transfer this row looks like the other half of.
+        var transferMatch: NSManagedObjectID?
     }
 
     static func isTideExport(_ table: CSVTable) -> Bool {
@@ -204,7 +206,7 @@ enum CSVService {
                 }
             } else if currency == household.currency {
                 home = abs(signed)
-            } else if let rate = ExchangeService.rate(from: currency, to: household.currency, on: date) {
+            } else if let rate = ExchangeRateService.shared.exactRate(from: currency, to: household.currency, on: date) {
                 home = rate.convert(Money(abs(signed), currency)).amount
             }
             var externalID = table.value(row, mapping.id)
@@ -241,7 +243,30 @@ enum CSVService {
         for index in result.indices where !result[index].isDuplicate && !matched.contains(index) {
             if let id = result[index].externalID, duplicateBases.contains(baseID(id)) { result[index].isDuplicate = true }
         }
+        // A broker's deposit or withdrawal can be the other half of a bank
+        // row: you're asked, as for any possible duplicate.
+        var free = oneSidedTransfers(household, context: context)
+        for index in result.indices where !result[index].isDuplicate && result[index].kind != .transfer {
+            let row = result[index]
+            if let found = free.firstIndex(where: { entry in
+                guard let date = entry.date, abs(date.timeIntervalSince(row.date)) <= 4 * 86_400,
+                      entry.original.amount == row.amount, entry.original.currency == row.currency else { return false }
+                // Money out fills a deposit's empty side, money in a withdrawal's.
+                return row.kind == .expense ? entry.account == nil : entry.toAccount == nil
+            }) {
+                result[index].isDuplicate = true
+                result[index].transferMatch = free.remove(at: found).objectID
+            }
+        }
         return result
+    }
+
+    /// Transfers with only one of your accounts on them.
+    private static func oneSidedTransfers(_ household: Household, context: NSManagedObjectContext) -> [LedgerEntry] {
+        let request = NSFetchRequest<LedgerEntry>(entityName: "LedgerEntry")
+        request.predicate = NSPredicate(format: "household == %@ AND kindRaw == %@ AND (account == nil OR toAccount == nil)",
+                                        household, EntryKind.transfer.rawValue)
+        return context.readAll(request).filter { !$0.paidByOther && $0.externalID?.contains(" & ") != true }
     }
 
     static func baseID(_ externalID: String) -> String {
@@ -261,7 +286,7 @@ enum CSVService {
         var ids = Set<String>()
         var candidates: [DuplicateCandidate] = []
         for entry in context.readAll(request) {
-            if let external = entry.externalID { ids.insert(external) }
+            if let external = entry.externalID { ids.formUnion(external.components(separatedBy: " & ")) }
             if let id = entry.id { ids.insert("\(id.uuidString)#part1") }
             if let date = entry.date {
                 candidates.append(DuplicateCandidate(day: DuplicateCandidate.day(of: date), amount: entry.base,
@@ -286,8 +311,18 @@ enum CSVService {
     @discardableResult
     static func importRows(_ rows: [Row], into account: Account?, household: Household, context: NSManagedObjectContext,
                            rates: [CurrencyCode: Decimal] = [:]) -> Int {
+        // Left out as the other half of a transfer: the two are joined.
+        if let account {
+            for row in rows where row.isDuplicate && !row.keepDuplicate {
+                guard let match = row.transferMatch, let entry = try? context.existingObject(with: match) as? LedgerEntry,
+                      entry.account != account, entry.toAccount != account else { continue }
+                if entry.account == nil { entry.account = account } else { entry.toAccount = account }
+                entry.externalID = [entry.externalID, row.externalID].compactMap { $0 }.joined(separator: " & ")
+            }
+        }
         var count = 0
         var merged: [String: LedgerEntry] = [:]
+        var transfers: [LedgerEntry] = []
         var places = PlaceStore.Lookup()
         let accounts = Dictionary(household.accountList.map { ($0.shortLabel, $0) }, uniquingKeysWith: { first, _ in first })
         let members = household.memberList
@@ -332,7 +367,12 @@ enum CSVService {
             if let external = row.externalID, external.contains("#part") {
                 merged[baseID(external)] = entry
             }
+            if row.kind == .transfer { transfers.append(entry) }
             count += 1
+        }
+        // Payments to a loan or card: interest and principal, oldest first.
+        for entry in transfers.sorted(by: { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }) {
+            AccountStore.splitDebtPayment(entry)
         }
         context.saveReporting()
         return count

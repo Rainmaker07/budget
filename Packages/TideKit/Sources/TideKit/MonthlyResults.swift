@@ -7,8 +7,8 @@ extension PortfolioTimeline {
             var quantity: Decimal = 0
             var lastTradePrice: Decimal?
             for trade in holding.trades where trade.date <= date {
+                lastTradePrice = Self.price(after: trade, held: quantity, last: lastTradePrice)
                 quantity += trade.quantity
-                lastTradePrice = trade.price
             }
             guard quantity > 0 else { return 0 }
             let close = holding.closes.last { $0.date <= date }?.price

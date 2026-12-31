@@ -326,7 +326,7 @@ extension ReportsView {
                     IconBadge(systemName: "lightbulb.fill", color: TidePalette.accent(for: .calm), size: 30)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Ways to improve").font(.headline)
-                        Text(tips.isEmpty ? "Nothing to flag right now" : "\(tips.count) tips")
+                        Text(tips.isEmpty ? "Nothing to flag right now" : tips.count > 3 ? "\(tips.count) tips · the first 3 here" : "\(tips.count) tips")
                             .font(.caption).foregroundStyle(TidePalette.secondaryText)
                     }
                     Spacer()
@@ -630,7 +630,7 @@ struct InsightRow: View {
     private var color: Color {
         switch tip.kind {
         case .spendingDown: TidePalette.income
-        case .spendingUp, .overBudget: TidePalette.accent(for: .over)
+        case .spendingUp, .overBudget: TidePalette.watch
         case .savingsRate, .unbudgeted: TidePalette.accent(for: .watch)
         case .subscriptions, .frequentPlace: TidePalette.accent(for: .calm)
         }
@@ -662,6 +662,7 @@ struct PeriodPicker: View {
             }
             .padding(.vertical, 2)
         }
+        .scrollClipDisabled()
         .scrollIndicators(.hidden)
     }
 }

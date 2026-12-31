@@ -3,6 +3,33 @@
 All notable changes to Tides. Versions follow `MAJOR.MINOR.PATCH`; the
 version is shown in the app (Settings → About, and at the bottom of Home).
 
+## 0.20.0 — Numbers that add up, looks and speed
+
+### Fixed: totals and balances
+- Money taken out of a savings goal lowers what's saved, also in recaps and reports.
+- A closed account or a sold asset stays in past net worth.
+- "Set balance" changes today's balance only, not earlier months.
+- Trading 212 stock splits are applied.
+- A deposit or withdrawal that your bank and Trading 212 both list is asked about, not counted twice.
+- Older foreign transactions wait for that day's ECB rate; without one you're asked. Nothing is counted 1:1 on import.
+- A changed reimbursement or refund is settled again; a changed purchase gets its RevPoints again (hand-set ones stay).
+- Debt payments carry one month of interest a month; CSV imports are split too.
+- A balance includes what's dated later today, as budgets do.
+
+### Fixed: reports and budgets
+- The yearly recap compares budgets over the months that had one, with what rolled over.
+- A month or year that isn't over is compared with the same part before; best, worst and average leave it out.
+- Averages and tips leave out the time before your first transaction.
+- "This year" follows a custom month start.
+- Budget alerts also come while another month is on screen.
+- Deleting or merging a category moves its recurring items, subscriptions, goals, accounts and rules (merging: budgets too).
+
+### Changed: looks and speed
+- Charts no longer dip below zero or show an empty extra month; "%" stays with its number.
+- Red bulk Delete button, no grey band behind scrolling rows, currency on the side your region writes it.
+- One colour for higher spending; no more contradicting tips; the Mac has one Settings window.
+- With iCloud on, saved month totals are reused when nothing changed.
+
 ## 0.11.1 — Safer data, Mac fixes
 
 ### Fixed

@@ -183,6 +183,7 @@ enum InvestmentStore {
             for trade in holding.tradeList {
                 guard let date = trade.date else { continue }
                 let amount = trade.amount?.decimalValue ?? 0
+                guard trade.side != .split else { continue }
                 let isBuy = trade.side == .buy
                 items.append(CashMovement(id: trade.objectID, date: date, title: isBuy ? "Buy" : "Sell",
                                           detail: holding.ticker.isEmpty ? holding.displayName : holding.ticker,
@@ -259,6 +260,9 @@ enum InvestmentStore {
         var duplicates: Set<String>
         var skipped: [Trading212.Skipped]
         var newHoldings: [String]
+        /// Deposits and withdrawals that look like a transfer already there
+        /// (from a bank import): each needs your answer.
+        var doubles: [String: NSManagedObjectID] = [:]
 
         func count(_ kind: Trading212.EventKind) -> Int {
             events.filter { $0.kind == kind && !duplicates.contains($0.id) }.count
@@ -274,14 +278,29 @@ enum InvestmentStore {
                                   by: { $0.isin ?? $0.ticker ?? "?" })
             .compactMap { $0.value.first?.name ?? $0.value.first?.ticker }
             .sorted()
-        return ImportPlan(events: result.events, duplicates: Set(result.events.map(\.id).filter { known.contains($0) }),
-                          skipped: result.skipped, newHoldings: newNames)
+        let duplicates = Set(result.events.map(\.id).filter { known.contains($0) })
+        var plan = ImportPlan(events: result.events, duplicates: duplicates, skipped: result.skipped, newHoldings: newNames)
+        // Transfers already on this account that didn't come from this broker's file.
+        var free = AccountStore.entries(for: account).filter { $0.kind == .transfer && !$0.paidByOther }
+        for event in result.events where (event.kind == .deposit || event.kind == .withdrawal) && !duplicates.contains(event.id) {
+            let ownSide = account.balanceAccount
+            if let index = free.firstIndex(where: { entry in
+                guard let date = entry.date, abs(date.timeIntervalSince(event.date)) <= 4 * 86_400,
+                      entry.original.amount == event.total, entry.original.currency == event.currency else { return false }
+                let side = event.kind == .deposit ? entry.toAccount : entry.account
+                return side?.balanceAccount == ownSide
+            }) {
+                plan.doubles[event.id] = free.remove(at: index).objectID
+            }
+        }
+        return plan
     }
 
     private static func existingIDs(_ account: Account, context: NSManagedObjectContext) -> Set<String> {
         var ids = Set(account.holdingList.flatMap(\.tradeList).compactMap(\.externalID))
         for entry in AccountStore.entries(for: account) {
-            if let id = entry.externalID { ids.insert(id) }
+            // A transfer both a bank and a broker know keeps both IDs.
+            if let id = entry.externalID { ids.formUnion(id.components(separatedBy: " & ")) }
         }
         return ids
     }
@@ -289,7 +308,18 @@ enum InvestmentStore {
     /// Creates holdings, trades and income/transfer transactions.
     @discardableResult
     static func importTrading212(_ plan: ImportPlan, into account: Account, household: Household,
-                                 context: NSManagedObjectContext) -> Int {
+                                 context: NSManagedObjectContext, leftOut: Set<String> = [],
+                                 rates: [CurrencyCode: Decimal] = [:]) -> Int {
+        // You said these are already there: the existing transfer remembers
+        // the broker's ID, so it isn't asked again.
+        for (event, object) in plan.doubles where leftOut.contains(event) {
+            guard let entry = try? context.existingObject(with: object) as? LedgerEntry else { continue }
+            entry.externalID = [entry.externalID, event].compactMap { $0 }.joined(separator: " & ")
+        }
+        let home = household.currency
+        func value(_ event: Trading212.Event) -> Decimal? {
+            ExchangeRateService.shared.convert(event.total, from: event.currency, to: home, on: event.date, typed: rates, home: home)
+        }
         var holdingsByKey: [String: Holding] = [:]
         for holding in account.holdingList {
             if let isin = holding.isin { holdingsByKey[isin] = holding }
@@ -323,8 +353,20 @@ enum InvestmentStore {
         let trading212 = PlaceStore.findOrCreate(named: "Trading 212", in: household, context: context)
 
         var count = 0
-        for event in plan.events where !plan.duplicates.contains(event.id) {
+        // Oldest first, so a split finds the shares bought before it.
+        for event in plan.events.sorted(by: { $0.date < $1.date }) where !plan.duplicates.contains(event.id) && !leftOut.contains(event.id) {
             switch event.kind {
+            case .split:
+                guard let holding = findHolding(for: event), let quantity = event.quantity else { continue }
+                let trade = Trade(context: context)
+                trade.side = .split
+                trade.date = event.date
+                trade.quantity = quantity.number
+                trade.price = 0
+                trade.priceCurrency = holding.currencyCode
+                trade.amount = 0
+                trade.externalID = event.id
+                trade.holding = holding
             case .buy, .sell:
                 guard let holding = findHolding(for: event), let quantity = event.quantity, quantity != 0 else { continue }
                 let trade = Trade(context: context)
@@ -337,10 +379,11 @@ enum InvestmentStore {
                 trade.externalID = event.id
                 trade.holding = holding
             case .dividend, .interest:
+                guard let amount = value(event) else { continue }
                 let entry = LedgerEntry(context: context)
                 entry.kind = .income
                 entry.date = event.date
-                entry.baseAmount = event.total.number
+                entry.baseAmount = amount.number
                 entry.originalAmount = event.total.number
                 entry.originalCurrency = event.currency.rawValue
                 entry.category = incomeCategory
@@ -360,10 +403,11 @@ enum InvestmentStore {
                     entry.note = "Interest on cash"
                 }
             case .deposit, .withdrawal:
+                guard let amount = value(event) else { continue }
                 let entry = LedgerEntry(context: context)
                 entry.kind = .transfer
                 entry.date = event.date
-                entry.baseAmount = event.total.number
+                entry.baseAmount = amount.number
                 entry.originalAmount = event.total.number
                 entry.originalCurrency = event.currency.rawValue
                 entry.category = investCategory

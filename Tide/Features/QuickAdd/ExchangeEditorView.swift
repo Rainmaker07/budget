@@ -21,7 +21,7 @@ enum ExchangeStore {
     static func baseValue(from: Money, to: Money, home: CurrencyCode, on date: Date) -> Decimal? {
         if from.currency == home { return from.amount }
         if to.currency == home, to.amount > 0 { return to.amount }
-        if let rate = ExchangeService.rate(from: from.currency, to: home, on: date) {
+        if let rate = ExchangeRateService.shared.exactRate(from: from.currency, to: home, on: date) {
             return rate.convert(from).amount
         }
         return nil
@@ -44,6 +44,7 @@ enum ExchangeStore {
         entry.principalAmount = nil
         entry.interestAmount = nil
         for split in entry.splitList { entry.managedObjectContext?.delete(split) }
+        ReimbursementStore.resettle(entry)
     }
 
     /// Back to an expense or income (or a plain transfer).
@@ -67,6 +68,7 @@ enum ExchangeStore {
         if let category = entry.category, !kind.categoryKinds.contains(category.kind) {
             entry.category = entry.place.flatMap { PlaceStore.usualCategory(for: $0, kind: kind) }
         }
+        ReimbursementStore.resettle(entry)
     }
 }
 
@@ -74,14 +76,6 @@ enum ExchangeStore {
 struct ExchangeTarget: Identifiable {
     let entry: LedgerEntry
     var id: NSManagedObjectID { entry.objectID }
-}
-
-/// ECB rates for exchanges whose other side isn't known.
-@MainActor
-enum ExchangeService {
-    static func rate(from: CurrencyCode, to: CurrencyCode, on date: Date) -> ExchangeRate? {
-        ExchangeRateService.shared.rate(from: from, to: to, on: date)
-    }
 }
 
 /// From amount and currency, to amount and currency, account and date.
@@ -115,7 +109,7 @@ struct ExchangeEditorView: View {
     /// Neither side is your main currency and there's no rate for the day.
     private var needsValue: Bool {
         fromCurrency != model.currency && toCurrency != model.currency
-            && ExchangeService.rate(from: fromCurrency, to: model.currency, on: date) == nil
+            && ExchangeRateService.shared.exactRate(from: fromCurrency, to: model.currency, on: date) == nil
     }
 
     var body: some View {
@@ -132,11 +126,11 @@ struct ExchangeEditorView: View {
                     }
                     if toAmount == 0 {
                         Button("Use the ECB rate", systemImage: "globe.europe.africa") {
-                            if let rate = ExchangeService.rate(from: fromCurrency, to: toCurrency, on: date) {
+                            if let rate = ExchangeRateService.shared.exactRate(from: fromCurrency, to: toCurrency, on: date) {
                                 toAmount = rate.convert(Money(fromAmount, fromCurrency)).amount
                             }
                         }
-                        .disabled(fromAmount == 0 || ExchangeService.rate(from: fromCurrency, to: toCurrency, on: date) == nil)
+                        .disabled(fromAmount == 0 || ExchangeRateService.shared.exactRate(from: fromCurrency, to: toCurrency, on: date) == nil)
                     }
                 }
                 if needsValue {

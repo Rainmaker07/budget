@@ -232,7 +232,7 @@ struct ActivityView: View {
                 .disabled(chosen.isEmpty)
             Button("Delete", systemImage: "trash", role: .destructive) { confirmingBulkDelete = true }
                 .buttonStyle(.glassProminent)
-                .tint(TidePalette.accent(for: .over))
+                .tint(.red)
                 .disabled(chosen.isEmpty)
         }
         .padding(.horizontal, 16)
@@ -356,6 +356,7 @@ struct ActivityView: View {
                 .padding(.vertical, 4)
             }
         }
+        .scrollClipDisabled()
         .scrollIndicators(.hidden)
     }
 
@@ -539,14 +540,10 @@ struct ActivityView: View {
     }
 
     private var filteredEntries: [LedgerEntry] {
-        let asked = asked
-        let query = PlaceName.key(asked.text)
-        let interval = timeFrame.interval()
+        let criteria = ActivityCriteria(filter: filter, interval: timeFrame.interval(), advanced: advanced, asked: asked)
+        let query = PlaceName.key(criteria.asked.text)
         return entries.filter { entry in
-            if !asked.matches(entry) { return false }
-            if !filter.matches(entry) { return false }
-            if let interval, let date = entry.date, date < interval.start || date >= interval.end { return false }
-            if !advanced.matches(entry) { return false }
+            if !criteria.matches(entry) { return false }
             guard !query.isEmpty else { return true }
             return searchTexts.text(for: entry).contains(query)
         }
@@ -712,6 +709,21 @@ final class SearchTexts {
             .joined(separator: " ")
         texts[entry.objectID] = text
         return text
+    }
+}
+
+/// What the list is narrowed by, the same on iPhone and Mac. The words of a
+/// search are looked for separately.
+@MainActor
+struct ActivityCriteria {
+    let filter: ActivityView.Filter
+    let interval: DateInterval?
+    let advanced: AdvancedFilter
+    let asked: AskedSearch
+
+    func matches(_ entry: LedgerEntry) -> Bool {
+        if let interval, let date = entry.date, date < interval.start || date >= interval.end { return false }
+        return filter.matches(entry) && advanced.matches(entry) && asked.matches(entry)
     }
 }
 
