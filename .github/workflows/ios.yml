@@ -387,7 +387,9 @@ jobs:
             "$APP/Contents/MacOS/Tides" -demo YES -tab "$tab" &
             PID=$!
             sleep 10
-            screencapture -x "mac-screenshots/mac-$tab.png" || true
+            # The window itself: the runner's screen is narrower than it.
+            WID=$(swift .github/scripts/window_id.swift "$PID" || true)
+            screencapture -x -o -l "$WID" "mac-screenshots/mac-$tab.png" || screencapture -x "mac-screenshots/mac-$tab.png" || true
             kill "$PID" || true
             sleep 2
           done

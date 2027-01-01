@@ -325,6 +325,8 @@ struct MacActivityView: View {
                 Button(title(of: option)) { filter = option }
                     .buttonStyle(.plain)
                     .font(.callout.weight(.semibold))
+                    // Never squeezed to an empty circle in a narrow window.
+                    .fixedSize()
                     .padding(.horizontal, 14)
                     .frame(height: 28)
                     .foregroundStyle(isOn ? Color.white : Color.primary)
