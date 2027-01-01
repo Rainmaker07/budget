@@ -300,7 +300,7 @@ struct BudgetTests {
         f.entry(90, category: "Groceries", date: month.adding(months: -1).firstDay().addingTimeInterval(3600))
         f.entry(120, category: "Groceries", date: month.adding(months: -2).firstDay().addingTimeInterval(3600))
         #expect(BudgetStore.fillWithAverages(month, household: f.household, context: f.context) == 1)
-        #expect(BudgetStore.budget(for: f.category("Groceries"), month: month, context: f.context)?.value == 70)
+        #expect(BudgetStore.budget(for: f.category("Groceries"), month: month, context: f.context)?.value == 105) // two months of records, not three
     }
 }
 

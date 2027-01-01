@@ -33,7 +33,8 @@ enum ModelCache {
             started = .now
         }
         let full = ObjectCacheKey(name: key, object: object.objectID)
-        if let hit = store[full] as? V { return hit }
+        // Looked up first: a missing value would also cast to an optional `V`.
+        if let stored = store[full], let hit = stored as? V { return hit }
         let result = compute()
         store[full] = result
         return result

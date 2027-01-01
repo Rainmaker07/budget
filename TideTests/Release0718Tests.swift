@@ -56,7 +56,8 @@ struct Release0718Tests {
         #expect(AccountStore.netWorth(household).total == before + 120_000)
         // Two months ago it was still worth the first value.
         #expect(AccountStore.netWorth(household, at: day(-40)).total == before + 100_000)
-        let history = AccountStore.netWorthHistory(household, months: 4)
+        // Five months, so the first ends before the asset on any day of a month.
+        let history = AccountStore.netWorthHistory(household, months: 5)
         #expect(history.last?.worth.total == before + 120_000)
         #expect(history.first?.worth.total == before)
     }
