@@ -71,7 +71,7 @@ struct RevolutImportView: View {
         // Worked out again only when a choice or the data changes.
         let picked = "\(String(describing: productChoice))\(String(describing: nameChoice))\(String(describing: overrides))\(String(describing: incomingChoice))"
             + "\(rows.count)|\(sparkasseRows.count)|\(comdirectRows.count)|\(DataStamp.value)"
-        _ = ExchangeRateService.shared.rates?.days.count
+        let _ = ExchangeRateService.shared.rates?.days.count
         let items = memo("planned", picked) { planned() }
         // Looking each row up in the database happens once per choice, not
         // on every tap.

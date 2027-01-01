@@ -738,7 +738,7 @@ struct Trading212ImportView: View {
             InvestmentStore.plan(table, into: account, context: context)
         }
         let home = model.household.currency
-        _ = ExchangeRateService.shared.rates?.days.count
+        let _ = ExchangeRateService.shared.rates?.days.count
         let unrated = Set(plan.events.filter { event in
             [.dividend, .interest, .deposit, .withdrawal].contains(event.kind) && event.currency != home
                 && !plan.duplicates.contains(event.id) && !leftOut.contains(event.id)
